@@ -20,6 +20,18 @@ class Conversation(TimestampMixin, Base):
     language: Mapped[str] = mapped_column(String(8), default="en")
     state: Mapped[str] = mapped_column(String(32), default="new", index=True)
     answers: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    last_inbound_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
+    followups_sent: Mapped[int] = mapped_column(default=0)
+
+
+class AgentSettings(Base):
+    """A single row (id=1). No row means the defaults."""
+
+    __tablename__ = "agent_settings"
+    __table_args__ = TABLE_ARGS
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    enabled: Mapped[bool] = mapped_column(default=True)
 
 
 class Message(Base):
@@ -29,6 +41,7 @@ class Message(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), index=True)
     direction: Mapped[str] = mapped_column(String(3))  # in | out
+    sender: Mapped[str] = mapped_column(String(16))  # lead | agent | followup | human
     text: Mapped[str] = mapped_column(Text)
     provider_message_id: Mapped[str | None] = mapped_column(String(191), unique=True)
     status: Mapped[str] = mapped_column(String(16))  # received | pending | sent

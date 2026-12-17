@@ -44,6 +44,7 @@ TEXT = {
         "person": "Sure, I am passing you to a person from our team. They will reply here.",
         "question": "Good question. I am passing this to a person from our team so you get a correct answer.",
         "opt_out": "You have been unsubscribed and won't get more messages from us. Reply START to opt back in.",
+        "followup": "Just checking in, in case you missed this. Reply STOP if you'd rather not hear from us.",
     },
     "ta": {
         "greet": "வணக்கம்{name}, எழுதியதற்கு நன்றி. நான் Cargoflow-வின் AI உதவியாளர். "
@@ -58,6 +59,7 @@ TEXT = {
         "person": "சரி, எங்கள் குழுவில் ஒருவரிடம் உங்களை இணைக்கிறேன். அவர்கள் இங்கே பதிலளிப்பார்கள்.",
         "question": "நல்ல கேள்வி. சரியான பதில் கிடைக்க இதை எங்கள் குழுவில் ஒருவரிடம் அனுப்புகிறேன்.",
         "opt_out": "உங்கள் சந்தா நிறுத்தப்பட்டது. மீண்டும் தொடங்க START என்று அனுப்பவும்.",
+        "followup": "நீங்கள் இதைத் தவறவிட்டிருக்கலாம் என்பதால் நினைவூட்டுகிறோம். செய்திகள் வேண்டாம் என்றால் STOP என்று அனுப்பவும்.",
     },
 }
 
@@ -75,6 +77,15 @@ QUESTIONS = {
     State.TRACKING: State.TIMING,
     State.TIMING: State.CALL,
 }
+
+
+def followup_message(state: State, lang: str) -> str:
+    """A nudge plus the question the lead has not answered yet."""
+    return TEXT[lang]["followup"] + "\n\n" + TEXT[lang][state]
+
+
+def is_opt_out(text: str) -> bool:
+    return _clean(text) in OPT_OUT
 
 
 def detect_language(text: str, current: str = "en") -> str:

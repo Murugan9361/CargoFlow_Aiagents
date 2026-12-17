@@ -75,7 +75,7 @@ def test_read_endpoints(client: TestClient) -> None:
     assert client.get("/conversations").json()[0]["language"] == "ta"
     assert len(client.get(f"/conversations/{conversation_id}").json()["messages"]) == 3
     assert client.get("/conversations/999").status_code == 404
-    assert client.get("/stats").json()["messages"] == {"in": 1, "out": 2}
+    assert client.get("/stats").json()["messages_sent_7d"] == 2
     assert client.get("/demo").status_code == 200
 
 

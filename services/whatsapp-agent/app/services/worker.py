@@ -12,7 +12,7 @@ from cargoflow_shared.events.models import Event, EventType
 
 from app import models as m
 from app.config import SERVICE_NAME
-from app.services import conversations
+from app.services import conversations, followups
 
 log = logging.getLogger(__name__)
 
@@ -41,9 +41,18 @@ async def run(engine: Engine, redis_url: str, provider, stop: asyncio.Event) -> 
     async def on_deletion(event: Event) -> None:
         conversations.delete_person(engine, event.payload.get("phone"))
 
+    async def queue_followups() -> None:
+        nonlocal next_followup_check
+        now = asyncio.get_running_loop().time()
+        if now >= next_followup_check:
+            next_followup_check = now + 60
+            followups.queue_due(engine)
+
+    next_followup_check = 0.0
+
     async def loop() -> None:
         while not stop.is_set():
-            for job in (lambda: conversations.send_pending(engine, provider), lambda: publish_pending(engine, bus)):
+            for job in (lambda: conversations.send_pending(engine, provider), lambda: publish_pending(engine, bus), queue_followups):
                 try:
                     await job()
                 except Exception:

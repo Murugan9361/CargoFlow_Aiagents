@@ -7,11 +7,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app import models as m
-from app.services import conversations
+from app.services import conversations, followups, human, stats as stats_service
 
 router = APIRouter(tags=["whatsapp"])
 DEMO_PAGE = Path(__file__).resolve().parents[1] / "static" / "demo.html"
@@ -36,6 +36,7 @@ class Incoming(BaseModel):
 class MessageOut(BaseModel):
     id: int
     direction: str
+    sender: str
     text: str
     status: str
     created_at: datetime
@@ -103,16 +104,62 @@ def get_conversation(conversation_id: int, session: Session = Depends(get_sessio
     return detail(session, conversation_id)
 
 
-@router.get("/stats")
-def stats(session: Session = Depends(get_session)) -> dict[str, Any]:
-    def grouped(column: Any) -> dict[str, int]:
-        return dict(session.execute(select(column, func.count()).group_by(column)).all())
+class Reply(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
 
-    return {
-        "messages": grouped(m.Message.direction),
-        "by_state": grouped(m.Conversation.state),
-        "by_language": grouped(m.Conversation.language),
-    }
+
+@router.post("/conversations/{conversation_id}/reply", response_model=ConversationDetail)
+async def human_reply(
+    conversation_id: int, body: Reply, request: Request, engine: Engine = Depends(get_engine)
+) -> ConversationDetail:
+    """A salesperson answers the lead. This takes over the chat: the agent stops replying."""
+    if not body.text.strip():
+        raise HTTPException(422, "The reply is empty")
+    try:
+        human.reply(engine, conversation_id, body.text.strip())
+    except human.NotFound:
+        raise HTTPException(404, "Conversation not found") from None
+    except human.NotAllowed as exc:
+        raise HTTPException(409, str(exc)) from None
+    await conversations.send_pending(engine, request.app.state.provider)
+    with Session(engine) as session:
+        return detail(session, conversation_id)
+
+
+@router.post("/webhook/mock/conversations/{conversation_id}/follow-up", response_model=ConversationDetail)
+async def mock_follow_up(
+    conversation_id: int, request: Request, engine: Engine = Depends(get_engine)
+) -> ConversationDetail:
+    """Sends the next follow-up now instead of waiting hours. For the demo page; mock provider only."""
+    provider = request.app.state.provider
+    if not provider.is_mock:
+        raise HTTPException(404, "Not found")
+    if not followups.queue_now(engine, conversation_id):
+        raise HTTPException(409, "No follow-up is possible: the agent is off, the chat is not waiting "
+                                 "for the lead, or both follow-ups were already sent.")
+    await conversations.send_pending(engine, provider)
+    with Session(engine) as session:
+        return detail(session, conversation_id)
+
+
+class SettingsBody(BaseModel):
+    enabled: bool
+
+
+@router.get("/settings", response_model=SettingsBody)
+def read_settings(session: Session = Depends(get_session)) -> SettingsBody:
+    return SettingsBody(enabled=conversations.is_enabled(session))
+
+
+@router.put("/settings", response_model=SettingsBody)
+def write_settings(body: SettingsBody, engine: Engine = Depends(get_engine)) -> SettingsBody:
+    conversations.set_enabled(engine, body.enabled)
+    return body
+
+
+@router.get("/stats", response_model=stats_service.Stats)
+def stats(session: Session = Depends(get_session)) -> stats_service.Stats:
+    return stats_service.compute(session)
 
 
 @router.get("/demo", include_in_schema=False)

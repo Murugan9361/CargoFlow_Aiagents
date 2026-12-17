@@ -7,13 +7,24 @@ from sqlalchemy import Engine, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from cargoflow_shared.db import utcnow
 from cargoflow_shared.events.models import EventType
 
 from app import models as m
 from app.adapters import WhatsAppProvider
-from app.services.flow import State, detect_language, next_turn
+from app.services.flow import State, detect_language, is_opt_out, next_turn
 
 log = logging.getLogger(__name__)
+
+
+def is_enabled(session: Session) -> bool:
+    row = session.get(m.AgentSettings, 1)
+    return row is None or row.enabled
+
+
+def set_enabled(engine: Engine, value: bool) -> None:
+    with Session(engine) as session, session.begin():
+        session.merge(m.AgentSettings(id=1, enabled=value))
 
 
 def normalize_phone(raw: object) -> str | None:
@@ -35,11 +46,16 @@ def _record(engine: Engine, phone: str, name: str | None, text: str, message_id:
 
         conv.name = name or conv.name
         conv.language = detect_language(text, conv.language)
+        conv.last_inbound_at = utcnow()
+        conv.followups_sent = 0
         incoming = m.Message(
-            conversation_id=conv.id, direction="in", text=text, provider_message_id=message_id, status="received"
+            conversation_id=conv.id, direction="in", sender="lead", text=text, provider_message_id=message_id, status="received"
         )
         session.add(incoming)
         session.flush()
+
+        if not is_enabled(session) and not is_opt_out(text):
+            return conv.id  # switched off: keep the message, say nothing
 
         before = State(conv.state)
         turn = next_turn(before, text, conv.language, conv.name)
@@ -49,7 +65,8 @@ def _record(engine: Engine, phone: str, name: str | None, text: str, message_id:
         if turn.answer:
             conv.answers = {**conv.answers, turn.answer[0]: turn.answer[1]}
         for reply in turn.replies:
-            session.add(m.Message(conversation_id=conv.id, direction="out", text=reply, status="pending"))
+            session.add(m.Message(conversation_id=conv.id, direction="out", sender="agent",
+                                  text=reply, status="pending"))
 
         event = None
         if turn.state == State.CALL_REQUESTED and before != State.CALL_REQUESTED:

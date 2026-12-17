@@ -16,10 +16,19 @@
   input { flex: 1; padding: 10px; border: 1px solid #dfe6ee; border-radius: 8px; }
   button { padding: 10px 16px; border: 0; border-radius: 8px; background: #16a6a3; color: #fff; cursor: pointer; }
   #reset { background: #5d6f82; }
+  #top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  #stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+  #stats div { background: #fff; border: 1px solid #dfe6ee; border-radius: 8px; padding: 6px 8px; font-size: 12px; color: #5d6f82; }
+  #stats b { display: block; font-size: 18px; color: #142b45; }
+  .who { display: block; font-size: 11px; color: #5d6f82; }
+  .human { background: #fff1d6; }
+  #actions { display: flex; gap: 8px; margin-top: 8px; }
   select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #dfe6ee; border-radius: 8px; background: #fff; }
 </style>
 <h1>Try the WhatsApp Agent</h1>
 <p class="note">Type as the lead. Mock provider: nothing is sent to WhatsApp.</p>
+<div id="top"><label><input type="checkbox" id="enabled"> Agent is on</label></div>
+<div id="stats"></div>
 <select id="saved"><option value="">Open a saved chat...</option></select>
 <div id="chat"></div>
 <div id="state">Say "Hi" to start.</div>
@@ -28,15 +37,63 @@
   <button>Send</button>
   <button type="button" id="reset">New lead</button>
 </form>
+<div id="actions">
+  <button type="button" id="human">Send as salesperson</button>
+  <button type="button" id="followup">Send follow-up now</button>
+</div>
 <script>
   const $ = (s) => document.querySelector(s);
   const newPhone = () => '9198' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
   let phone = newPhone();
+  let id = null;
+  const refreshStats = async () => {
+    const s = await (await fetch('/stats')).json();
+    const tiles = [['Messages sent (7 days)', s.messages_sent_7d], ['Active chats', s.active_chats],
+      ['Response rate', s.response_rate === null ? '-' : s.response_rate + '%'],
+      ['Calls requested', s.calls_requested], ['Opt-outs', s.opt_outs], ['Follow-ups (7 days)', s.followups_sent_7d]];
+    $('#stats').replaceChildren(...tiles.map(([label, value]) => {
+      const d = document.createElement('div'), b = document.createElement('b');
+      b.textContent = value;
+      d.append(b, label);
+      return d;
+    }));
+  };
+  refreshStats();
+  fetch('/settings').then((r) => r.json()).then((s) => { $('#enabled').checked = s.enabled; });
+  const call = async (url, method, body) => {
+    const res = await fetch(url, {
+      method, headers: { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail));
+    return data;
+  };
+  const act = async (work) => {
+    try { await work(); } catch (err) { $('#state').textContent = 'Error: ' + err.message; }
+    refreshStats();
+  };
+  $('#enabled').onchange = () => act(() => call('/settings', 'PUT', { enabled: $('#enabled').checked }));
+  $('#human').onclick = () => act(async () => {
+    const text = $('#text').value.trim();
+    if (!id) throw new Error('Open a chat first.');
+    if (!text) throw new Error('Type the reply in the box first.');
+    show(await call('/conversations/' + id + '/reply', 'POST', { text }));
+    $('#text').value = '';
+  });
+  $('#followup').onclick = () => act(async () => {
+    if (!id) throw new Error('Open a chat first.');
+    show(await call('/webhook/mock/conversations/' + id + '/follow-up', 'POST'));
+  });
   const show = (data) => {
+    id = data.id;
     $('#chat').replaceChildren(...data.messages.map((m) => {
       const d = document.createElement('div');
-      d.className = 'msg ' + m.direction;
-      d.textContent = m.text;
+      d.className = 'msg ' + m.direction + (m.sender === 'human' ? ' human' : '');
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = { lead: 'Lead', agent: 'Agent', followup: 'Agent (follow-up)', human: 'Salesperson' }[m.sender];
+      d.append(who, m.text);
       return d;
     }));
     $('#chat').scrollTop = $('#chat').scrollHeight;
@@ -57,6 +114,7 @@
   };
   $('#reset').onclick = () => {
     phone = newPhone();
+    id = null;
     $('#chat').replaceChildren();
     $('#state').textContent = 'Say "Hi" to start.';
   };
@@ -65,6 +123,7 @@
     const text = $('#text').value.trim();
     if (!text) return;
     $('#text').value = '';
+    setTimeout(refreshStats, 500);
     try {
       const res = await fetch('/webhook/mock', {
         method: 'POST',
