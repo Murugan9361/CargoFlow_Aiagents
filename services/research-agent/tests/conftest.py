@@ -1,0 +1,67 @@
+import os
+import uuid
+from collections.abc import AsyncIterator, Iterator
+
+import pytest
+from redis.asyncio import Redis
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app import models as m
+from app.config import ICP, Settings, load_icp
+from app.db import Base
+
+
+@pytest.fixture
+def icp() -> ICP:
+    return load_icp()
+
+
+@pytest.fixture
+def engine() -> Iterator[Engine]:
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session(engine: Engine) -> Iterator[Session]:
+    with Session(engine) as session:
+        yield session
+
+
+@pytest.fixture
+def prefix() -> str:
+    return f"test-{uuid.uuid4().hex}"
+
+
+@pytest.fixture
+async def redis(prefix: str) -> AsyncIterator[Redis]:
+    url = os.environ.get("TEST_REDIS_URL")
+    if not url:
+        pytest.skip("TEST_REDIS_URL is not set; run through scripts/test.py")
+    client = Redis.from_url(url)
+    yield client
+    keys = [k async for k in client.scan_iter(f"{prefix}:*")]
+    if keys:
+        await client.delete(*keys)
+    await client.aclose()
+
+
+def make_settings(**budgets: int | None) -> Settings:
+    return Settings(
+        adapter_mode="mock",
+        redis_url=None,
+        weekly_hour_ist=9,
+        budgets={"apollo": budgets.get("apollo"), "vibe": budgets.get("vibe")},
+        costs={},
+    )
+
+
+def new_run(session: Session) -> int:
+    run = m.ResearchRun(trigger="manual", adapter_mode="mock")
+    session.add(run)
+    session.commit()
+    return run.id

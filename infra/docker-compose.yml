@@ -1,0 +1,353 @@
+name: cargoflow
+
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run scripts/make_env.py first}
+      CF_CORE_DB_PASSWORD: ${CF_CORE_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_RESEARCH_DB_PASSWORD: ${CF_RESEARCH_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_ADS_DB_PASSWORD: ${CF_ADS_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_OUTREACH_DB_PASSWORD: ${CF_OUTREACH_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_WHATSAPP_DB_PASSWORD: ${CF_WHATSAPP_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_CALLING_DB_PASSWORD: ${CF_CALLING_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_QUALIFIER_DB_PASSWORD: ${CF_QUALIFIER_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_HANDOFF_DB_PASSWORD: ${CF_HANDOFF_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_NURTURE_DB_PASSWORD: ${CF_NURTURE_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_CLOSING_DB_PASSWORD: ${CF_CLOSING_DB_PASSWORD:?run scripts/make_env.py first}
+      CF_ANALYTICS_DB_PASSWORD: ${CF_ANALYTICS_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3308}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP on purpose: the image's temporary init server has networking off,
+      # so this only passes after the databases and users exist.
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_core
+      DB_USER: cf_core
+      DB_PASSWORD: ${CF_CORE_DB_PASSWORD:?run scripts/make_env.py first}
+      JWT_SECRET: ${JWT_SECRET:?run scripts/make_env.py first}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?run scripts/make_env.py first}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/make_env.py first}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env},http://127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  research-agent:
+    build:
+      context: ..
+      dockerfile: services/research-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_research
+      DB_USER: cf_research
+      DB_PASSWORD: ${CF_RESEARCH_DB_PASSWORD:?run scripts/make_env.py first}
+      REDIS_URL: redis://redis:6379/0
+      RESEARCH_ADAPTER_MODE: ${RESEARCH_ADAPTER_MODE:-mock}
+      RESEARCH_WEEKLY_HOUR_IST: ${RESEARCH_WEEKLY_HOUR_IST:-9}
+      APOLLO_API_KEY: ${APOLLO_API_KEY:-}
+      APOLLO_CREDIT_BUDGET: ${APOLLO_CREDIT_BUDGET:-}
+      APOLLO_COST_SEARCH: ${APOLLO_COST_SEARCH:-}
+      APOLLO_COST_ENRICH: ${APOLLO_COST_ENRICH:-}
+      APOLLO_COST_CONTACTS: ${APOLLO_COST_CONTACTS:-}
+      VIBE_API_KEY: ${VIBE_API_KEY:-}
+      VIBE_CREDIT_BUDGET: ${VIBE_CREDIT_BUDGET:-}
+      VIBE_COST_SEARCH: ${VIBE_COST_SEARCH:-}
+      VIBE_COST_ENRICH: ${VIBE_COST_ENRICH:-}
+      VIBE_COST_CONTACTS: ${VIBE_COST_CONTACTS:-}
+      LLM_MODE: ${LLM_MODE:-mock}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  ad-agent:
+    build:
+      context: ..
+      dockerfile: services/ad-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_ads
+      DB_USER: cf_ads
+      DB_PASSWORD: ${CF_ADS_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8002:8002"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  outreach-agent:
+    build:
+      context: ..
+      dockerfile: services/outreach-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_outreach
+      DB_USER: cf_outreach
+      DB_PASSWORD: ${CF_OUTREACH_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8003:8003"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  whatsapp-agent:
+    build:
+      context: ..
+      dockerfile: services/whatsapp-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_whatsapp
+      DB_USER: cf_whatsapp
+      DB_PASSWORD: ${CF_WHATSAPP_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8004:8004"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  calling-agent:
+    build:
+      context: ..
+      dockerfile: services/calling-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_calling
+      DB_USER: cf_calling
+      DB_PASSWORD: ${CF_CALLING_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8005:8005"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  qualifier-agent:
+    build:
+      context: ..
+      dockerfile: services/qualifier-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_qualifier
+      DB_USER: cf_qualifier
+      DB_PASSWORD: ${CF_QUALIFIER_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8006:8006"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  handoff-agent:
+    build:
+      context: ..
+      dockerfile: services/handoff-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_handoff
+      DB_USER: cf_handoff
+      DB_PASSWORD: ${CF_HANDOFF_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8007:8007"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8007/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  nurture-agent:
+    build:
+      context: ..
+      dockerfile: services/nurture-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_nurture
+      DB_USER: cf_nurture
+      DB_PASSWORD: ${CF_NURTURE_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8008:8008"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8008/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  closing-agent:
+    build:
+      context: ..
+      dockerfile: services/closing-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_closing
+      DB_USER: cf_closing
+      DB_PASSWORD: ${CF_CLOSING_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8009:8009"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8009/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  analytics-agent:
+    build:
+      context: ..
+      dockerfile: services/analytics-agent/Dockerfile
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_analytics
+      DB_USER: cf_analytics
+      DB_PASSWORD: ${CF_ANALYTICS_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8010:8010"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        USE_MOCKS: ${USE_MOCKS:-true}
+        FRONTEND_GATEWAY_URL: ${FRONTEND_GATEWAY_URL:-http://localhost:8000}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}"
+    environment:
+      FRONTEND_PORT: ${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql-data:
+  redis-data:

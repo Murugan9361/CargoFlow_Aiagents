@@ -1,0 +1,116 @@
+"""The eight tables this service owns, all in cargoflow_research."""
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, String, Text
+from sqlalchemy.dialects.mysql import DATETIME
+from sqlalchemy.orm import Mapped, mapped_column
+
+from cargoflow_shared.db import TABLE_ARGS, utcnow
+
+from app.db import Base
+
+TS = DATETIME(fsp=6)
+
+
+def company_fk(**kw: Any) -> Mapped[int]:
+    return mapped_column(ForeignKey("companies_found.id", ondelete="CASCADE"), nullable=False, **kw)
+
+
+class ResearchRun(Base):
+    __tablename__ = "research_runs"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trigger: Mapped[str] = mapped_column(String(20))
+    # "weekly:2026-W51" for scheduled runs, so a week can only run once. NULL for manual runs.
+    trigger_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="running")
+    adapter_mode: Mapped[str] = mapped_column(String(10))
+    alert: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class CompanyFound(Base):
+    __tablename__ = "companies_found"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id"))
+    source: Mapped[str] = mapped_column(String(20))
+    external_id: Mapped[str] = mapped_column(String(128))
+    name: Mapped[str] = mapped_column(String(255))
+    city: Mapped[str | None] = mapped_column(String(64), index=True)
+    domain: Mapped[str | None] = mapped_column(String(255))
+    gst_number: Mapped[str | None] = mapped_column(String(32))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    found_at: Mapped[datetime] = mapped_column(TS, default=utcnow, index=True)
+
+
+class CompanyEnrichment(Base):
+    __tablename__ = "company_enrichment"
+    __table_args__ = TABLE_ARGS
+    company_id: Mapped[int] = company_fk(primary_key=True, autoincrement=False)
+    city: Mapped[str | None] = mapped_column(String(64))
+    branches: Mapped[int | None] = mapped_column(Integer)
+    staff_size: Mapped[int | None] = mapped_column(Integer)
+    business_type: Mapped[str | None] = mapped_column(String(32))
+    website: Mapped[str | None] = mapped_column(String(255))
+    enriched_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class DecisionMaker(Base):
+    __tablename__ = "decision_makers"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = company_fk(index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(128))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(255))
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[str] = mapped_column(String(20))
+    sourced_on: Mapped[date] = mapped_column(Date)
+
+
+class BuyingSignal(Base):
+    __tablename__ = "buying_signals"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = company_fk(index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    evidence: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(20))
+
+
+class DuplicateMatch(Base):
+    __tablename__ = "duplicate_matches"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = company_fk(index=True)
+    matched_company_id: Mapped[int] = company_fk()
+    matched_on: Mapped[str] = mapped_column(String(20))
+
+
+class CreditUsage(Base):
+    __tablename__ = "credit_usage"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id"))
+    provider: Mapped[str] = mapped_column(String(20), index=True)
+    operation: Mapped[str] = mapped_column(String(20))
+    credits: Mapped[int] = mapped_column(Integer)
+    is_mock: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class ResearchResult(Base):
+    __tablename__ = "research_results"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    company_id: Mapped[int] = company_fk(unique=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id"))
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    fit: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    published_at: Mapped[datetime | None] = mapped_column(TS)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)

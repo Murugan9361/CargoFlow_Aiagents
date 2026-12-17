@@ -1,0 +1,5 @@
+dist
+design
+screenshots
+package-lock.json
+src/api/schema.d.ts

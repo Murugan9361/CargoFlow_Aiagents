@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Cargoflow AI Sales Agents</title>
+<meta name="claude:search" content="Cargoflow AI sales agent management dashboard with a login screen. All 10 AI agents sit in an expandable sidebar list, each with an interactive step-by-step prototype, tools, metrics and handoffs, plus a clickable lead workflow diagram and performance charts. Similar to a SaaS sales automation or CRM admin console.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f8fb;--card:#ffffff;--ink:#172b4d;--mute:#64748b;--line:#dce4ec;--navy:#102a43;--side:#015873;--sidetx:#e1eef3;--sideln:#3a7d92;--sidehv:#116a84;--sideon:#ffffff;--teal:#16a6a1;--tealtx:#0b7773;--tealbg:#e3f5f4;--amber:#f59e0b;--ambertx:#92500a;--amberbg:#fef5e3;--oktx:#0f7a4f;--redtx:#b93838;--ok:#16a36a;--idle:#f59e0b;--done:#3995d5;--red:#dc5252;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1e31;--card:#102a43;--ink:#f5f8fb;--mute:#a3b3c6;--line:#27435f;--navy:#081726;--side:#06394a;--sidetx:#d5e6ec;--sideln:#1f5a6e;--sidehv:#0f4f64;--sideon:#e3f5f4;--teal:#16a6a1;--tealtx:#4fd1cb;--tealbg:#12404f;--amber:#f59e0b;--ambertx:#fbbf4d;--amberbg:#3a3022;--oktx:#4cc894;--redtx:#f28b8b;--ok:#16a36a;--idle:#f59e0b;--done:#3995d5;--red:#dc5252;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1e31;--card:#102a43;--ink:#f5f8fb;--mute:#a3b3c6;--line:#27435f;--navy:#081726;--side:#06394a;--sidetx:#d5e6ec;--sideln:#1f5a6e;--sidehv:#0f4f64;--sideon:#e3f5f4;--teal:#16a6a1;--tealtx:#4fd1cb;--tealbg:#12404f;--amber:#f59e0b;--ambertx:#fbbf4d;--amberbg:#3a3022;--oktx:#4cc894;--redtx:#f28b8b;--ok:#16a36a;--idle:#f59e0b;--done:#3995d5;--red:#dc5252;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.hide{display:none!important}
+/* login */
+#login{min-height:100vh;display:grid;grid-template-columns:1.1fr 1fr}
+.lhero{background:var(--side);color:#ffffff;border-right:1px solid var(--sideln);padding:56px;display:flex;flex-direction:column;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px}
+.logo i{width:30px;height:30px;border-radius:8px;background:#16a6a1;display:grid;place-items:center;font-style:normal;color:#172b4d}
+.lhero h1{font-size:36px;line-height:1.15;margin:0 0 14px;max-width:440px}.lhero p{color:var(--sidetx);max-width:420px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{border:1px solid var(--sideln);border-radius:99px;padding:3px 12px;font-size:13px;color:var(--sidetx)}
+.lform{display:grid;place-items:center;padding:32px}
+.box{width:100%;max-width:380px}.box h2{margin:0 0 4px;font-size:24px}.box p{color:var(--mute);margin:0 0 22px}
+label{display:block;font-size:13px;font-weight:600;margin:14px 0 5px}
+input.f{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.btn{background:var(--teal);color:#172b4d;border:0;border-radius:8px;padding:10px 16px;font-weight:600}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn{color:#172b4d}}
+:root[data-theme="dark"] .btn{color:#172b4d}
+.btn.w{width:100%;margin-top:20px}
+.demo{margin-top:18px;border:1px dashed var(--teal);background:var(--tealbg);border-radius:8px;padding:12px 14px;font-size:13px}
+.demo b{display:block;margin-bottom:2px}.demo button{margin-top:8px;background:none;border:0;color:var(--tealtx);font-weight:600;padding:0}
+.err{color:var(--redtx);font-size:13px;margin-top:10px;min-height:18px}
+/* app */
+#app{display:grid;grid-template-columns:230px 1fr;grid-template-rows:auto 1fr;min-height:100vh}
+.hdr{grid-column:1/-1;position:sticky;top:0;z-index:10;min-height:64px;background:var(--navy);color:#f5f8fb;display:flex;align-items:center;gap:16px;padding:8px 22px}
+.hdr .logo{margin-right:auto}
+.hdr time{font-size:14px;color:#b3c3d3;padding-right:16px;border-right:1px solid #2b4a68;line-height:40px;white-space:nowrap}
+.who{display:flex;align-items:center;gap:10px;min-width:0}
+.av{flex:none;width:40px;height:40px;border-radius:50%;background:#f59e0b;color:#172b4d;font-weight:700;font-size:14px;display:grid;place-items:center}
+.who b{display:block;font-size:14px;line-height:1.3}
+.role{display:inline-block;background:#f5f8fb;color:#172b4d;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:600;text-transform:uppercase;margin-top:2px}
+.hb{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:8px;color:#f5f8fb;padding:9px 10px;font-size:14px;white-space:nowrap}.hb:hover{background:#1d3e5e}
+.hb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hb .sun,:root[data-theme="dark"] .hb .moon{display:none}:root[data-theme="dark"] .hb .sun{display:block}
+.hdr :focus-visible{outline-color:#5fd6d1}
+.err.ok{color:var(--oktx)}
+aside{background:var(--side);color:var(--sidetx);border-right:1px solid var(--sideln);padding:16px 14px;display:flex;flex-direction:column;gap:4px;position:sticky;top:64px;height:calc(100vh - 64px)}
+.nav{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;padding:10px 12px;border-radius:8px;text-align:left;width:100%}
+.nav:hover{background:var(--sidehv)}.nav.on{background:#16a6a1;color:#172b4d;font-weight:600}
+main{padding:24px 28px 40px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.top h2{margin:0;font-size:22px}.top small{color:var(--mute)}
+.ghost{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.kpi small{color:var(--mute);display:block}.kpi b{font-size:28px;display:block;margin-top:2px}.kpi em{font-style:normal;font-size:12px;color:var(--oktx)}
+.kpi:first-child{border-top:3px solid var(--teal)}
+.grid2{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+h3{margin:0 0 12px;font-size:16px}
+.row{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;border-radius:0}
+.row:last-child{border-bottom:0}.row:hover{background:var(--bg)}
+.num{width:26px;height:26px;border-radius:7px;background:var(--tealbg);color:var(--tealtx);font-weight:700;font-size:13px;display:grid;place-items:center}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px}.st:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.Active{--c:var(--ok)}.Idle{--c:var(--idle)}.Completed{--c:var(--done)}
+.dhead{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.dhead h3{font-size:22px;margin:0 0 4px}.dhead p{margin:0;color:var(--mute);max-width:560px}
+.pill{background:var(--tealbg);color:var(--tealtx);border-radius:99px;padding:3px 11px;font-size:13px;margin:0 6px 6px 0;display:inline-block}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+.stats div{background:var(--bg);border-radius:10px;padding:12px}.stats small{color:var(--mute);display:block;font-size:12px}.stats b{font-size:22px}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--teal)}
+.mrow{margin-bottom:12px;font-size:14px}.mrow span{display:flex;justify-content:space-between}
+.hand{display:flex;align-items:center;gap:10px;background:var(--amberbg);color:var(--ambertx);border-radius:10px;padding:12px 14px;margin-top:14px;font-weight:600;flex-wrap:wrap}
+.hand button{background:none;border:0;color:inherit;text-decoration:underline;padding:0;font-weight:700}
+ul.res{margin:0;padding-left:18px}ul.res li{margin-bottom:4px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;background:var(--card);padding:5px 12px}.seg .on{background:var(--teal);color:#172b4d}
+svg text{font-family:inherit}
+.wf{width:100%;min-width:760px}.wfw{overflow-x:auto}
+.node{cursor:pointer}.node rect{stroke-width:1.6}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:10px;flex-wrap:wrap}
+@media (max-width:1000px){.kpis{grid-template-columns:repeat(3,1fr)}.grid2{grid-template-columns:1fr}#login{grid-template-columns:1fr}.lhero{display:none}
+#app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px;border-right:0;border-bottom:1px solid var(--sideln)}.nav{width:auto}main{padding:18px 16px}.stats{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:620px){.kpis{grid-template-columns:repeat(2,1fr)}}
+@media (prefers-reduced-motion:no-preference){.view{animation:in .25s}@keyframes in{from{opacity:.4}to{opacity:1}}}
+/* sidebar agent list */
+aside{overflow-y:auto}aside>*{flex-shrink:0}
+.nav .car{margin-left:auto;font-size:12px;transition:transform .15s}.nav[aria-expanded="true"] .car{transform:rotate(180deg)}
+.sub{list-style:none;margin:2px 0 6px 18px;padding:0 0 0 8px;border-left:1px solid var(--sideln)}
+.sub button{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:7px;padding:5px 8px;text-align:left;font-size:14px;color:var(--sidetx)}
+.sub button:hover{background:var(--sidehv)}.sub button.on{background:var(--sideon);color:#172b4d;font-weight:600}
+.sub .k{width:18px;text-align:right;font-size:12px;opacity:.75;font-variant-numeric:tabular-nums}
+.sub .dot{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px #fff}
+aside :focus-visible{outline-color:#fff}
+
+/* agent prototype */
+#proto{margin-top:16px;scroll-margin-top:80px}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}.ph h3{margin:0}.ph small{color:var(--mute)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts .btn{padding:7px 14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.flow{display:flex;gap:22px;list-style:none;margin:0 0 18px;padding:0 0 4px;overflow-x:auto}
+.flow li{flex:1 0 136px;position:relative}
+.flow li+li:before{content:"→";position:absolute;left:-19px;top:50%;transform:translateY(-50%);color:var(--mute)}
+.flow button{width:100%;height:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.flow b{display:block;font-size:14px;line-height:1.3}.flow small{color:var(--mute);font-size:12px}
+.flow .done button{background:var(--tealbg);border-color:var(--teal)}.flow .next button{border:1px dashed var(--teal)}
+.pg{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px}
+.side{border-left:1px solid var(--line);padding-left:18px;font-size:14px}.side h4,.ws h4{margin:0 0 8px;font-size:14px}.side h4:not(:first-child){margin-top:20px}
+.side select{margin-bottom:8px}
+.log{list-style:none;margin:0;padding:0}.log li{padding:0 0 10px 18px;position:relative}.log li:before{content:"";position:absolute;left:0;top:7px;width:8px;height:8px;border-radius:50%;background:var(--teal)}
+.log small,.mut{color:var(--mute)}
+.ws{min-width:0}.ws select,.side select,.ws input[type=number]{font:inherit;color:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.frm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}.frm label{margin:0}.ws .frm label>*{margin-top:5px;font-weight:400}
+.frm .lb{font-size:13px;font-weight:600}.frm .seg{display:flex;margin-top:5px}.frm .seg button{flex:1;padding:8px 6px}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:26px 18px;text-align:center;color:var(--mute)}
+.tw{overflow-x:auto}.tb{width:100%;border-collapse:collapse;font-size:14px}.tb th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tb td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tb .r{text-align:right;font-variant-numeric:tabular-nums}.tb tr.on td{background:var(--tealbg)}
+.tb td button{background:none;border:0;padding:0;font-weight:600;text-align:left;color:var(--tealtx)}
+.split{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.opts{display:grid;gap:6px;align-content:start}.opts button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;text-align:left;font-size:14px}.opts button.on{border-color:var(--teal);background:var(--tealbg)}.opts small{display:block;color:var(--mute)}
+.paper{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--bg);overflow-wrap:anywhere}.paper p{margin:0 0 10px}.paper p:last-child{margin:0}.paper+.paper,.paper+h4,.tw+h4{margin-top:16px}
+.ad{max-width:360px;border:1px solid var(--line);border-radius:12px;overflow:hidden}.ad>div{padding:12px 14px}.ad svg,.ad .ph0{display:block;width:100%;aspect-ratio:16/9}.ad .ph0{display:grid;place-items:center;padding:0;background:var(--bg);color:var(--mute);font-size:13px}
+.ad .cta{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--bg);font-size:14px}.ad .cta span{border:1px solid var(--teal);color:var(--tealtx);border-radius:7px;padding:4px 10px;font-weight:600;white-space:nowrap}
+.chat{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:80%;padding:8px 12px;border-radius:12px;font-size:14px;background:var(--card);border:1px solid var(--line);align-self:flex-start}.msg.me{align-self:flex-end;background:var(--tealbg);border-color:transparent}.msg small{display:block;color:var(--mute);font-size:12px}
+.qs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.qs button{background:var(--card);border:1px solid var(--teal);color:var(--tealtx);border-radius:99px;padding:6px 14px;font-size:14px}.qs button.on{background:var(--teal);color:#172b4d}.qs button.warn{border-color:var(--amber);color:var(--ambertx)}
+:root[data-theme="dark"] .qs button.on{color:#172b4d}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .qs button.on{color:#172b4d}}
+.sl{display:grid;grid-template-columns:150px 1fr 60px;gap:12px;align-items:center;font-size:14px;margin:0 0 8px;font-weight:400}.sl input{width:100%;accent-color:var(--tealtx)}.sl b{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:40px;font-weight:700;line-height:1.1}.zone{position:relative;display:grid;grid-template-columns:40fr 30fr 30fr;gap:2px;margin:22px 0 4px;font-size:12px;color:var(--mute)}.zone span{border-top:8px solid var(--line);padding-top:4px}.zone span:nth-of-type(2){border-color:var(--amber)}.zone span:nth-of-type(3){border-color:var(--teal)}
+.zone i{position:absolute;top:-8px;width:3px;height:22px;margin-left:-1px;background:var(--ink);border-radius:2px}
+.days{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}.days button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:13px}.days .sent{background:var(--tealbg)}.days .on{border:2px solid var(--teal);padding:4px 8px;font-weight:700}
+.fun{display:grid;grid-template-columns:130px 1fr 60px;gap:10px;align-items:center;font-size:14px;margin-bottom:8px}.fun i{display:block;height:18px;border-radius:0 4px 4px 0;background:var(--teal);min-width:2px}.fun b{text-align:right}.lost .fun i{background:var(--red)}
+.hand .btn{color:#172b4d;text-decoration:none;padding:7px 14px;margin-left:auto;font-weight:600}
+:root[data-theme="dark"] .hand .btn{color:#172b4d}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hand .btn{color:#172b4d}}
+.hand .btn{background:var(--teal)}
+@media (max-width:1180px){.pg{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}}
+@media (max-width:1000px){aside{overflow:visible}.sub{order:9;width:100%;margin:6px 0 0;border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px}}
+@media (max-width:620px){.split,.two{grid-template-columns:1fr}.sl{grid-template-columns:1fr 60px}.sl span{grid-column:1/-1}.fun{grid-template-columns:100px 1fr 50px}.sub button{font-size:13px;padding:8px 6px}}
+@media (max-width:760px){.hdr{padding:8px 12px;gap:8px}.hdr time,.hdr .logo span,.who .gr,.hb span{display:none}}
+</style>
+</head>
+<body>
+<section id="login">
+  <div class="lhero">
+    <div class="logo"><i>C</i>Cargoflow</div>
+    <div><h1>Cargoflow AI agents, one sales pipeline.</h1><p>Watch every lead move from research to signed deal, and see which agent is working on it right now.</p></div>
+    <div class="chips"><span>English</span><span>Tamil</span><span>Hindi</span><span>WhatsApp</span><span>Voice calls</span></div>
+  </div>
+  <div class="lform"><div class="box">
+    <h2>Sign in to Cargoflow</h2><p>Manage your AI sales agents.</p>
+    <label for="em">Work email</label><input class="f" id="em" type="email" autocomplete="username">
+    <label for="pw">Password</label><input class="f" id="pw" type="password" autocomplete="current-password">
+    <button class="btn w" id="go">Sign in</button>
+    <div class="err" id="err" role="alert"></div>
+    <div class="demo"><b>Demo credentials</b>Email: admin@cargoflow.com<br>Password: Cargo@2026<br><button id="fill">Fill in credentials</button></div>
+  </div></div>
+</section>
+
+<section id="app" class="hide">
+  <header class="hdr">
+    <div class="logo"><i>C</i><span>Cargoflow</span></div>
+    <time id="today"></time>
+    <div class="who"><div class="av" id="av" aria-hidden="true"></div><div><b><span class="gr" id="gr"></span><span id="un"></span></b><span class="role" id="rl"></span></div></div>
+    <button class="hb" id="out" aria-label="Log out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Log out</span></button>
+    <button class="hb" id="theme" aria-label="Switch theme" title="Switch theme"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+  </header>
+  <aside>
+    <button class="nav on" data-v="overview">▦ Overview</button>
+    <button class="nav" data-v="agents" id="agb" aria-expanded="true" aria-controls="sub">☰ Agents<span class="car" aria-hidden="true">▾</span></button>
+    <ul class="sub" id="sub"></ul>
+    <button class="nav" data-v="workflow">⇄ Workflow</button>
+    <button class="nav" data-v="analytics">▲ Analytics</button>
+  </aside>
+  <main>
+    <div class="top"><div><h2 id="ttl">Overview</h2><small>Cargoflow sales automation · live demo data</small></div></div>
+
+    <div class="view" id="v-overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="card"><h3>All agents</h3><div id="list"></div></div>
+        <div class="card"><h3>Lead activity, last 7 days</h3><div id="ovchart"></div></div>
+      </div>
+    </div>
+
+    <div class="view hide" id="v-agents">
+      <div id="detail"></div>
+    </div>
+
+    <div class="view hide" id="v-workflow">
+      <div class="card"><h3>How a lead moves between agents</h3>
+        <div class="wfw"><svg class="wf" id="wf" viewBox="0 0 1000 470" role="img" aria-label="Lead workflow across the ten agents"></svg></div>
+        <div class="legend"><span style="color:var(--tealtx)">■ Finding and reaching leads</span><span style="color:var(--ambertx)">■ Scoring and handing off</span><span>Select any agent to open its details.</span></div>
+      </div>
+    </div>
+
+    <div class="view hide" id="v-analytics">
+      <div class="kpis" id="akp"></div>
+      <div class="grid2">
+        <div class="card"><h3>Task completion by agent</h3><div id="bars"></div></div>
+        <div class="card"><div class="top" style="margin:0 0 8px"><h3 style="margin:0">Activity trend</h3><div class="seg" id="seg"><button class="on" data-p="w">Weekly</button><button data-p="m">Monthly</button></div></div><div id="trend"></div></div>
+      </div>
+    </div>
+  </main>
+</section>
+
+<script>
+const A=[
+{n:"Research Agent",d:"Finds firms and decision makers, and flags buying signals.",r:["Find target firms and owners","Flag buying signals","Pass verified contacts to Outreach"],t:["Apollo","Vibe Prospecting"],s:"Active",tk:1420,ld:1180,cv:18,rt:"4 min",hs:96,co:94,nx:"Outreach Agent",nid:2},
+{n:"Ad Agent",d:"Writes English and Tamil ads, makes creatives and reports cost per lead.",r:["Write English and Tamil ad copy","Make ad creatives","Report cost per lead"],t:["Canva","Meta Ads","Google Ads","LinkedIn Ads"],s:"Active",tk:860,ld:740,cv:12,rt:"2 min",hs:91,co:89,nx:"WhatsApp Agent (via clicks)",nid:3},
+{n:"Outreach Agent",d:"Sends 4 to 5 step email sequences and follows up.",r:["Run 4 to 5 step email sequences","Follow up on opens and clicks","Hand replies to WhatsApp or Calling"],t:["Apollo","Gmail"],s:"Active",tk:2310,ld:1520,cv:14,rt:"6 min",hs:93,co:92,nx:"WhatsApp or Calling Agent",nid:3},
+{n:"WhatsApp Agent",d:"Replies within 1 minute, asks 3 questions and asks to call.",r:["Reply to every lead in 1 minute","Ask 3 qualifying questions","Ask the lead to take a call"],t:["WhatsApp AI provider"],s:"Active",tk:3180,ld:1960,cv:27,rt:"48 sec",hs:95,co:97,nx:"Calling Agent, or Handoff at once",nid:4},
+{n:"Calling Agent",d:"Calls leads within 5 minutes and books demos.",r:["Call within 5 minutes","Speak English, Tamil or Hindi","Book demos on the calendar"],t:["Sarvam voice","Google Calendar"],s:"Active",tk:940,ld:812,cv:34,rt:"3 min",hs:88,co:91,nx:"Qualifier Agent",nid:5},
+{n:"Qualifier Agent",d:"Scores each lead out of 100 after every touch.",r:["Score leads after each touch","Route 70+ to Handoff","Route 40 to 69 to Nurture"],t:["Claude","n8n","CRM"],s:"Active",tk:2760,ld:2140,cv:31,rt:"12 sec",hs:94,co:98,nx:"Handoff, Nurture or long nurture",nid:6},
+{n:"Handoff Agent",d:"Assigns an owner, posts an alert and holds the demo slot.",r:["Assign the right salesperson","Post an alert in Slack","Hold the demo slot"],t:["CRM","Slack","Google Calendar"],s:"Idle",tk:412,ld:386,cv:42,rt:"1 min",hs:97,co:99,nx:"Salesperson",nid:null},
+{n:"Nurture Agent",d:"Sends useful content every 7 to 10 days for 90 days.",r:["Send content every 7 to 10 days","Keep leads warm for 90 days","Return replies to the Qualifier"],t:["WhatsApp templates","Apollo"],s:"Active",tk:1890,ld:1330,cv:9,rt:"5 min",hs:82,co:87,nx:"Qualifier Agent on any reply",nid:5},
+{n:"Closing Agent",d:"Drafts proposals, ROI sheets and action plans.",r:["Draft the proposal","Build the ROI sheet","Write the action plan"],t:["Claude","Google Docs"],s:"Completed",tk:268,ld:241,cv:38,rt:"9 min",hs:90,co:100,nx:"Salesperson",nid:null},
+{n:"Analytics Agent",d:"Builds the weekly funnel report, A/B results and lost-deal reasons.",r:["Send the Monday funnel report","Compare A/B test results","Explain lost deals"],t:["CRM","Apollo","Slack"],s:"Idle",tk:156,ld:4860,cv:0,rt:"n/a",hs:100,co:96,nx:"Sales head (suggestions)",nid:null}
+];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let cur=0,per="w";
+function ser(i,n,base){let o=[];for(let k=0;k<n;k++)o.push(Math.round(base*(0.7+0.3*Math.abs(Math.sin(i*2.3+k*1.7))+k*0.02)));return o}
+function line(v,w=520,h=200){const mx=Math.max(...v)*1.15,p=28,x=i=>p+i*(w-p*2)/(v.length-1),y=n=>h-24-(n/mx)*(h-44);
+const d=v.map((n,i)=>(i?"L":"M")+x(i)+" "+y(n)).join(" ");
+return `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Activity trend chart"><path d="${d} L${x(v.length-1)} ${h-24} L${x(0)} ${h-24}Z" fill="var(--teal)" opacity=".12"/><path d="${d}" fill="none" stroke="var(--teal)" stroke-width="2.5"/>${v.map((n,i)=>`<circle cx="${x(i)}" cy="${y(n)}" r="3.5" fill="var(--teal)"><title>${n}</title></circle>`).join("")}</svg>`}
+function labels(p){return p==="w"?["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]:["Jul","Aug","Sep","Oct","Nov","Dec"]}
+function trendFor(i,p){return p==="w"?ser(i,7,A[i].tk/14):ser(i,6,A[i].tk/2.2)}
+function total(p){const n=p==="w"?7:6;return Array.from({length:n},(_,k)=>A.reduce((s,a,i)=>s+trendFor(i,p)[k],0))}
+function axis(p){return `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mute);padding:0 22px">${labels(p).map(l=>`<span>${l}</span>`).join("")}</div>`}
+
+function kpis(){const act=A.filter(a=>a.s==="Active").length,ct=A.reduce((s,a)=>s+a.tk,0);
+$("#kpis").innerHTML=[["Total AI agents","10","All connected"],["Active agents",act,"Working now"],["Completed tasks",ct.toLocaleString(),"+8% this week"],["Leads processed","4,860","+312 this week"],["Successful handoffs","386","94% success"]].map(k=>`<div class="card kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join("");
+$("#akp").innerHTML=[["Lead conversion","23%","Lead to demo"],["Task completion","94%","All agents"],["Avg response time","1 min","WhatsApp 48 sec"],["Handoff success","94%","386 of 410"],["Lost deals","41","Top reason: price"]].map(k=>`<div class="card kpi"><small>${k[0]}</small><b>${k[1]}</b><em>${k[2]}</em></div>`).join("")}
+function list(){$("#list").innerHTML=A.map((a,i)=>`<button class="row" data-i="${i}"><span class="num">${i+1}</span><span>${a.n}<br><small style="color:var(--mute)">${a.tk.toLocaleString()} tasks</small></span><span class="st ${a.s}">${a.s}</span></button>`).join("");
+$$("#list .row").forEach(b=>b.onclick=()=>{pick(+b.dataset.i);show("agents")})}
+function sub(){$("#sub").innerHTML=A.map((a,i)=>`<li><button data-i="${i}" title="${a.s}"><span class="k">${i+1}</span>${a.n}<span class="dot ${a.s}" aria-hidden="true"></span></button></li>`).join("");
+$$("#sub button").forEach(b=>b.onclick=()=>{pick(+b.dataset.i);show("agents");scrollTo(0,0);if(innerWidth<=1000)fold(false)})}
+function fold(o){$("#sub").classList.toggle("hide",!o);$("#agb").setAttribute("aria-expanded",o)}
+function mark(v){$$("#sub button").forEach((b,i)=>{const on=v==="agents"&&i===cur;b.classList.toggle("on",on);on?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current")})}
+function pick(i){stopRun();cur=i;detail();if(!$("#v-agents").classList.contains("hide"))show("agents")}
+function metric(l,v,u=""){return `<div class="mrow"><span>${l}<b>${v}${u}</b></span><div class="bar"><i style="width:${Math.min(100,v)}%"></i></div></div>`}
+function detail(){const a=A[cur],tr=trendFor(cur,"w");
+$("#detail").innerHTML=`<div class="card"><div class="dhead"><div><h3>${cur+1}. ${a.n}</h3><p>${a.d}</p></div><span class="st ${a.s}"><b>${a.s}</b></span></div>
+<div class="stats" style="margin-bottom:0"><div><small>Tasks completed</small><b>${a.tk.toLocaleString()}</b></div><div><small>Leads handled</small><b>${a.ld.toLocaleString()}</b></div><div><small>Conversion rate</small><b>${a.cv?a.cv+"%":"n/a"}</b></div><div><small>Response time</small><b>${a.rt}</b></div></div></div>
+<div class="card" id="proto"></div>
+<div class="grid2" style="margin-top:16px"><div class="card"><h3>Responsibilities</h3><ul class="res">${a.r.map(x=>`<li>${x}</li>`).join("")}</ul><h3 style="margin-top:18px">Main tools and integrations</h3>${a.t.map(x=>`<span class="pill">${x}</span>`).join("")}</div>
+<div class="card"><h3>Performance</h3>${metric("Task completion",a.co,"%")}${metric("Handoff success",a.hs,"%")}${a.cv?metric("Lead conversion",a.cv,"%"):""}</div></div>
+<div class="card" style="margin-top:16px"><h3>Tasks this week</h3>${line(tr,900,170)}${axis("w")}</div>`;
+bindProto()}
+function wf(){
+const N={0:[20,20,"c"],2:[270,20,"c"],3:[520,20,"c"],1:[770,20,"c"],7:[20,170,"a"],5:[270,170,"a"],4:[520,170,"a"],6:[270,320,"a"],S:[520,320,"c"],8:[770,320,"c"]};
+const sub={0:"Find firms and owners",1:"Ads and creatives",2:"Email sequences",3:"Reply in 1 minute",4:"Voice in 3 languages",5:"Score out of 100",6:"Owner, alert, slot",7:"Follow-ups for 90 days",8:"Proposal drafts"};
+const W=210,H=76;let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--ink)"/></marker></defs>`;
+const L=(x1,y1,x2,y2,t,tx,ty)=>s+=`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--ink)" stroke-width="1.6" marker-end="url(#ar)"/>${t?`<text x="${tx}" y="${ty}" font-size="12" font-style="italic" fill="var(--mute)">${t}</text>`:""}`;
+L(230,58,268,58);L(480,58,518,58);L(768,58,732,58);L(625,96,625,168,"wants a call",640,138);L(518,208,482,208,"scored",490,198);L(268,208,232,208,"40 to 69",235,198);L(375,248,375,318,"70 or more",390,288);L(482,358,518,358);L(732,358,768,358);
+for(const k in N){const[x,y,c]=N[k],nm=k==="S"?"Salesperson":`${+k+1} ${A[k].n.replace(" Agent","")}`,ds=k==="S"?"Demo, price, signature":sub[k],col=c==="c"?"var(--teal)":"var(--amber)",bg=c==="c"?"var(--tealbg)":"var(--amberbg)";
+s+=`<g class="node" ${k==="S"?"":`data-i="${k}" tabindex="0" role="button" aria-label="${A[k].n}"`}><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="12" fill="${bg}" stroke="${col}"/><text x="${x+W/2}" y="${y+32}" text-anchor="middle" font-weight="700" font-size="16" fill="var(--ink)">${nm}</text><text x="${x+W/2}" y="${y+55}" text-anchor="middle" font-size="13" fill="var(--mute)">${ds}</text></g>`}
+s+=`<rect x="20" y="425" width="960" height="40" rx="10" fill="var(--bg)" stroke="var(--line)"/><g class="node" data-i="9" tabindex="0" role="button" aria-label="Analytics Agent"><text x="500" y="450" text-anchor="middle" font-size="14" fill="var(--ink)">10 Analytics: watches every stage and reports each Monday</text></g>`;
+$("#wf").innerHTML=s;
+$$("#wf .node[data-i]").forEach(g=>{const f=()=>{pick(+g.dataset.i);show("agents")};g.onclick=f;g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();f()}}})}
+function analytics(){
+$("#bars").innerHTML=A.map((a,i)=>`<div class="mrow"><span>${a.n}<b>${a.co}%</b></span><div class="bar"><i style="width:${a.co}%"></i></div></div>`).join("");
+const t=total(per);$("#trend").innerHTML=line(t)+axis(per)}
+const V=["overview","agents","workflow","analytics"],T={overview:"Overview",agents:"Agents",workflow:"Workflow",analytics:"Analytics"};
+function show(v){const m=/^agent-(\d+)$/.exec(v);if(m&&A[m[1]-1]){cur=m[1]-1;detail();v="agents"}if(!V.includes(v))v="overview";if(v!=="agents")stopRun();mark(v);V.forEach(x=>$("#v-"+x).classList.toggle("hide",x!==v));$$(".nav").forEach(n=>n.classList.toggle("on",n.dataset.v===v));$("#ttl").textContent=T[v];
+try{history.replaceState(null,"","#"+(v==="agents"?"agent-"+(cur+1):v))}catch(e){}}
+/* signed-in user: change the name and role here */
+const USER={name:"Priya Raman",role:"Sales head"};
+function greet(){const d=new Date(),h=d.getHours();$("#gr").textContent=`Good ${h<12?"morning":h<17?"afternoon":"evening"}, `;$("#un").textContent=USER.name;$("#rl").textContent=USER.role;
+$("#av").textContent=USER.name.split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase();$("#today").textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})}
+setInterval(greet,60000);
+function enter(){greet();$("#err").className="err";$("#login").classList.add("hide");$("#app").classList.remove("hide");show((location.hash||"").slice(1))}
+$("#fill").onclick=()=>{$("#em").value="admin@cargoflow.com";$("#pw").value="Cargo@2026"};
+$("#go").onclick=()=>{if($("#em").value.trim().toLowerCase()==="admin@cargoflow.com"&&$("#pw").value==="Cargo@2026"){$("#err").textContent="";enter()}else $("#err").className="err",$("#err").textContent="Email or password is incorrect. Use the demo credentials below."};
+$("#pw").onkeydown=e=>{if(e.key==="Enter")$("#go").click()};
+$("#out").onclick=()=>{stopRun();$("#app").classList.add("hide");$("#login").classList.remove("hide");$("#pw").value="";$("#err").className="err ok";$("#err").textContent="You have logged out.";
+L=LEADS[0];S=fresh();trail=[];cur=0;detail();try{history.replaceState(null,"","#overview")}catch(e){}scrollTo(0,0);$("#pw").focus({preventScroll:true})};
+$$(".nav").forEach(n=>n.onclick=()=>{const v=n.dataset.v,w=v==="agents"&&n.classList.contains("on");show(v);if(v==="agents")fold(w?$("#sub").classList.contains("hide"):true);else if(innerWidth<=1000)fold(false)});
+$$("#seg button").forEach(b=>b.onclick=()=>{per=b.dataset.p;$$("#seg button").forEach(x=>x.classList.toggle("on",x===b));analytics()});
+$("#theme").onclick=()=>{const r=document.documentElement,d=r.dataset.theme?r.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;r.dataset.theme=d?"light":"dark"};
+/* ---------- Agent prototypes: sample leads, one shared lead passed from agent to agent ---------- */
+const LEADS=[
+{f:"Neelakandan Roadlines",c:"Senthil Murugan",ro:"Owner",ci:"Coimbatore",tr:42,sg:"Hiring two dispatchers",ch:"Phone and email",la:"Tamil",q:[21,20,21,10,10]},
+{f:"Marudham Cargo Movers",c:"Lakshmi Narayanan",ro:"Managing partner",ci:"Madurai",tr:18,sg:"Opened a Tuticorin branch",ch:"Email",la:"Tamil",q:[13,16,14,7,6]},
+{f:"Bluepeak Freight",c:"Rohit Saxena",ro:"Operations head",ci:"Chennai",tr:65,sg:"Won a new auto parts contract",ch:"Phone and email",la:"Hindi",q:[24,14,20,12,12]},
+{f:"Thendral Transports",c:"Kavitha Selvam",ro:"Owner",ci:"Chennai",tr:27,sg:"Asked about tracking in a trade group",ch:"WhatsApp",la:"English",q:[17,20,22,9,13]},
+{f:"Vaigai Parcel Service",c:"Imran Basha",ro:"Director",ci:"Madurai",tr:9,sg:"No signal in 90 days",ch:"Email",la:"English",q:[6,14,6,4,3]},
+{f:"Kongu Express Lines",c:"Prabhu Duraisamy",ro:"Owner",ci:"Coimbatore",tr:33,sg:"Posted about fuel costs",ch:"Phone",la:"Tamil",q:[19,20,16,9,8]}];
+let L=LEADS[0],S=[],trail=[],timer=null;
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+function wday(n){const d=new Date();while(n>0){d.setDate(d.getDate()+1);if(d.getDay()%6)n--}return d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})}
+const SLOTS=[wday(1)+", 11:00 AM",wday(1)+", 4:30 PM",wday(2)+", 10:00 AM"];
+const first=()=>L.c.split(" ")[0];
+const fresh=()=>[
+{step:0,city:"All",min:"10"},{step:0,ang:0,lang:"English",pf:"Meta Ads",bud:20000},{step:0,m:0,rep:"wa"},{step:0,ans:[],human:0},{step:0,lang:L.la,slot:0},
+{step:0,q:[...L.q]},{step:0,own:null},{step:0,gap:7,t:0},{step:0,tr:L.tr,hr:Math.ceil(L.tr/5),rate:150,pr:350},{step:0,ab:0}];
+S=fresh();
+const slotOf=()=>SLOTS[S[4].slot],score=()=>S[5].q.reduce((a,b)=>a+b,0);
+const seg=(k,opts,v)=>`<div class="seg">${opts.map(o=>{const[x,l]=Array.isArray(o)?o:[o,o];return `<button class="${x===v?"on":""}" aria-pressed="${x===v}" data-k="${k}-${x}" data-set="${k}" data-val="${x}">${l}</button>`}).join("")}</div>`;
+const empty=t=>`<div class="empty">${t}</div>`;
+const tbl=(h,rows)=>`<div class="tw"><table class="tb"><thead><tr>${h.map(x=>`<th class="${x[0]===">"?"r":""}">${x.replace(">","")}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+
+/* ad copy */
+const ADS=[
+{k:"Live tracking",English:["Know where every truck is","Stop calling drivers for updates. See every shipment on one screen."],Tamil:["உங்கள் சரக்குகளை ஒரே இடத்தில் கண்காணியுங்கள்","எந்த வண்டி எங்கே இருக்கிறது என்று கேட்க இனி அழைப்புகள் வேண்டாம்."]},
+{k:"Faster billing",English:["Bill on the day you deliver","Cut the paperwork and get paid sooner."],Tamil:["விநியோகம் முடிந்த அன்றே பில் அனுப்புங்கள்","காகித வேலையைக் குறைத்து, பணத்தை விரைவாகப் பெறுங்கள்."]},
+{k:"Fewer empty trips",English:["Stop driving back empty","Plan a load for the return trip too."],Tamil:["காலி வண்டிப் பயணங்களைக் குறையுங்கள்","திரும்பும் பயணத்திற்கும் சரக்கு திட்டமிடுங்கள்."]}];
+const PF=[["Meta Ads",14,.11],["Google Ads",32,.19],["LinkedIn Ads",85,.22]];
+const adres=(s,p)=>{const c=Math.round(s.bud/p[1]),l=Math.max(1,Math.round(c*p[2]));return{c,l,cpl:s.bud/l}};
+const art=["#16a6a1","#3995d5","#64748b"];
+const creative=(i,t)=>`<svg viewBox="0 0 320 180" role="img" aria-label="Ad creative with a truck on a road"><rect width="320" height="180" fill="${art[i]}"/><circle cx="262" cy="46" r="24" fill="#fff" opacity=".22"/><rect y="140" width="320" height="40" fill="#102a43"/><path d="M0 160H320" stroke="#fff" stroke-width="3" stroke-dasharray="22 16" opacity=".7"/><rect x="66" y="72" width="118" height="62" rx="5" fill="#fff"/><path d="M190 92h32l20 22v20h-52z" fill="#f59e0b"/><path d="M199 99h19l12 14h-31z" fill="#102a43"/><g fill="#102a43" stroke="#fff" stroke-width="4"><circle cx="96" cy="138" r="12"/><circle cx="156" cy="138" r="12"/><circle cx="216" cy="138" r="12"/></g><text x="125" y="109" text-anchor="middle" font-size="15" font-weight="700" fill="${art[i]}">Cargoflow</text></svg>`;
+
+/* email sequence */
+const MAILS=()=>[
+["Day 1","A question about your "+L.tr+" trucks",`I noticed this about ${L.f}: ${L.sg.toLowerCase()}. How do you keep track of where each truck is today?`],
+["Day 3","How dispatch teams cut driver calls","Most dispatch teams call drivers many times a day. Cargoflow puts those updates on one screen. Would a short video help?"],
+["Day 6","What it could look like in "+L.ci,`I sketched how a ${L.tr}-truck fleet in ${L.ci} could use Cargoflow for one normal day. Shall I send it?`],
+["Day 10","20 minutes this week?","I can show you the live screen in 20 minutes, in English, Tamil or Hindi. Which day suits you?"],
+["Day 14","Should I close your file?","I have not heard back, so I will stop writing after this. If the timing is wrong, reply “later” and I will check in next quarter."]];
+
+/* whatsapp */
+const WQ=[["How many trucks do you run?",()=>["Under 10","10 to 50","More than 50"]],["How do you track them today?",()=>["Phone calls","Excel sheet","Another app"]],["When would you like to start?",()=>["This month","In 3 months","Just looking"]]];
+const wdef=n=>n===0?(L.tr<10?0:L.tr<=50?1:2):0;
+
+/* calls: [agent, lead] by language, with English meaning */
+const CALL=[
+{English:[c=>`Hello, is this ${c}? I am Cargoflow's AI assistant, calling about your message.`,"Yes, tell me."],
+Tamil:[c=>`வணக்கம், ${c} அவர்களா? நான் Cargoflow AI உதவியாளர். உங்கள் செய்தி குறித்து அழைக்கிறேன்.`,"ஆமாம், சொல்லுங்கள்."],
+Hindi:[c=>`नमस्ते, क्या मैं ${c} जी से बात कर रही हूँ? मैं Cargoflow की AI असिस्टेंट हूँ। आपके संदेश के बारे में कॉल कर रही हूँ।`,"हाँ, बताइए।"]},
+{English:[()=>"What is the hardest part of running your trucks today?","Drivers do not update us, so we keep calling them all day."],
+Tamil:[()=>"இன்று உங்கள் லாரிகளை நடத்துவதில் மிகவும் கடினமான விஷயம் எது?","டிரைவர்கள் தகவல் சொல்வதில்லை. நாள் முழுவதும் நாங்களே அழைக்க வேண்டியிருக்கிறது."],
+Hindi:[()=>"आज अपने ट्रक चलाने में सबसे मुश्किल काम क्या है?","ड्राइवर अपडेट नहीं देते, इसलिए हमें दिन भर फ़ोन करना पड़ता है।"]},
+{English:[()=>"We can show you how to fix that in a 20 minute demo. Which time suits you?",null],
+Tamil:[()=>"அதைச் சரிசெய்யும் வழியை 20 நிமிட டெமோவில் காட்டுகிறோம். உங்களுக்கு எந்த நேரம் வசதி?",null],
+Hindi:[()=>"इसे ठीक करने का तरीका हम 20 मिनट के डेमो में दिखा सकते हैं। आपको कौन सा समय ठीक रहेगा?",null]},
+{English:[()=>"Booked. I will send the invite now.","That time works for me."],
+Tamil:[()=>"பதிவு செய்துவிட்டேன். அழைப்பிதழை இப்போதே அனுப்புகிறேன்.","அந்த நேரம் எனக்குச் சரி."],
+Hindi:[()=>"बुक हो गया। मैं अभी इनवाइट भेज रही हूँ।","वह समय मेरे लिए ठीक है।"]}];
+
+const QN=[["Fleet size",25],["Decision maker",20],["Need",25],["Budget",15],["Timing",15]];
+const route=n=>n>=70?["Handoff Agent",6,"70 or more: send to a salesperson"]:n>=40?["Nurture Agent",7,"40 to 69: keep warm for 90 days"]:["Nurture Agent",7,"Under 40: long nurture"];
+const TEAM=[{n:"Arun Kumar",l:["Tamil","English"],o:4},{n:"Divya Shankar",l:["English","Tamil"],o:2},{n:"Rahul Mehta",l:["Hindi","English"],o:3}];
+const best=()=>TEAM.map((t,i)=>[t.l.indexOf(L.la)===0?0:t.l.includes(L.la)?1:2,t.o,i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1])[0][2];
+const owner=()=>TEAM[S[6].own??best()];
+const TOPICS=[["Checklist","Five things to check before a truck leaves the yard"],["Short video","One dispatcher's morning on a single screen"],["Tip","How to cut waiting time at the loading dock"],["Guide","Choosing a GPS device: what to ask the seller"],["Template","A free trip sheet in Tamil and English"],["Tip","Planning a return load before the truck leaves"],["Guide","Proof of delivery by phone photo"],["Short video","Sending an invoice from the delivery point"],["Checklist","Getting ready for the monsoon months"],["Template","A weekly fuel log you can copy"],["Guide","Moving from Excel without losing data"],["Invite","A 20 minute demo whenever you are ready"]];
+const nT=s=>Math.floor(90/s.gap);
+const roi=s=>{const now=s.hr*26*s.rate,save=now*.6,cost=s.tr*s.pr;return{now,save,cost,net:save-cost}};
+const AB=[["Email subject","Question about trucks","Offer of a demo",46,38,"open rate"],["WhatsApp greeting","Starts with their name","Starts with the product",61,52,"reply rate"],["Ad language","Tamil","English",3.4,2.6,"click rate"]];
+const FUN=[["Leads processed",4860],["Demos booked",1118],["Sent to sales",410],["Accepted",386]],LOST=[["Price",17],["Wrong timing",11],["Chose another tool",8],["No decision",5]];
+const bars=(d,mx)=>d.map(x=>`<div class="fun"><span>${x[0]}</span><i style="width:${x[1]/mx*100}%"></i><b>${x[1].toLocaleString()}</b></div>`).join("");
+const found=s=>LEADS.filter(l=>(s.city==="All"||l.ci===s.city)&&l.tr>=+s.min);
+
+/* each prototype: st = steps [title, tool, log line], ui = screen, nx = who gets the lead */
+const P=[
+{st:[["Find firms","Vibe Prospecting",s=>`Found ${found(s).length} firms that match`],["Find owners","Apollo",s=>"Matched a decision maker at each firm"],["Flag buying signals","Vibe Prospecting",s=>`${L.f}: ${L.sg.toLowerCase()}`],["Verify contacts","Apollo",s=>`Verified ${L.c}: ${L.ch.toLowerCase()}`]],
+ui(s){const r=found(s),n=s.step;return `<div class="frm"><label>City<select data-in="city" data-k="city" data-redo>${["All","Chennai","Coimbatore","Madurai"].map(c=>`<option ${c===s.city?"selected":""}>${c}</option>`).join("")}</select></label><label>Smallest fleet<select data-in="min" data-k="min" data-redo>${["1","10","25","50"].map(c=>`<option value="${c}" ${c===s.min?"selected":""}>${c==="1"?"Any size":c+" trucks"}</option>`).join("")}</select></label></div>`+
+(!n?empty("Set the target above, then run the first step to find matching firms."):!r.length?empty("No firms match. Try another city or a smaller fleet."):tbl(["Firm",">Trucks",...(n>1?["Decision maker"]:[]),...(n>2?["Buying signal"]:[]),...(n>3?["Verified contact"]:[])],r.map(l=>`<tr class="${l===L?"on":""}"><td><button data-lead="${LEADS.indexOf(l)}" data-k="l${LEADS.indexOf(l)}">${l.f}</button><br><small class="mut">${l.ci}</small></td><td class="r">${l.tr}</td>${n>1?`<td>${l.c}<br><small class="mut">${l.ro}</small></td>`:""}${n>2?`<td>${l.sg}</td>`:""}${n>3?`<td>${l.ch}</td>`:""}</tr>`))+`<p class="mut" style="font-size:13px">Select a firm to carry it through the pipeline.</p>`)},
+ok:s=>found(s).includes(L),nx:()=>[2,"Outreach Agent"]},
+
+{st:[["Write the copy","Ad Agent",s=>`Wrote the ${ADS[s.ang].k.toLowerCase()} ad in ${s.lang}`],["Make the creative","Canva",s=>"Made a 16:9 image"],["Run the ad",s=>s.pf,s=>`Started on ${s.pf} with ${inr(s.bud)}`],["Report cost per lead",s=>s.pf,s=>{const r=adres(s,PF.find(p=>p[0]===s.pf));return `${r.l} leads at ${inr(r.cpl)} each`}]],
+ui(s){const a=ADS[s.ang],t=a[s.lang],n=s.step;return `<div class="frm"><label>Message<select data-in="ang" data-num data-k="ang">${ADS.map((x,i)=>`<option value="${i}" ${i===s.ang?"selected":""}>${x.k}</option>`).join("")}</select></label><div><span class="lb">Language</span>${seg("lang",["English","Tamil"],s.lang)}</div><label>Platform<select data-in="pf" data-k="pf">${PF.map(x=>`<option ${x[0]===s.pf?"selected":""}>${x[0]}</option>`).join("")}</select></label><label>Budget (₹)<input type="number" min="1000" max="1000000" step="1000" value="${s.bud}" data-in="bud" data-num data-k="bud"></label></div>`+
+(!n?empty("Choose the message and language, then run the first step to write the ad."):`<div class="two"><div class="ad"><div><b>Cargoflow</b> <small class="mut">${n>2?"Sponsored":"Draft"}</small><br>${t[1]}</div>${n>1?creative(s.ang):`<div class="ph0">Image comes in the next step</div>`}<div class="cta"><b>${t[0]}</b><span>WhatsApp</span></div></div><div>${n>3?`<h4>Cost per lead at ${inr(s.bud)}</h4>`+tbl(["Platform",">Clicks",">Leads",">Per lead"],PF.map(p=>{const r=adres(s,p);return `<tr class="${p[0]===s.pf?"on":""}"><td>${p[0]}</td><td class="r">${r.c.toLocaleString()}</td><td class="r">${r.l}</td><td class="r">${inr(r.cpl)}</td></tr>`})):n>2?empty("The ad is running. Run the last step to see cost per lead."):empty("Check the draft. You can still switch language or message.")}</div></div>`)},
+nx:()=>[3,"WhatsApp Agent"]},
+
+{st:[["Enrol the contact","Apollo",s=>`Added ${L.c} to the sequence`],["Write 5 emails","Outreach Agent",s=>"Wrote 5 emails over 14 days"],["Send on schedule","Gmail",s=>"Sent emails 1 to 3"],["Track opens","Apollo",s=>"Opened 3 times, clicked once"],["Catch the reply","Gmail",s=>s.rep==="wa"?"Lead asked for WhatsApp":"Lead asked for a call"]],
+ui(s){const n=s.step,M=MAILS(),m=M[s.m],st=i=>n<3?"Draft":i>2?(n>4?"Stopped":"Scheduled"):n<4?"Sent":["Opened","Opened, clicked","Opened"][i];if(n<2)return empty(n?`${L.c} is in the sequence. Run the next step to write the emails.`:`${L.c} at ${L.f} is ready to enrol.`);
+return `<div class="split"><div class="opts">${M.map((x,i)=>`<button class="${i===s.m?"on":""}" data-set="m" data-num data-val="${i}" data-k="m${i}"><b>${x[0]}</b><small>${st(i)}</small></button>`).join("")}</div><div><div class="paper"><p><small class="mut">To ${L.c}, ${L.f}</small><br><b>${m[1]}</b></p><p>Hi ${first()},</p><p>${m[2]}</p><p>Priya Raman<br>Cargoflow</p></div>${n>3?`<h4 style="margin-top:16px">How does the lead reply?</h4><div class="qs" style="margin:0">${[["wa","“Message me on WhatsApp”"],["call","“Please call me”"]].map(o=>`<button class="${n>4&&s.rep===o[0]?"on":""}" data-set="rep" data-val="${o[0]}" data-step="5" data-k="r${o[0]}">${o[1]}</button>`).join("")}</div>`:""}</div></div>`},
+nx:s=>s.rep==="wa"?[3,"WhatsApp Agent"]:[4,"Calling Agent"]},
+
+{st:[["Greet the lead","WhatsApp AI provider",s=>"Replied in 48 seconds"],["Ask about trucks","WhatsApp AI provider",s=>s.human&&s.human<2?null:`Trucks: ${WQ[0][1]()[s.ans[0]??wdef(0)]}`],["Ask about tracking","WhatsApp AI provider",s=>s.human&&s.human<3?null:`Tracking now: ${WQ[1][1]()[s.ans[1]??0]}`],["Ask about timing","WhatsApp AI provider",s=>s.human&&s.human<4?null:`Start: ${WQ[2][1]()[s.ans[2]??0]}`],["Ask for a call","WhatsApp AI provider",s=>s.human?"Lead asked for a person, so skipped to Handoff":"Lead agreed to a call"]],
+ui(s){const n=s.step;if(!n)return `<div class="chat"><div class="msg"><small>${L.c}</small>Hi, I ${trail.includes(2)?"got your email":"saw your ad"}. I want to know more.</div></div><p class="mut">A new message came in. Run the first step and the agent replies.</p>`;
+const me=t=>`<div class="msg me">${t}</div>`,th=t=>`<div class="msg">${t}</div>`,lim=s.human||n;let h=`<div class="msg"><small>${L.c}</small>Hi, I ${trail.includes(2)?"got your email":"saw your ad"}. I want to know more.</div>`+me(`Hi ${first()}, thanks for writing. I am Cargoflow's AI assistant. Three quick questions and I can point you the right way.`);
+for(let i=0;i<3&&i<lim;i++){h+=me(`${i+1}. ${WQ[i][0]}`);if(lim>i+1)h+=th(WQ[i][1]()[s.ans[i]??(i?0:wdef(0))])}
+if(lim>=4)h+=me("Thank you. Can we call you in the next 5 minutes to set up a demo?");
+if(s.human)h+=th("I want to talk to a person now.")+me("Of course. I am bringing in our sales team right away.");else if(n>=5)h+=th("Yes, call me.")+me("Great, our calling agent will ring you shortly.");
+const q=n<4?WQ[n-1][1]():n===4?["Yes, call me"]:[];
+return `<div class="chat" aria-live="polite">${h}</div>${q.length?`<div class="qs"><span class="mut" style="width:100%;font-size:13px">Answer as the lead:</span>${q.map((o,i)=>`<button data-ans="${i}" data-k="a${i}">${o}</button>`).join("")}<button class="warn" data-human data-k="hum">I want to talk to a person</button></div>`:""}`},
+nx:s=>s.human?[6,"Handoff Agent"]:[4,"Calling Agent"]},
+
+{st:[["Dial the lead","Sarvam voice",s=>"Called 3 minutes after the message"],["Open the call","Sarvam voice",s=>`Speaking ${s.lang}`],["Ask about the problem","Sarvam voice",s=>"Problem: drivers do not send updates"],["Offer demo times","Google Calendar",s=>"Offered 3 free slots"],["Book the demo","Google Calendar",s=>`Booked ${SLOTS[s.slot]}`]],
+ui(s){const n=s.step,en=s.lang==="English",ln=(w,t,e)=>t?`<div class="msg ${w?"me":""}"><small>${w?"Calling Agent":L.c}</small>${t}${en?"":`<small style="margin-top:4px">${e}</small>`}</div>`:"";let h="";
+for(let i=0;i<n-1;i++){const c=CALL[i][s.lang],e=CALL[i].English,a=ln(1,c[0](L.c),e[0](L.c)),b=ln(0,c[1],e[1]);h+=i===3?b+a:a+b}
+return `<div class="frm"><div style="max-width:320px"><span class="lb">Call language</span>${seg("lang",["English","Tamil","Hindi"],s.lang)}</div></div>`+(!n?empty(`Ready to call ${L.c}. The limit is 5 minutes from the first message.`):`<div class="chat" aria-live="polite"><small class="mut">${n>4?"Call ended":"On call"} with ${L.c}, ${L.f}</small>${h||`<div class="mut">${first()} picked up.</div>`}</div>`)+
+(n>=4?`<div class="qs"><span class="mut" style="width:100%;font-size:13px">${n>4?"Demo booked. Pick another slot to move it:":"Pick a slot as the lead:"}</span>${SLOTS.map((x,i)=>`<button class="${n>4&&i===s.slot?"on":""}" data-set="slot" data-num data-val="${i}" data-step="5" data-k="s${i}">${x}</button>`).join("")}</div>`:"")},
+nx:()=>[5,"Qualifier Agent"]},
+
+{st:[["Collect touches","CRM",s=>trail.includes(7)?"Read the new reply. Need, budget and timing went up":"Read emails, chat and call notes"],["Score the lead","Claude",s=>`Scored ${score()} out of 100`],["Save the score","CRM",s=>`Saved to ${L.f}`],["Route the lead","n8n",s=>`Routed to ${route(score())[0]}`]],
+ui(s){const n=s.step,t=score();return `<h4>What the score is made of</h4>${QN.map((q,i)=>`<label class="sl"><span>${q[0]}</span><input type="range" min="0" max="${q[1]}" value="${s.q[i]}" data-q="${i}" data-k="q${i}"><b id="q${i}">${s.q[i]}/${q[1]}</b></label>`).join("")}`+(n<2?`<div style="margin-top:16px">${empty(n?"Touches collected. Run the next step to score this lead.":"Run the first step to collect what the other agents learned.")}</div>`:`<div style="margin-top:18px"><span class="big" id="sc">${t}</span> <span class="mut">out of 100</span></div><div class="zone"><i id="pin" style="left:${t}%"></i><span>Long nurture</span><span>40 Nurture</span><span>70 Handoff</span></div><p id="rt" style="font-weight:600;margin:10px 0 0">${route(t)[2]}</p>`)},
+nx:()=>{const r=route(score());return [r[1],r[0]]}},
+
+{st:[["Read the lead brief","CRM",s=>`Read the brief for ${L.f}`],["Assign an owner","CRM",s=>`Assigned to ${owner().n}`],["Hold the demo slot","Google Calendar",s=>`Held ${slotOf()}`],["Post the alert","Slack",s=>"Posted in #sales-handoffs"]],
+ui(s){const n=s.step,b=best(),o=owner();if(!n)return empty(`${L.f} has been qualified and needs a salesperson.`);
+return `<div class="two"><div><h4>Lead brief</h4><div class="paper"><p><b>${L.f}</b><br>${L.c}, ${L.ro}</p><p>${L.ci}, ${L.tr} trucks<br>Speaks ${L.la}<br>Score ${score()} out of 100</p><p>${L.sg}</p></div></div><div><h4>Salesperson</h4>${n<2?empty("Run the next step to pick the best match."):`<div class="opts">${TEAM.map((t,i)=>`<button class="${t===o?"on":""}" data-set="own" data-num data-val="${i}" data-k="o${i}"><b>${t.n}</b>${i===b?" (best match)":""}<small>${t.l.join(", ")}. ${t.o} open leads</small></button>`).join("")}</div>`}</div></div>`+
+(n>2?`<h4 style="margin-top:18px">Demo slot on hold</h4><div class="paper"><b>${slotOf()}</b><br>20 minute demo: ${o.n} and ${L.c}</div>`:"")+
+(n>3?`<h4>Slack alert, #sales-handoffs</h4><div class="paper"><p><b>Cargoflow Handoff</b></p><p>@${o.n} new lead for you: <b>${L.f}</b> (${L.ci}, ${L.tr} trucks), score ${score()}. Speak ${L.la} with ${L.c}. Demo held for ${slotOf()}.</p></div>`:"")},
+nx:()=>[8,"Closing Agent","Salesperson runs the demo, then "]},
+
+{st:[["Enrol for 90 days","Apollo",s=>`Enrolled ${L.c}`],["Plan the content","Nurture Agent",s=>`Planned ${nT(s)} messages, one every ${s.gap} days`],["Send the messages","WhatsApp templates",s=>`Sending. Now at day ${(s.t+1)*s.gap}`],["Catch a reply","WhatsApp templates",s=>`Lead replied on day ${(s.t+1)*s.gap}`]],
+ui(s){const n=s.step,T=TOPICS[s.t];return `<div class="frm"><div style="max-width:320px"><span class="lb">Send every</span>${seg("gap",[[7,"7 days"],[10,"10 days"]],s.gap)}</div></div>`+(n<2?empty(n?"Enrolled. Run the next step to plan the content.":`${L.c} is not ready to buy yet. Enrol them to keep in touch.`):`<div class="days">${Array.from({length:nT(s)},(_,i)=>`<button class="${i===s.t?"on":""} ${n>2&&i<=s.t?"sent":""}" data-set="t" data-num data-val="${i}" data-k="t${i}">Day ${(i+1)*s.gap}</button>`).join("")}</div><div class="chat"><div class="msg me"><small>${T[0]}, day ${(s.t+1)*s.gap}</small>Hi ${first()}, this may help at ${L.f}: ${T[1]}.</div>${n>3?`<div class="msg"><small>${L.c}</small>This is useful. Can we talk this week?</div>`:""}</div>${n===3?`<div class="qs"><button data-step="4" data-k="rp">Reply as the lead on day ${(s.t+1)*s.gap}</button></div>`:""}`)},
+nx:()=>[5,"Qualifier Agent"]},
+
+{st:[["Read the demo notes","Claude",s=>`Read notes for ${L.f}`],["Build the ROI sheet","Claude",s=>{const r=roi(s);return r.net>=0?`Saves ${inr(r.net)} a month after cost`:`Costs ${inr(-r.net)} a month more than it saves`}],["Draft the proposal","Google Docs",s=>"Drafted a one page proposal"],["Write the action plan","Google Docs",s=>"Set 4 dated steps to go live"]],
+ui(s){const n=s.step,r=roi(s),F=(k,l,mx)=>`<label>${l}<input type="number" min="0" max="${mx}" value="${s[k]}" data-in="${k}" data-num data-k="${k}"></label>`;if(!n)return empty(`The demo with ${L.f} is done. Run the first step to read the notes.`);
+return `<h4>Numbers from the demo</h4><div class="frm">${F("tr","Trucks",5000)}${F("hr","Tracking hours a day",200)}${F("rate","Staff cost an hour (₹)",10000)}${F("pr","Price a truck a month (₹)",100000)}</div>`+
+(n>1?`<h4>ROI sheet, per month</h4>`+tbl(["Item",">Amount"],[["Cost of manual tracking today (26 days)",r.now],["Saved if 60% of that work goes away",r.save],["Cargoflow subscription",-r.cost],["<b>Net saving</b>",r.net]].map(x=>`<tr><td>${x[0]}</td><td class="r">${x[1]<0?"−":""}${inr(Math.abs(x[1]))}</td></tr>`))+(r.net<0?`<p style="color:var(--redtx)">At this price the saving does not cover the cost. Check the hours or the price before sending.</p>`:""):"")+
+(n>2?`<h4 style="margin-top:18px">Proposal</h4><div class="paper"><p><b>Cargoflow for ${L.f}</b><br><small class="mut">Prepared for ${L.c}, ${L.ro}</small></p><p><b>The problem.</b> Your team spends ${s.hr} hours a day finding out where trucks are.</p><p><b>What we propose.</b> Cargoflow on all ${s.tr} trucks at ${inr(s.pr)} a truck, ${inr(r.cost)} a month in total.</p>${r.net>0?`<p><b>What you gain.</b> About ${inr(r.net)} a month after the subscription.</p>`:""}</div>`:"")+
+(n>3?`<h4>Action plan</h4>`+tbl(["By","Step","Who"],[[wday(2),"Review the proposal",L.c],[wday(5),"Agree price and sign","Both"],[wday(8),"Set up trucks and train staff","Cargoflow"],[wday(12),"Go live",L.f]].map(x=>`<tr>${x.map(y=>`<td>${y}</td>`).join("")}</tr>`)):"")},
+nx:()=>[9,"Analytics Agent","Salesperson gets the signature, then "]},
+
+{st:[["Pull the week's data","CRM",s=>"Read 4,860 leads"],["Build the funnel","Analytics Agent",s=>"23% of leads reach a demo"],["Compare A/B tests","Apollo",s=>`${AB[s.ab][0]}: “${AB[s.ab][1]}” won`],["Explain lost deals","CRM",s=>"41 lost, top reason is price"],["Send Monday report","Slack",s=>"Sent to Priya Raman"]],
+ui(s){const n=s.step,a=AB[s.ab];if(n<2)return empty(n?"Data is in. Run the next step to build the funnel.":"Run the first step to pull this week's numbers.");
+return `<h4>Funnel</h4>${bars(FUN,4860)}`+(n>2?`<h4 style="margin-top:18px">A/B test</h4><div style="margin-bottom:10px">${seg("ab",AB.map((x,i)=>[i,x[0]]),s.ab)}</div>${tbl(["Version",">"+a[5][0].toUpperCase()+a[5].slice(1)],[`<tr class="on"><td>${a[1]} (winner)</td><td class="r">${a[3]}%</td></tr>`,`<tr><td>${a[2]}</td><td class="r">${a[4]}%</td></tr>`])}`:"")+
+(n>3?`<h4 style="margin-top:18px">Why 41 deals were lost</h4><div class="lost">${bars(LOST,41)}</div>`:"")+
+(n>4?`<h4 style="margin-top:18px">Monday report in Slack</h4><div class="paper"><p><b>Weekly funnel report</b></p><p>4,860 leads, 1,118 demos, 386 accepted by sales.</p><p>Keep “${a[1]}” for the ${a[0].toLowerCase()}. It beat “${a[2]}” by ${(a[3]-a[4]).toFixed(a[3]%1?1:0)} points.</p><p>Price caused 17 of 41 lost deals. Suggestion: send the ROI sheet before the price talk.</p></div>`:"")},
+nx:()=>null}
+];
+
+function stopRun(){clearInterval(timer);timer=null}
+function can(){const p=P[cur],s=S[cur];return s.step<p.st.length&&!(cur===0&&s.step>0&&!found(s).length)}
+function go(n){const s=S[cur];
+if(cur===3){if(n<s.step)s.human=0;s.ans.length=Math.min(s.ans.length,Math.max(0,n-1))}
+s.step=n;if(cur===0&&n===1&&found(s).length&&!found(s).includes(L))setLead(found(s)[0]);
+if(cur===7&&n===3)s.t=0}
+function setLead(l){const keep={...S[cur]},c=cur;L=l;S=fresh();if(c===0)S[0]=keep;trail=[]}
+function proto(){const p=P[cur],s=S[cur],N=p.st.length,n=s.step,box=$("#proto");if(!box)return;const fk=document.activeElement&&box.contains(document.activeElement)?document.activeElement.dataset.k:null;
+const tool=x=>typeof x[1]==="function"?x[1](s):x[1],done=n>=N&&(!p.ok||p.ok(s)),nx=p.nx(s),fx=$(".flow"),sx=fx?fx.scrollLeft:0;
+box.innerHTML=`<div class="ph"><div><h3>Try the ${A[cur].n}</h3><small>Prototype with sample leads. Nothing is sent.</small></div><div class="acts"><button class="btn" data-act="next" data-k="next" ${can()?"":"disabled"}>${n<N?"Next: "+p.st[n][0]:"Flow complete"}</button><button class="ghost" data-act="run" data-k="run" ${can()?"":"disabled"}>${timer?"Pause":"Run all"}</button><button class="ghost" data-act="reset" data-k="reset">Reset</button></div></div>
+<ol class="flow">${p.st.map((x,i)=>`<li class="${i<n?"done":i===n?"next":""}"><button data-step="${i+1}" data-k="f${i}" aria-label="Step ${i+1}: ${x[0]}${i<n?", done":""}"><b>${i<n?"✓":i+1+"."} ${x[0]}</b><small>${tool(x)}</small></button></li>`).join("")}</ol>
+<div class="pg"><div class="ws">${p.ui(s)}</div><div class="side">${cur===9?"":`<h4>Lead in hand</h4><select id="lsel" data-k="lsel" aria-label="Choose a sample lead">${LEADS.map((l,i)=>`<option value="${i}" ${l===L?"selected":""}>${l.f}</option>`).join("")}</select><div class="mut">${L.c}, ${L.ro}<br>${L.ci}, ${L.tr} trucks</div>`}${trail.length?`<h4>Journey so far</h4><div>${[...trail,cur].map(i=>A[i].n.replace(" Agent","")).join(" → ")}</div>`:""}
+<h4>What the agent did</h4>${n?`<ul class="log">${p.st.slice(0,n).map(x=>{const t=x[2](s);return t?`<li>${t}<br><small>${tool(x)}</small></li>`:""}).join("")}</ul>`:`<div class="mut">Nothing yet. Run a step to see it here.</div>`}</div></div>
+<div class="hand"><span>Hands the lead to: ${A[cur].nx}</span>${nx?`<button class="btn" data-act="hand" data-k="hand" ${done?"":"disabled"}>${nx[2]||""}${nx[2]?"open":"Send lead to"} ${nx[1]}</button>`:""}</div>`;
+$(".flow").scrollLeft=sx;if(fk){let e=box.querySelector(`[data-k="${fk}"]`);if(!e||e.disabled)e=box.querySelector('[data-k="hand"]:not(:disabled),[data-k="reset"]');e&&e.focus({preventScroll:true})}}
+function act(a){const p=P[cur],s=S[cur];
+if(a==="next"){stopRun();if(can())go(s.step+1)}
+if(a==="reset"){stopRun();S[cur]=fresh()[cur]}
+if(a==="run"){if(timer)stopRun();else{go(s.step+1);if(can())timer=setInterval(()=>{if(can())go(S[cur].step+1);if(!can())stopRun();proto()},1300)}}
+if(a==="hand"){const nx=p.nx(s);trail=[...trail,cur];S[nx[0]].step=0;if(nx[0]===3)S[3]=fresh()[3];if(cur===7){const q=S[5].q;[0,0,6,5,6].forEach((x,i)=>q[i]=Math.min(QN[i][1],q[i]+x))}pick(nx[0],true);$("#proto").scrollIntoView({block:"start"});return}
+proto()}
+function bindProto(){const box=$("#proto");
+box.onclick=e=>{const b=e.target.closest("button");if(!b||b.disabled)return;const d=b.dataset,s=S[cur];
+if(d.act)return act(d.act);stopRun();
+if(d.set){const num="num"in d||typeof s[d.set]==="number";s[d.set]=num?+d.val:d.val;if(d.set==="gap")s.t=Math.min(s.t,nT(s)-1)}
+if(d.lead!=null&&LEADS[d.lead]!==L)setLead(LEADS[d.lead]);
+if(d.ans!=null){s.ans[s.step-1]=+d.ans;s.step++}
+if("human"in d){s.human=s.step;s.step=5}
+if(d.step)(d.set||cur===7&&d.k==="rp")?s.step=+d.step:(cur===0&&+d.step>1&&!found(s).length)||go(+d.step);
+proto()};
+box.onchange=e=>{const t=e.target,d=t.dataset,s=S[cur];stopRun();
+if(t.id==="lsel"){setLead(LEADS[t.value]);if(cur===0)S[0]=fresh()[0]}
+else if(d.in){let v=t.value;if("num"in d){v=Math.max(+t.min||0,Math.min(+t.max||1e9,+v||0))}s[d.in]=v;if("redo"in d)s.step=0}
+else if(d.q!=null&&s.step<2)s.step=2;
+proto()};
+box.oninput=e=>{const i=e.target.dataset.q;if(i==null)return;stopRun();S[5].q[i]=+e.target.value;$("#q"+i).textContent=`${e.target.value}/${QN[i][1]}`;const t=score();if($("#sc")){$("#sc").textContent=t;$("#pin").style.left=t+"%";$("#rt").textContent=route(t)[2]}};
+proto()}
+if(innerWidth<=1000)fold(false);
+kpis();list();sub();detail();wf();analytics();$("#ovchart").innerHTML=line(total("w"))+axis("w");
+</script>
+</body>
+</html>

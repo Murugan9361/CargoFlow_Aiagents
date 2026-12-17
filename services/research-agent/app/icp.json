@@ -1,0 +1,6 @@
+{
+  "business_types": ["Forwarder", "CHA", "NVOCC", "3PL", "Courier"],
+  "staff_min": 10,
+  "staff_max": 150,
+  "cities": ["Chennai", "Tuticorin", "Mumbai", "Nhava Sheva"]
+}

@@ -1,0 +1,10 @@
+FROM node:24.22.0-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY index.html tsconfig.json vite.config.ts ./
+COPY src ./src
+ARG USE_MOCKS=true
+ARG FRONTEND_GATEWAY_URL=http://localhost:8000
+RUN npm run build
+CMD ["npm", "run", "preview", "--", "--host", "0.0.0.0"]
