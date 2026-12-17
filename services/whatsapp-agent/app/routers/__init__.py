@@ -1,0 +1,120 @@
+"""HTTP API. Authentication is the gateway's job, as with the other agents."""
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from app import models as m
+from app.services import conversations
+
+router = APIRouter(tags=["whatsapp"])
+DEMO_PAGE = Path(__file__).resolve().parents[1] / "static" / "demo.html"
+
+
+def get_engine(request: Request) -> Engine:
+    return request.app.state.engine()
+
+
+def get_session(engine: Engine = Depends(get_engine)) -> Iterator[Session]:
+    with Session(engine) as session:
+        yield session
+
+
+class Incoming(BaseModel):
+    phone: str
+    text: str = Field(min_length=1, max_length=4096)
+    name: str | None = Field(None, max_length=255)
+    message_id: str | None = Field(None, min_length=1, max_length=191)
+
+
+class MessageOut(BaseModel):
+    id: int
+    direction: str
+    text: str
+    status: str
+    created_at: datetime
+
+
+class ConversationOut(BaseModel):
+    id: int
+    phone: str
+    name: str | None
+    language: str
+    state: str
+    answers: dict[str, Any]
+    updated_at: datetime
+
+
+class ConversationDetail(ConversationOut):
+    messages: list[MessageOut]
+
+
+def detail(session: Session, conversation_id: int) -> ConversationDetail:
+    conv = session.get(m.Conversation, conversation_id)
+    if conv is None:
+        raise HTTPException(404, "Conversation not found")
+    messages = session.scalars(
+        select(m.Message).where(m.Message.conversation_id == conversation_id).order_by(m.Message.id)
+    )
+    return ConversationDetail.model_validate(
+        {**_fields(conv), "messages": [MessageOut.model_validate(x, from_attributes=True) for x in messages]}
+    )
+
+
+def _fields(conv: m.Conversation) -> dict[str, Any]:
+    return {k: getattr(conv, k) for k in ConversationOut.model_fields}
+
+
+@router.post("/webhook/mock", response_model=ConversationDetail)
+async def mock_webhook(body: Incoming, request: Request, engine: Engine = Depends(get_engine)) -> ConversationDetail:
+    """Simulates a WhatsApp message arriving from a lead. Disabled unless the provider is the mock."""
+    provider = request.app.state.provider
+    if not provider.is_mock:
+        raise HTTPException(404, "Not found")
+    phone = conversations.normalize_phone(body.phone)
+    if not phone:
+        raise HTTPException(422, "Not a valid phone number")
+    conversation_id = conversations.receive(engine, phone, body.name, body.text, body.message_id)
+    await conversations.send_pending(engine, provider)
+    with Session(engine) as session:
+        return detail(session, conversation_id)
+
+
+@router.get("/conversations", response_model=list[ConversationOut])
+def list_conversations(
+    state: str | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    session: Session = Depends(get_session),
+) -> list[ConversationOut]:
+    stmt = select(m.Conversation).order_by(m.Conversation.updated_at.desc()).limit(limit)
+    if state:
+        stmt = stmt.where(m.Conversation.state == state)
+    return [ConversationOut(**_fields(c)) for c in session.scalars(stmt)]
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
+def get_conversation(conversation_id: int, session: Session = Depends(get_session)) -> ConversationDetail:
+    return detail(session, conversation_id)
+
+
+@router.get("/stats")
+def stats(session: Session = Depends(get_session)) -> dict[str, Any]:
+    def grouped(column: Any) -> dict[str, int]:
+        return dict(session.execute(select(column, func.count()).group_by(column)).all())
+
+    return {
+        "messages": grouped(m.Message.direction),
+        "by_state": grouped(m.Conversation.state),
+        "by_language": grouped(m.Conversation.language),
+    }
+
+
+@router.get("/demo", include_in_schema=False)
+def demo() -> FileResponse:
+    return FileResponse(DEMO_PAGE, media_type="text/html")

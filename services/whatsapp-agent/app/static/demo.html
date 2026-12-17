@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp Agent demo</title>
+<style>
+  body { font: 15px system-ui; background: #f4f8fb; color: #142b45; max-width: 540px; margin: 24px auto; padding: 0 12px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  p.note { color: #5d6f82; margin-top: 0; }
+  #chat { background: #fff; border: 1px solid #dfe6ee; border-radius: 12px; padding: 12px; height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .msg { padding: 8px 12px; border-radius: 12px; max-width: 80%; white-space: pre-wrap; }
+  .in { background: #fff; border: 1px solid #dfe6ee; align-self: flex-start; }
+  .out { background: #e2f6f5; align-self: flex-end; }
+  #state { margin: 10px 2px; color: #5d6f82; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; padding: 10px; border: 1px solid #dfe6ee; border-radius: 8px; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: #16a6a3; color: #fff; cursor: pointer; }
+  #reset { background: #5d6f82; }
+  select { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid #dfe6ee; border-radius: 8px; background: #fff; }
+</style>
+<h1>Try the WhatsApp Agent</h1>
+<p class="note">Type as the lead. Mock provider: nothing is sent to WhatsApp.</p>
+<select id="saved"><option value="">Open a saved chat...</option></select>
+<div id="chat"></div>
+<div id="state">Say "Hi" to start.</div>
+<form>
+  <input id="text" placeholder="Hi, I saw your ad" autocomplete="off" autofocus>
+  <button>Send</button>
+  <button type="button" id="reset">New lead</button>
+</form>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const newPhone = () => '9198' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
+  let phone = newPhone();
+  const show = (data) => {
+    $('#chat').replaceChildren(...data.messages.map((m) => {
+      const d = document.createElement('div');
+      d.className = 'msg ' + m.direction;
+      d.textContent = m.text;
+      return d;
+    }));
+    $('#chat').scrollTop = $('#chat').scrollHeight;
+    $('#state').textContent = 'Status: ' + data.state + '  |  Answers: ' + JSON.stringify(data.answers);
+  };
+  const loadList = async () => {
+    const list = await (await fetch('/conversations')).json();
+    $('#saved').replaceChildren(new Option('Open a saved chat...', ''), ...list.map((c) =>
+      new Option((c.name || c.phone) + '  -  ' + c.state.replaceAll('_', ' '), c.id)));
+  };
+  loadList();
+  $('#saved').onfocus = loadList;
+  $('#saved').onchange = async () => {
+    if (!$('#saved').value) return;
+    const data = await (await fetch('/conversations/' + $('#saved').value)).json();
+    phone = data.phone;
+    show(data);
+  };
+  $('#reset').onclick = () => {
+    phone = newPhone();
+    $('#chat').replaceChildren();
+    $('#state').textContent = 'Say "Hi" to start.';
+  };
+  $('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $('#text').value.trim();
+    if (!text) return;
+    $('#text').value = '';
+    try {
+      const res = await fetch('/webhook/mock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, text }),
+      });
+      if (!res.ok) throw new Error(res.status + ' ' + await res.text());
+      show(await res.json());
+    } catch (err) {
+      $('#state').textContent = 'Error: ' + err.message;
+    }
+  };
+</script>
+</html>
