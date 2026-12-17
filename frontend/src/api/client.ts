@@ -21,13 +21,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000): Promise<T> {
   const session = getSession()
   const headers = new Headers(init.headers)
   if (session?.mode === 'gateway') headers.set('Authorization', `Bearer ${session.token}`)
   let response: Response
   try {
-    response = await fetch(GATEWAY_URL + path, { ...init, headers, signal: AbortSignal.timeout(8000) })
+    response = await fetch(GATEWAY_URL + path, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) })
   } catch {
     throw new ApiError('The gateway could not be reached.', 0)
   }
@@ -52,12 +52,16 @@ export const gateway = {
       body: JSON.stringify(body),
     }),
   agentsHealth: () => request<AgentHealth[]>(path('/api/agents/health')),
-  send: <T>(method: 'POST' | 'PUT', p: string, body?: unknown) =>
-    request<T>(p, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }),
+  send: <T>(method: 'POST' | 'PUT', p: string, body?: unknown, timeoutMs?: number) =>
+    request<T>(
+      p,
+      {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      },
+      timeoutMs,
+    ),
   /** For endpoints that are not in the gateway's OpenAPI yet. */
   pending: <T>(p: string) => request<T>(p),
 }

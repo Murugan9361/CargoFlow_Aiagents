@@ -9,15 +9,20 @@ from cargoflow_shared.health import health_router
 from cargoflow_shared.logging import CorrelationIdMiddleware, configure_logging
 
 from app.config import SERVICE_NAME
+from app.routers import router
 
 _engine: Engine | None = None
 
 
-def database_ready() -> bool:
+def get_engine() -> Engine:
     global _engine
     if _engine is None:
         _engine = make_engine()
-    return ping(_engine)
+    return _engine
+
+
+def database_ready() -> bool:
+    return ping(get_engine())
 
 
 @asynccontextmanager
@@ -29,5 +34,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title=f"CargoFlow {SERVICE_NAME}", version="0.1.0", lifespan=lifespan)
+app.state.get_engine = get_engine
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready}))
+app.include_router(router)

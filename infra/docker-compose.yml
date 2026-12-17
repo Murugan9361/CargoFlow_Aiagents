@@ -126,6 +126,9 @@ services:
       DB_NAME: cargoflow_ads
       DB_USER: cf_ads
       DB_PASSWORD: ${CF_ADS_DB_PASSWORD:?run scripts/make_env.py first}
+      LLM_MODE: ${LLM_MODE:-mock}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:8002:8002"
     depends_on:
