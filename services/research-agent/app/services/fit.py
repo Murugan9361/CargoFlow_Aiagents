@@ -17,6 +17,23 @@ PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "system.md"
 FIELDS = ("city", "branches", "staff_size", "business_type", "website")
 T = TypeVar("T", bound=BaseModel)
 
+# Free mailbox providers. A verified address here is a person's own email, not a business one.
+PERSONAL_EMAIL_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com",
+    "yahoo.com", "yahoo.in", "yahoo.co.in", "ymail.com", "rocketmail.com",
+    "hotmail.com", "outlook.com", "outlook.in", "live.com", "live.in", "msn.com",
+    "icloud.com", "me.com", "mac.com",
+    "rediffmail.com", "rediff.com",
+    "protonmail.com", "proton.me", "pm.me",
+    "aol.com", "gmx.com", "mail.com", "yandex.com", "zohomail.com", "zohomail.in",
+})
+
+
+def is_business_email(address: str | None) -> bool:
+    local, _, domain = (address or "").strip().rpartition("@")
+    domain = domain.casefold().rstrip(".")
+    return bool(local) and "." in domain and domain not in PERSONAL_EMAIL_DOMAINS
+
 
 class Status(StrEnum):
     ENRICHED = "Enriched"
@@ -106,12 +123,20 @@ async def check_fit(
     )
 
 
-def decide_status(fit: FitResult | None, hard_reasons: list[str], contacts: list[Contact]) -> Status:
+def decide_status(
+    fit: FitResult | None,
+    hard_reasons: list[str],
+    contacts: list[Contact],
+    *,
+    require_verified_phone: bool = True,
+) -> Status:
     """Duplicates never reach this. Order: profile first, then decision maker, then phone."""
     if hard_reasons or fit is None or not fit.fit:
         return Status.OUT_OF_PROFILE
     if not contacts:
         return Status.NO_DECISION_MAKER
-    if not any(c.phone and c.phone_verified for c in contacts):
-        return Status.NO_PHONE
-    return Status.ENRICHED
+    has_phone = any(c.phone and c.phone_verified for c in contacts)
+    has_email = any(c.email_verified and is_business_email(c.email) for c in contacts)
+    if has_phone or (has_email and not require_verified_phone):
+        return Status.ENRICHED
+    return Status.NO_PHONE
