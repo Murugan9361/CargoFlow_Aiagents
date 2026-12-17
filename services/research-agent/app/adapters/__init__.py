@@ -3,9 +3,17 @@ from abc import abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from cargoflow_shared.adapters import BaseAdapter
+from cargoflow_shared.adapters import AdapterError, BaseAdapter
 
 from app.config import ICP
+
+
+class ProviderAccessError(AdapterError):
+    """The provider refused us (bad key, no access, no credits). Trying another company will not help."""
+
+
+class QuotaExhausted(ProviderAccessError):
+    """A free service says we have had our share for now. The run stops; nothing is retried or paid for."""
 
 
 @dataclass

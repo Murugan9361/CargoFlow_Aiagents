@@ -1,10 +1,12 @@
 """Settings come from the environment. infra/docker-compose.yml injects them."""
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel
+
+from app import cities
 
 SERVICE_NAME = "research-agent"
 ICP_PATH = Path(__file__).with_name("icp.json")
@@ -31,6 +33,102 @@ def _optional_int(name: str) -> int | None:
     return value
 
 
+def _switch(name: str, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw not in ("true", "false"):
+        raise ValueError(f"{name} must be 'true' or 'false', got {raw!r}")
+    return raw == "true"
+
+
+def _allowed_cities(name: str, default: str) -> tuple[str, ...]:
+    raw = os.environ.get(name, "").strip() or default
+    if raw.casefold() == "all":
+        return ()
+    resolved = []
+    for part in raw.split(","):
+        city = cities.resolve(part)
+        if not city:
+            raise ValueError(f"{name}: {part.strip()!r} is not a supported city")
+        resolved.append(city)
+    return tuple(dict.fromkeys(resolved))
+
+
+def _positive_int(name: str, default: int) -> int:
+    value = _optional_int(name)
+    if value is None:
+        return default
+    if value < 1:
+        raise ValueError(f"{name} must be 1 or more")
+    return value
+
+
+def _extractor(name: str) -> str:
+    value = os.environ.get(name, "").strip().lower() or "rules"
+    if value not in ("rules", "openrouter"):
+        raise ValueError(f"{name} must be 'rules' or 'openrouter', got {value!r}")
+    return value
+
+
+@dataclass(frozen=True)
+class WebSettings:
+    """Real-time company discovery. Only used when RESEARCH_ADAPTER_MODE=web. Free services only."""
+
+    searxng_url: str = ""
+    # "rules" needs no key and calls nobody. "openrouter" asks a free model and needs a key.
+    extractor: str = "rules"
+    max_sites_per_run: int = 60
+    openrouter_api_key: str = field(default="", repr=False)
+    openrouter_model: str = ""
+    max_companies_per_run: int = 10
+    max_searches_per_run: int = 10
+    max_ai_calls_per_run: int = 20
+    daily_search_limit: int = 40
+    # OpenRouter allows 50 free requests a day. Stay under it.
+    daily_ai_limit: int = 40
+    # Cities a real search may be run for. Empty means every supported city.
+    allowed_cities: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(cls) -> "WebSettings":
+        def text(name: str) -> str:
+            return os.environ.get(name, "").strip()
+
+        return cls(
+            searxng_url=text("SEARXNG_URL"),
+            extractor=_extractor("WEB_EXTRACTOR"),
+            max_sites_per_run=_positive_int("WEB_MAX_SITES_PER_RUN", 60),
+            openrouter_api_key=text("OPENROUTER_API_KEY"),
+            openrouter_model=text("OPENROUTER_MODEL"),
+            max_companies_per_run=_positive_int("WEB_MAX_COMPANIES_PER_RUN", 10),
+            max_searches_per_run=_positive_int("WEB_MAX_SEARCHES_PER_RUN", 10),
+            max_ai_calls_per_run=_positive_int("WEB_MAX_AI_CALLS_PER_RUN", 20),
+            daily_search_limit=_positive_int("WEB_DAILY_SEARCH_LIMIT", 40),
+            daily_ai_limit=_positive_int("WEB_DAILY_AI_LIMIT", 40),
+            allowed_cities=_allowed_cities("WEB_ALLOWED_CITIES", "Chennai"),
+        )
+
+    def missing(self) -> list[str]:
+        from app.adapters.web.extract import is_free  # here, because app.adapters imports this module
+
+        required = {"SEARXNG_URL": self.searxng_url}
+        if self.extractor == "openrouter":
+            required |= {"OPENROUTER_API_KEY": self.openrouter_api_key, "OPENROUTER_MODEL": self.openrouter_model}
+        missing = [name for name, value in required.items() if not value]
+        if self.extractor == "openrouter" and self.openrouter_model and not is_free(self.openrouter_model):
+            missing.append("OPENROUTER_MODEL set to openrouter/free or a model ending in :free (paid models are not allowed)")
+        return missing
+
+    def per_run_limits(self) -> dict[str, int]:
+        ai = {"openrouter": self.max_ai_calls_per_run} if self.extractor == "openrouter" else {}
+        return {"searxng": self.max_searches_per_run, **ai}
+
+    def daily_limits(self) -> dict[str, int]:
+        ai = {"openrouter": self.daily_ai_limit} if self.extractor == "openrouter" else {}
+        return {"searxng": self.daily_search_limit, **ai}
+
+
 @dataclass(frozen=True)
 class Settings:
     adapter_mode: str
@@ -39,17 +137,27 @@ class Settings:
     budgets: dict[str, int | None]
     # Credits charged per call, keyed by provider then operation. Only used by the real adapters.
     costs: dict[str, dict[str, int | None]]
+    # Paid mobile-number lookup at Apollo. Not implemented yet; whatever adds it must check this.
+    phone_enrichment: bool = False
+    # If False, a verified business email is enough for a company to count as Enriched.
+    require_verified_phone: bool = False
+    web: WebSettings = field(default_factory=WebSettings)
 
     @classmethod
     def from_env(cls) -> "Settings":
         mode = os.environ.get("RESEARCH_ADAPTER_MODE") or "mock"
-        if mode not in ("mock", "live"):
-            raise ValueError(f"RESEARCH_ADAPTER_MODE must be 'mock' or 'live', got {mode!r}")
+        if mode == "live":
+            raise ValueError("RESEARCH_ADAPTER_MODE=live (Apollo) is disabled. Use 'web' for real company search.")
+        if mode not in ("mock", "web"):
+            raise ValueError(f"RESEARCH_ADAPTER_MODE must be 'mock' or 'web', got {mode!r}")
         providers = {"apollo": "APOLLO", "vibe": "VIBE"}
         return cls(
             adapter_mode=mode,
+            web=WebSettings.from_env(),
             redis_url=os.environ.get("REDIS_URL") or None,
             weekly_hour_ist=int(os.environ.get("RESEARCH_WEEKLY_HOUR_IST") or 9),
+            phone_enrichment=_switch("APOLLO_PHONE_ENRICHMENT", default=False),
+            require_verified_phone=_switch("RESEARCH_REQUIRE_VERIFIED_PHONE", default=False),
             budgets={p: _optional_int(f"{e}_CREDIT_BUDGET") for p, e in providers.items()},
             costs={
                 p: {op: _optional_int(f"{e}_COST_{op.upper()}") for op in ("search", "enrich", "contacts")}

@@ -14,9 +14,14 @@ from cargoflow_shared.db import make_engine, utcnow
 from cargoflow_shared.events.bus import EventBus
 from cargoflow_shared.events.models import Event, EventType
 
+from app import cities
 from app import models as m
+from app.adapters.web.extract import OpenRouterExtractor
+from app.adapters.web.fetch import SafeFetcher
+from app.adapters.web.rules import RulesExtractor
+from app.adapters.web.search import SearXNGSearch
 from app.config import SERVICE_NAME, Settings, load_icp
-from app.services import fit, pipeline, privacy
+from app.services import fit, pipeline, privacy, web_pipeline
 
 log = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30), "IST")  # India has no daylight saving time
@@ -31,6 +36,14 @@ class RunInProgress(Exception):
 
 
 class AlreadyRan(Exception):
+    pass
+
+
+class NotConfigured(Exception):
+    pass
+
+
+class InvalidCity(Exception):
     pass
 
 
@@ -91,21 +104,58 @@ class Runner:
                 raise AlreadyRan from None
             return run
 
-    async def start(self, trigger: str, trigger_key: str | None = None) -> m.ResearchRun:
+    def _check_web_request(self, city: str | None) -> str:
+        """Refuses a real run before anything is recorded or spent."""
+        if missing := self.settings.web.missing():
+            raise NotConfigured(f"Real company search is not set up yet. Missing: {', '.join(missing)}.")
+        if not city:
+            raise InvalidCity("Choose a city to search.")
+        resolved = cities.resolve(city)
+        if not resolved:
+            raise InvalidCity(f"{city[:80]!r} is not a supported city.")
+        allowed = self.settings.web.allowed_cities
+        if allowed and resolved not in allowed:
+            raise InvalidCity(f"Real search is currently limited to: {', '.join(allowed)}.")
+        return resolved
+
+    async def start(
+        self, trigger: str, trigger_key: str | None = None, city: str | None = None
+    ) -> m.ResearchRun:
         if not await self.is_enabled():
             raise AgentOff
+        if self.settings.adapter_mode == "web":
+            city = self._check_web_request(city)
         run = self._create_run(trigger, trigger_key)
-        task = asyncio.create_task(asyncio.to_thread(self._execute, run.id))
+        task = asyncio.create_task(asyncio.to_thread(self._execute, run.id, city))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return run
 
-    def _execute(self, run_id: int) -> None:
+    async def _execute_web(self, run_id: int, city: str, redis: Redis) -> None:
+        web = self.settings.web
+        search = SearXNGSearch(web.searxng_url)
+        extractor = (
+            OpenRouterExtractor(web.openrouter_api_key, web.openrouter_model)
+            if web.extractor == "openrouter"
+            else RulesExtractor()
+        )
+        try:
+            await web_pipeline.execute_web_run(
+                self.engine, run_id, self.settings, city, redis, search, SafeFetcher(), extractor, prefix=self.prefix
+            )
+        finally:
+            await search.aclose()
+            await extractor.aclose()
+
+    def _execute(self, run_id: int, city: str | None = None) -> None:
         # Runs in a worker thread with its own event loop, so a long run never blocks the API.
         async def main() -> None:
             redis = Redis.from_url(self.settings.redis_url or "")
             icp = load_icp()
             try:
+                if self.settings.adapter_mode == "web":
+                    await self._execute_web(run_id, city or "", redis)
+                    return
                 try:
                     llm = fit.make_llm(icp)
                 except Exception as exc:
@@ -122,6 +172,8 @@ class Runner:
         asyncio.run(main())
 
     async def run_weekly(self, moment: datetime) -> None:
+        if self.settings.adapter_mode != "mock":
+            return  # real searches use a limited free allowance and only start when someone clicks
         try:
             await self.start("weekly", weekly_key(moment))
         except AlreadyRan:

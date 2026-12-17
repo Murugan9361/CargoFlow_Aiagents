@@ -1,0 +1,33 @@
+# SearXNG for the research agent. Free and self-hosted: no API keys, no accounts, no paid engines.
+# The secret key comes from SEARXNG_SECRET in infra/.env.
+use_default_settings:
+  engines:
+    keep_only:
+      - bing
+      - duckduckgo
+      - google
+
+server:
+  # Only reachable from the other CargoFlow containers, so the public-instance rate limiter is not needed.
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 15.0
+
+engines:
+  - name: bing
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: google
+    disabled: false

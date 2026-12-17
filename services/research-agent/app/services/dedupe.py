@@ -22,7 +22,9 @@ def normalize_gst(value: str | None) -> str | None:
 
 def normalize_phone(value: str | None) -> str | None:
     digits = re.sub(r"\D", "", value or "")
-    if len(digits) == 12 and digits.startswith("91"):
+    if len(digits) == 14 and digits.startswith("0091"):
+        digits = digits[4:]
+    elif len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     elif len(digits) == 11 and digits.startswith("0"):
         digits = digits[1:]
@@ -36,6 +38,11 @@ def normalize_name(value: str) -> str:
     return " ".join(w for w in text.split() if w not in _LEGAL)
 
 
+def _exact_words(name: str) -> list[str]:
+    """Words where one different character means a different company: numbers and short initials."""
+    return sorted(w for w in name.split() if w != "and" and (len(w) <= 3 or any(c.isdigit() for c in w)))
+
+
 @dataclass(frozen=True)
 class Match:
     company_id: int
@@ -46,7 +53,7 @@ class Match:
 class DedupeIndex:
     domains: dict[str, int] = field(default_factory=dict)
     gsts: dict[str, int] = field(default_factory=dict)
-    phones: dict[str, int] = field(default_factory=dict)
+    phones: dict[str, list[tuple[int, str | None]]] = field(default_factory=dict)
     names: dict[str, list[tuple[str, int, str | None]]] = field(default_factory=dict)
 
     def add(
@@ -58,7 +65,7 @@ class DedupeIndex:
         if gst:
             self.gsts.setdefault(gst, company_id)
         if p := normalize_phone(phone):
-            self.phones.setdefault(p, company_id)
+            self.phones.setdefault(p, []).append((company_id, gst))
         if n := normalize_name(name):
             self.names.setdefault((city or "").casefold(), []).append((n, company_id, gst))
 
@@ -69,10 +76,13 @@ class DedupeIndex:
         for value, index, label in (
             (normalize_domain(domain), self.domains, "domain"),
             (gst, self.gsts, "gst_number"),
-            (normalize_phone(phone), self.phones, "phone"),
         ):
             if value and value in index:
                 return Match(index[value], label)
+        for company_id, known_gst in self.phones.get(normalize_phone(phone) or "", []):
+            if gst and known_gst and gst != known_gst:
+                continue  # a shared number does not outweigh two different GST numbers
+            return Match(company_id, "phone")
         wanted = normalize_name(name)
         if not wanted:
             return None
@@ -81,6 +91,10 @@ class DedupeIndex:
         for known, company_id, known_gst in self.names.get((city or "").casefold(), []):
             if gst and known_gst and gst != known_gst:
                 continue  # two different GST numbers are two different companies
+            if known.replace(" ", "") == wanted.replace(" ", ""):
+                return Match(company_id, "company_name")  # "A B C Logistics" and "ABC Logistics"
+            if _exact_words(known) != _exact_words(wanted):
+                continue
             matcher.set_seq1(known)
             if (
                 matcher.real_quick_ratio() >= FUZZY_THRESHOLD

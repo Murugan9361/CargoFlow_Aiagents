@@ -1,0 +1,17 @@
+{
+  "Agra": [], "Ahmedabad": ["Amdavad"], "Amritsar": [], "Aurangabad": ["Chhatrapati Sambhajinagar"],
+  "Bengaluru": ["Bangalore"], "Bhopal": [], "Bhubaneswar": [], "Chandigarh": [],
+  "Chennai": ["Madras"], "Coimbatore": ["Kovai"], "Cuttack": [], "Dehradun": [],
+  "Delhi": ["New Delhi"], "Faridabad": [], "Gandhidham": ["Kandla"], "Ghaziabad": [],
+  "Goa": ["Panaji", "Panjim", "Mormugao", "Vasco da Gama"], "Gurugram": ["Gurgaon"], "Guwahati": [],
+  "Hyderabad": ["Secunderabad"], "Indore": [], "Jaipur": [], "Jalandhar": [], "Jamnagar": [],
+  "Jamshedpur": [], "Kanpur": [], "Kochi": ["Cochin", "Ernakulam"], "Kolkata": ["Calcutta"],
+  "Kozhikode": ["Calicut"], "Lucknow": [], "Ludhiana": [], "Madurai": [],
+  "Mangaluru": ["Mangalore"], "Mumbai": ["Bombay"], "Mundra": [], "Mysuru": ["Mysore"],
+  "Nagpur": [], "Nashik": ["Nasik"], "Nhava Sheva": ["Navi Mumbai", "JNPT", "Uran"], "Noida": ["Greater Noida"],
+  "Patna": [], "Puducherry": ["Pondicherry"], "Pune": ["Poona"], "Raipur": [],
+  "Rajkot": [], "Ranchi": [], "Salem": [], "Surat": [],
+  "Thane": [], "Thiruvananthapuram": ["Trivandrum"], "Tiruchirappalli": ["Trichy", "Tiruchi"], "Tiruppur": ["Tirupur"],
+  "Tuticorin": ["Thoothukudi", "Tuticorn"], "Vadodara": ["Baroda"], "Vapi": [], "Varanasi": [],
+  "Vijayawada": [], "Visakhapatnam": ["Vizag"]
+}
