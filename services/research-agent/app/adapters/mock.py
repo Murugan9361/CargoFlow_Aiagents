@@ -42,7 +42,9 @@ JOB_POSTS = [
 NEWS = ["Opened a new branch this quarter", "Started a new trade lane to Jebel Ali"]
 
 # Outcomes for companies that are not duplicates. Duplicates are made by repeating a company.
-OUTCOMES = [("enriched", 838), ("no_phone", 75), ("no_decision_maker", 55), ("out_of_profile", 32)]
+# email_only has a verified business email and no phone. no_phone has neither a phone nor a verified email.
+OUTCOMES = [("enriched", 783), ("email_only", 55), ("no_phone", 75), ("no_decision_maker", 55), ("out_of_profile", 32)]
+WITHOUT_PHONE = ("email_only", "no_phone")
 DUPLICATE_SHARE = 0.133
 
 
@@ -79,7 +81,7 @@ class MockAdapter(ResearchAdapter):
                 name = f"{rng.choice(TAMIL)} {token} {TAMIL_SUFFIX[kind]}"
             else:
                 name = f"{token.title()} {SUFFIX[kind]}"
-            phone = None if _outcome(external_id) == "no_phone" else f"+91{rng.randrange(6 * 10**9, 10**10)}"
+            phone = None if _outcome(external_id) in WITHOUT_PHONE else f"+91{rng.randrange(6 * 10**9, 10**10)}"
             found.append(
                 RawCompany(
                     external_id=external_id,
@@ -123,7 +125,7 @@ class MockAdapter(ResearchAdapter):
         if outcome == "no_decision_maker":
             return []
         rng = random.Random(f"contact:{company.external_id}")
-        has_phone = outcome != "no_phone"
+        has_phone = outcome not in WITHOUT_PHONE
         return [
             Contact(
                 name=rng.choice(CONTACTS),
@@ -131,7 +133,7 @@ class MockAdapter(ResearchAdapter):
                 phone=f"+91{rng.randrange(6 * 10**9, 10**10)}" if has_phone else None,
                 email=f"contact@{company.domain}" if company.domain else None,
                 phone_verified=has_phone,
-                email_verified=bool(company.domain),
+                email_verified=bool(company.domain) and outcome != "no_phone",
             )
         ]
 

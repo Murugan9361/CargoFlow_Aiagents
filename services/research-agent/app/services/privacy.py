@@ -62,6 +62,19 @@ async def delete_person(engine: Engine, redis: Redis, prefix: str, payload: dict
             if matching:
                 session.execute(update(m.CompanyFound).where(m.CompanyFound.id.in_(matching)).values(phone=None))
                 deleted += len(matching)
+        for company in session.scalars(select(m.CompanyFound).where(m.CompanyFound.source == "web")):
+            fields = dict((company.extra or {}).get("fields") or {})
+            changed = False
+            for key, wanted in (("email", email), ("phone", phone)):
+                value = (fields.get(key) or {}).get("value")
+                found = normalize_phone(value) if key == "phone" else (value or "").lower()
+                if wanted and value and found == wanted:
+                    hashes |= _hashes(value if key == "email" else None, value if key == "phone" else None)
+                    fields[key] = {"status": "not_found", "value": None, "source_url": None}
+                    changed = True
+            if changed:
+                company.extra = {**company.extra, "fields": fields}  # reassigned so the JSON change is saved
+                deleted += 1
         session.commit()
     await redis.sadd(suppression_key(prefix), *hashes)
     return deleted
