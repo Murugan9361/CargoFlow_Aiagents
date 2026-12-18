@@ -5,6 +5,7 @@ import { useAgentDashboard, useAgentsHealth } from '../api/queries'
 import { Kpi } from '../components/Kpi'
 import { PageHead } from '../components/PageHead'
 import { Empty, ErrorState, Loading } from '../components/States'
+import { WhatsAppChat } from '../components/WhatsAppChat'
 import { chart, color } from '../design/tokens'
 
 const tick = { fontSize: chart.fontSize, fill: color.mute }
@@ -51,9 +52,16 @@ export function AgentDashboard() {
         <Empty>No activity for this agent yet.</Empty>
       ) : (
         <>
-          <div className="banner" role="status">
-            The numbers, charts and table below are sample data until this agent’s backend is built.
-          </div>
+          {!d.live && (
+            <div className="banner" role="status">
+              The numbers, charts and table below are sample data until this agent’s backend is built.
+            </div>
+          )}
+          {d.live && (
+            <div className="stack">
+              <WhatsAppChat />
+            </div>
+          )}
           <div className="kpis">
             {d.kpis.map((k) => (
               <Kpi key={k.label} {...k} />

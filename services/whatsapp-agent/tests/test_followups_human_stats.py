@@ -162,3 +162,5 @@ def test_stats(client: TestClient) -> None:
     assert stats["calls_requested"] == 1
     assert stats["active_chats"] == 1
     assert stats["opt_outs"] == 0
+    assert len(stats["sent_per_day"]) == 7
+    assert stats["sent_per_day"][-1]["count"] > 0

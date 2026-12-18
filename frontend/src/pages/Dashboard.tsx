@@ -4,6 +4,7 @@ import { useDashboard } from '../api/queries'
 import { Kpi } from '../components/Kpi'
 import { PageHead } from '../components/PageHead'
 import { Empty, ErrorState, Loading } from '../components/States'
+import { WhatsAppPanel } from '../components/WhatsAppPanel'
 import { chart, color } from '../design/tokens'
 
 const tick = { fontSize: chart.fontSize, fill: color.mute }
@@ -60,6 +61,9 @@ export function Dashboard() {
   return (
     <>
       <PageHead title="Dashboard" subtitle="Cargoflow sales automation · sample data" />
+      <div className="stack">
+        <WhatsAppPanel />
+      </div>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (

@@ -13,6 +13,14 @@ from app.services.flow import State
 from app.services.followups import WAITING
 
 
+IST = timedelta(hours=5, minutes=30)
+
+
+class DayCount(BaseModel):
+    date: str  # IST calendar date
+    count: int
+
+
 class Stats(BaseModel):
     messages_sent_7d: int
     followups_sent_7d: int
@@ -23,6 +31,7 @@ class Stats(BaseModel):
     opt_outs: int
     by_state: dict[str, int]
     by_language: dict[str, int]
+    sent_per_day: list[DayCount]  # the last 7 days, oldest first
 
 
 def compute(session: Session) -> Stats:
@@ -39,6 +48,14 @@ def compute(session: Session) -> Stats:
         select(func.count()).where(m.Message.direction == "in").group_by(m.Message.conversation_id)
     ).all()
     by_state = grouped(m.Conversation.state)
+    today = (utcnow() + IST).date()
+    per_day = {today - timedelta(days=n): 0 for n in range(6, -1, -1)}
+    for created in session.scalars(
+        select(m.Message.created_at)
+        .where(m.Message.direction == "out", m.Message.status == "sent", m.Message.created_at >= since)
+    ):
+        if (day := (created + IST).date()) in per_day:
+            per_day[day] += 1
     return Stats(
         messages_sent_7d=sum(sent.values()),
         followups_sent_7d=sent.get("followup", 0),
@@ -49,4 +66,5 @@ def compute(session: Session) -> Stats:
         opt_outs=by_state.get(State.OPTED_OUT, 0),
         by_state=by_state,
         by_language=grouped(m.Conversation.language),
+        sent_per_day=[DayCount(date=d.isoformat(), count=n) for d, n in per_day.items()],
     )
