@@ -10,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.catalog import load_catalog
+from app.models import AdDraft
 from app.social import adapters
 from app.studio import ai, chat, data, poster, service, wording
 from app.studio import models as m
@@ -123,6 +125,55 @@ def one_ad(ad_id: int, session: Session = Depends(get_session), w: Who = Depends
 async def create(request: Request, body: AdRequest, w: Who = Depends(who)) -> dict[str, Any]:
     ad_id = await _build(request, body, w)
     return await run_in_threadpool(_view, request, w.company, ad_id)
+
+
+@router.post("/drafts/{draft_id}")
+async def for_draft(request: Request, draft_id: int, w: Who = Depends(who)) -> dict[str, Any]:
+    """The poster version of an ad saved by the 'Generate ad' button or the chat. Made once, then reused."""
+
+    def load() -> tuple[int | None, AdDraft]:
+        with Session(request.app.state.get_engine()) as s:
+            draft = s.get(AdDraft, draft_id)
+            if draft is None or draft.company_id != w.company:
+                raise HTTPException(404, "Unknown draft")
+            return service.ad_for_draft(s, w.company, draft_id), draft
+
+    ad_id, draft = await run_in_threadpool(load)
+    if ad_id is not None:
+        return await run_in_threadpool(_view, request, w.company, ad_id)
+
+    category = load_catalog().get(draft.category_id)
+    product = draft.product or (category.name if category else draft.category_id)
+    domain = next(
+        (k for k, d in data.domains().items() if draft.product in d["products"] or draft.category_id in d["categories"]),
+        "sales_marketing",  # company-wide ad styles belong to no product domain
+    )
+    b = wording.brief(domain, product, "product", None, "facebook", "practical", "normal")
+    copies = {language: {k: draft.content[language][k] for k in wording.Copy.model_fields} for language in data.LANGUAGES}
+    source = draft.copy_source
+    if service.check_copy(b, copies):  # too long or an unsafe claim: write it again within the rules
+        try:
+            concepts, source = await ai.write_concepts(b, request.app.state.studio_kit)
+            result = wording.choose(concepts, b)
+        except wording.UnsafeCopy as exc:
+            raise HTTPException(422, str(exc)) from None
+        except Exception:
+            log.exception("ad copy generation failed")
+            raise HTTPException(502, "Could not generate the ad copy") from None
+    else:
+        result = {"best": {"name": "saved", **copies}, "alternates": [], "dropped": []}
+
+    def save() -> dict[str, Any]:
+        with Session(request.app.state.get_engine()) as s:
+            ad = m.StudioAd(company_id=w.company, domain=domain, product=product, poster_type="product",
+                            season=None, channel="facebook", tone="practical")
+            content = {**service.make_content(result, b, list(data.LANGUAGES), 0), "draft_id": draft_id}
+            service.add_version(s, ad, content, source, w.user)
+            if draft.status == "rejected":
+                service.reject(s, w.company, service.view(s, ad)["versions"][0]["version_id"], "Rejected earlier")
+            return service.view(s, ad)
+
+    return await run_in_threadpool(save)
 
 
 class Edit(BaseModel):

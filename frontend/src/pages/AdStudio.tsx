@@ -44,7 +44,7 @@ export function AdStudio() {
       </Link>
       <PageHead title={ui.title!} subtitle={ui.subtitle!} />
       <p className="small">
-        <Link to="/agents/ad/classic">{ui.classic}</Link>
+        <Link to="/agents/ad">{ui.classic}</Link>
       </p>
       <div className="studio">
         <div className="stack">

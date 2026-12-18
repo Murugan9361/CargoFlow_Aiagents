@@ -37,7 +37,7 @@ const base = '/api/ad'
 /** Writing copy waits on Claude, so it gets as long as the gateway's proxy allows. */
 const GENERATE_TIMEOUT_MS = 15_000
 
-function useMockMode(): boolean {
+export function useMockMode(): boolean {
   const session = useSession()
   return USE_MOCKS && session?.mode !== 'gateway'
 }

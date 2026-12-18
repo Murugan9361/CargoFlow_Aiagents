@@ -55,10 +55,7 @@ export function AppShell() {
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [now, setNow] = useState(() => new Date())
   const { pathname } = useLocation()
-  const matched = useMatch('/agents/:id')?.params.id
-  // Ad Studio has its own chat on the right; the old ad page keeps the agent chat.
-  const classicAd = useMatch('/agents/ad/classic')
-  const chatAgent = classicAd ? 'ad' : matched === 'ad' ? undefined : matched
+  const chatAgent = useMatch('/agents/:id')?.params.id
   const chatWith = AGENTS.find((a) => a.id === chatAgent)?.id
 
   useEffect(() => {

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.models import AdDraft
 from app.social import adapters
 from app.studio import data, safety
 from app.studio import models as m
@@ -69,6 +70,8 @@ def view(s: Session, ad: m.StudioAd) -> dict[str, Any]:
 
 def add_version(s: Session, ad: m.StudioAd, content: dict[str, Any], source: str, user: str) -> None:
     """A new version replaces the previous one, so an older approval can no longer be used."""
+    if ad.id is not None:  # an edit needs approving again; first opening changes nothing
+        _sync_draft(s, ad.company_id, content, "draft")
     number = 1
     if ad.id is None:
         ad.current_version = number
@@ -79,9 +82,22 @@ def add_version(s: Session, ad: m.StudioAd, content: dict[str, Any], source: str
             number = max(number, old.number + 1)
             old.status = "superseded"
         ad.current_version = number
-    s.add(m.StudioVersion(company_id=ad.company_id, ad_id=ad.id, number=number, status="draft",
-                          source=source, content=content, created_by=user))
+    version = m.StudioVersion(company_id=ad.company_id, ad_id=ad.id, number=number, status="draft",
+                              source=source, content=content, created_by=user)
+    s.add(version)
     s.commit()
+
+
+def _sync_draft(s: Session, company: str, content: dict[str, Any], status: str) -> None:
+    """Keeps the status in the page's saved-ads list the same as the version's."""
+    draft = s.get(AdDraft, content["draft_id"]) if "draft_id" in content else None
+    if draft is not None and draft.company_id == company:
+        draft.status = status
+
+
+def ad_for_draft(s: Session, company: str, draft_id: int) -> int | None:
+    query = select(m.StudioVersion).where(m.StudioVersion.company_id == company).order_by(m.StudioVersion.id.desc())
+    return next((v.ad_id for v in s.scalars(query) if v.content.get("draft_id") == draft_id), None)
 
 
 def check_copy(b: dict[str, Any], copies: dict[str, dict[str, str]]) -> list[str]:
@@ -122,6 +138,7 @@ def approve(s: Session, company: str, version_id: int, user: str) -> m.StudioAd:
     approvers.append(user)
     if len(approvers) >= approvers_needed(ad.domain):
         version.status, version.approved_by, version.approved_at = "approved", ", ".join(approvers), now()
+        _sync_draft(s, company, version.content, "approved")
     else:
         version.status = "pending_second"
     s.commit()
@@ -132,6 +149,7 @@ def reject(s: Session, company: str, version_id: int, reason: str) -> m.StudioAd
     version, ad = get_version(s, company, version_id)
     _open(version, ad)
     version.status, version.reject_reason = "rejected", reason
+    _sync_draft(s, company, version.content, "rejected")
     s.commit()
     return ad
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState } from "react";
 import {
   useStudioAction,
   type Ad,
@@ -6,24 +6,32 @@ import {
   type Language,
   type Options,
   type Version,
-} from '../../api/studio'
+} from "../../api/studio";
 
 const TONE: Record<string, string> = {
-  draft: 'tone-warn',
-  pending_second: 'tone-warn',
-  scheduled: 'tone-warn',
-  approved: 'tone-ok',
-  dry_run: 'tone-ok',
-  posted: 'tone-ok',
-  rejected: 'tone-bad',
-  failed: 'tone-bad',
-  superseded: 'tone-off',
-  cancelled: 'tone-off',
-}
+  draft: "tone-warn",
+  pending_second: "tone-warn",
+  scheduled: "tone-warn",
+  approved: "tone-ok",
+  dry_run: "tone-ok",
+  posted: "tone-ok",
+  rejected: "tone-bad",
+  failed: "tone-bad",
+  superseded: "tone-off",
+  cancelled: "tone-off",
+};
 
-export const Status = ({ status, ui }: { status: string; ui: Record<string, string> }) => (
-  <span className={`st ${TONE[status] ?? 'tone-off'}`}>{ui[status] ?? status}</span>
-)
+export const Status = ({
+  status,
+  ui,
+}: {
+  status: string;
+  ui: Record<string, string>;
+}) => (
+  <span className={`st ${TONE[status] ?? "tone-off"}`}>
+    {ui[status] ?? status}
+  </span>
+);
 
 /** Text, reviews and the approve / edit / reject buttons for one version. */
 export function Review({
@@ -33,32 +41,38 @@ export function Review({
   options,
   onRejected,
 }: {
-  ad: Ad
-  version: Version
-  language: Language
-  options: Options
-  onRejected: (reason: string) => void
+  ad: Ad;
+  version: Version;
+  language: Language;
+  options: Options;
+  onRejected: (reason: string) => void;
 }) {
-  const ui = options.ui
-  const action = useStudioAction()
-  const [edit, setEdit] = useState<Copy | null>(null)
-  const [reason, setReason] = useState<string | null>(null)
-  const copy = version.content.best[language]
-  const current = version === ad.versions[0]
-  const open = current && (version.status === 'draft' || version.status === 'pending_second')
-  const needsReview = version.reviews_needed.filter((l) => !version.reviewed.includes(l))
-  const path = `/versions/${version.version_id}`
+  const ui = options.ui;
+  const action = useStudioAction();
+  const [edit, setEdit] = useState<Copy | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
+  const copy = version.content.best[language];
+  const current = version === ad.versions[0];
+  const open =
+    current &&
+    (version.status === "draft" || version.status === "pending_second");
+  const needsReview = version.reviews_needed.filter(
+    (l) => !version.reviewed.includes(l),
+  );
+  const path = `/versions/${version.version_id}`;
 
   return (
     <div className="stack">
       <div className="agentbar">
         <Status status={version.status} ui={ui} />
-        <span className="pill">{version.source === 'mock' ? ui.mock_label : ui.live_label}</span>
+        <span className="pill">
+          {version.source === "mock" ? ui.mock_label : ui.live_label}
+        </span>
         {ad.regulated && <span className="pill warn">{ui.regulated}</span>}
         {version.approvals.length > 0 && (
           <span className="small mut">
-            {ui.approved_by}: {version.approvals.join(', ')} ({version.approvals.length}/
-            {version.approvals_needed})
+            {ui.approved_by}: {version.approvals.join(", ")} (
+            {version.approvals.length}/{version.approvals_needed})
           </span>
         )}
       </div>
@@ -87,7 +101,12 @@ export function Review({
               {open && (
                 <button
                   className="ghost"
-                  onClick={() => action.mutate({ path: `${path}/review`, body: { language } })}
+                  onClick={() =>
+                    action.mutate({
+                      path: `${path}/review`,
+                      body: { language },
+                    })
+                  }
                 >
                   {ui.mark_reviewed}
                 </button>
@@ -106,7 +125,11 @@ export function Review({
           <button
             className="btn"
             disabled={action.isPending || needsReview.length > 0}
-            title={needsReview.length ? `${ui.needs_review}: ${needsReview.join(', ')}` : undefined}
+            title={
+              needsReview.length
+                ? `${ui.needs_review}: ${needsReview.join(", ")}`
+                : undefined
+            }
             onClick={() => action.mutate({ path: `${path}/approve` })}
           >
             {ui.approve}
@@ -114,12 +137,15 @@ export function Review({
           <button className="ghost" onClick={() => setEdit(edit ? null : copy)}>
             {ui.edit}
           </button>
-          <button className="ghost" onClick={() => setReason(reason === null ? '' : null)}>
+          <button
+            className="ghost"
+            onClick={() => setReason(reason === null ? "" : null)}
+          >
             {ui.reject}
           </button>
         </div>
       )}
-      {!open && current && version.status !== 'draft' && (
+      {!open && current && version.status !== "draft" && (
         <button className="ghost" onClick={() => setEdit(edit ? null : copy)}>
           {ui.edit}
         </button>
@@ -128,14 +154,14 @@ export function Review({
         <form
           className="stack"
           onSubmit={(e) => {
-            e.preventDefault()
+            e.preventDefault();
             action.mutate(
               { path: `/ads/${ad.ad_id}/edit`, body: { language, ...edit } },
               { onSuccess: () => setEdit(null) },
-            )
+            );
           }}
         >
-          {(['headline', 'primary_text', 'cta'] as const).map((field) => (
+          {(["headline", "primary_text", "cta"] as const).map((field) => (
             <label key={field} className="field">
               {ui[field]}
               <input
@@ -152,17 +178,17 @@ export function Review({
         <form
           className="studio-send"
           onSubmit={(e) => {
-            e.preventDefault()
-            if (!reason.trim()) return
+            e.preventDefault();
+            if (!reason.trim()) return;
             action.mutate(
               { path: `${path}/reject`, body: { reason } },
               {
                 onSuccess: () => {
-                  setReason(null)
-                  onRejected(`${ui.rejected}: ${reason}`)
+                  setReason(null);
+                  onRejected(`${ui.rejected}: ${reason}`);
                 },
               },
-            )
+            );
           }}
         >
           <input
@@ -185,5 +211,5 @@ export function Review({
         ))}
       </details>
     </div>
-  )
+  );
 }

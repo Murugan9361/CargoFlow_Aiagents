@@ -33,8 +33,8 @@ export function App() {
         <Route path="/pipeline" element={<Pipeline />} />
         <Route path="/agents" element={<Agents />} />
         <Route path="/agents/research" element={<Research />} />
-        <Route path="/agents/ad" element={<AdStudio />} />
-        <Route path="/agents/ad/classic" element={<AdAgent />} />
+        <Route path="/agents/ad" element={<AdAgent />} />
+        <Route path="/agents/ad/studio" element={<AdStudio />} />
         <Route path="/agents/:id" element={<AgentDashboard />} />
         <Route path="/approvals" element={<Approvals />} />
         <Route path="/handoffs" element={<Handoffs />} />

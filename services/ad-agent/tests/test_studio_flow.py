@@ -217,3 +217,36 @@ def test_chat_replies_in_the_customers_language(client: TestClient, message: str
 
 def test_chat_says_to_be_added_for_a_domain_without_products(client: TestClient) -> None:
     assert "to be added" in talk(client, "an insurance ad")["reply"]
+
+
+def test_a_saved_draft_gets_one_poster_version_and_shares_its_status(client: TestClient) -> None:
+    body = {"category_id": "import-electronics", "product": "Laptops"}
+    draft = client.post("/drafts", json=body, headers=ANN).json()
+    url = f"/studio/drafts/{draft['id']}"
+    ad = client.post(url, headers=ANN).json()
+    assert client.post(url, headers=ANN).json()["ad_id"] == ad["ad_id"]
+    assert client.post(url, headers=OTHER).status_code == 404
+    clear(client, ad)
+    assert client.post(f"/studio/versions/{version(ad)['version_id']}/approve", headers=ANN).status_code == 200
+    assert client.get("/drafts", headers=ANN).json()[0]["status"] == "approved"
+
+
+def test_a_company_wide_draft_gets_a_poster_too(client: TestClient) -> None:
+    body = {"category_id": "all-products", "product": "The Planet"}
+    draft = client.post("/drafts", json=body, headers=ANN).json()
+    ad = client.post(f"/studio/drafts/{draft['id']}", headers=ANN).json()
+    url = f"/studio/versions/{version(ad)['version_id']}/poster"
+    assert client.get(url, headers=ANN).json()["svg"].startswith("<svg")
+
+
+def test_a_page_or_chat_draft_gets_one_poster_and_shares_its_status(client: TestClient) -> None:
+    category = client.get("/categories", headers=ANN).json()[0]
+    body = {"category_id": category["id"], "product": category["products"][0]}
+    draft = client.post("/drafts", json=body, headers=ANN).json()["id"]
+    ad = client.post(f"/studio/drafts/{draft}", headers=ANN).json()
+    assert client.post(f"/studio/drafts/{draft}", headers=ANN).json()["ad_id"] == ad["ad_id"]
+    assert client.post(f"/studio/drafts/{draft}", headers=OTHER).status_code == 404
+    clear(client, ad)
+    for user in (ANN, BOB)[: version(ad)["approvals_needed"]]:
+        assert client.post(f"/studio/versions/{version(ad)['version_id']}/approve", headers=user).status_code == 200
+    assert client.get("/drafts", headers=ANN).json()[0]["status"] == "approved"
