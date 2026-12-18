@@ -1079,8 +1079,253 @@ p {
     text-align: left;
 }
 
-/* WhatsApp chat box */
+/* agent flow */
+.flowsvg {
+    width: 100%;
+    height: auto;
+    max-height: 70vh;
+}
+.fnode rect {
+    fill: var(--color-card);
+    stroke: var(--color-line);
+    stroke-width: 1.5;
+}
+.fnode-human rect {
+    fill: var(--color-teal-bg);
+    stroke: var(--color-done);
+    stroke-width: 2;
+}
+.fnode-reader rect {
+    fill: var(--color-bg);
+}
+.fnode.selected rect {
+    stroke: var(--color-teal);
+    stroke-width: 3;
+}
+.fnode:hover rect {
+    stroke: var(--color-teal);
+}
+.ftitle {
+    fill: var(--color-ink);
+    font-size: var(--text-16);
+    font-weight: var(--weight-semibold);
+}
+.fsub,
+.flabel {
+    fill: var(--color-mute);
+    font-size: var(--text-13);
+}
+.fline {
+    fill: none;
+    stroke: var(--color-mute);
+    stroke-width: 1.5;
+}
+.fline.approval {
+    stroke-dasharray: 6 4;
+}
+.fline.escalation {
+    stroke: var(--color-amber);
+    stroke-dasharray: 2 4;
+}
+.fedge.on .fline {
+    stroke: var(--color-teal);
+    stroke-width: 3;
+}
+.fedge.on .flabel {
+    fill: var(--color-teal-text);
+    font-weight: var(--weight-semibold);
+}
+.farrowhead {
+    fill: var(--color-mute);
+}
+.flowpick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    margin: var(--space-12) 0;
+}
+.flowtable {
+    margin-top: var(--space-16);
+}
+.chip {
+    border: var(--border);
+    background: var(--color-card);
+    color: var(--color-ink);
+    border-radius: var(--radius-8);
+    padding: var(--space-4) var(--space-12);
+    font: inherit;
+    font-size: var(--text-13);
+    cursor: pointer;
+}
+.chip.on {
+    background: var(--color-teal-bg);
+    border-color: var(--color-teal);
+    color: var(--color-teal-text);
+}
+
+/* agent chat panel (right side of an agent page) */
+.app.has-chat {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr) calc(var(--space-56) * 6);
+}
 .chat {
+    grid-column: 3;
+    grid-row: 2;
+    position: sticky;
+    top: var(--header-height);
+    height: calc(100vh - var(--header-height));
+    display: flex;
+    flex-direction: column;
+    background: var(--color-card);
+    border-left: var(--border);
+    min-width: 0;
+}
+.chathead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
+    border-bottom: var(--border);
+}
+.chathead small {
+    display: block;
+    font-size: var(--text-12);
+}
+.tone-text-warn {
+    color: var(--color-amber-text);
+}
+.tone-text-ok {
+    color: var(--color-ok-text);
+}
+.chatlog {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-14) var(--space-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-10);
+}
+.chatempty {
+    margin-top: var(--space-24);
+    text-align: center;
+}
+.chatline {
+    max-width: 92%;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-12);
+    background: var(--color-bg);
+    border: var(--border);
+    font-size: var(--text-14);
+    overflow-wrap: anywhere;
+}
+.chatline p {
+    margin: 0;
+}
+.chatline time {
+    display: block;
+    margin-top: var(--space-4);
+    font-size: var(--text-12);
+    color: var(--color-mute);
+}
+.chatline-user {
+    align-self: flex-end;
+    background: var(--color-teal-bg);
+    border-color: var(--color-teal);
+    color: var(--color-ink);
+}
+.chatline-note {
+    align-self: center;
+    max-width: 100%;
+    font-size: var(--text-13);
+    background: transparent;
+    border-style: dashed;
+}
+.chatline-note.ok {
+    color: var(--color-ok-text);
+}
+.chatline-note.warn {
+    color: var(--color-amber-text);
+}
+.chatline-note.bad {
+    color: var(--color-red-text);
+}
+.chatcard {
+    margin-top: var(--space-8);
+    padding: var(--space-8) var(--space-10);
+    border: var(--border);
+    border-radius: var(--radius-8);
+    background: var(--color-card);
+    font-size: var(--text-13);
+}
+.chatcard-handoff {
+    border-color: var(--color-amber);
+}
+.chatcard p {
+    margin: var(--space-2) 0 0;
+}
+.chatcard ul {
+    margin: var(--space-4) 0 0;
+    padding-left: var(--space-16);
+}
+.chatscore {
+    display: inline-block;
+    margin-top: var(--space-4);
+    font-weight: var(--weight-semibold);
+    color: var(--color-teal-text);
+}
+.chatjson {
+    margin-top: var(--space-6);
+    font-size: var(--text-12);
+    color: var(--color-mute);
+}
+.chatjson pre {
+    max-height: calc(var(--space-56) * 3);
+    overflow: auto;
+    white-space: pre-wrap;
+}
+.chatform {
+    display: flex;
+    gap: var(--space-8);
+    align-items: flex-end;
+    padding: var(--space-12) var(--space-16);
+    border-top: var(--border);
+}
+.chatform .input {
+    flex: 1;
+    resize: none;
+    font: inherit;
+}
+@media (max-width: 1200px) {
+    .app.has-chat {
+        grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+    }
+    .chat {
+        grid-column: 1 / -1;
+        grid-row: auto;
+        position: static;
+        height: 70vh;
+        border-left: 0;
+        border-top: var(--border);
+    }
+}
+
+.workitems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3, 12px);
+}
+.workitems pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+  margin: 6px 0;
+}
+
+/* WhatsApp chat box */
+.wachat {
     display: flex;
     flex-direction: column;
     gap: var(--space-8);
@@ -1091,7 +1336,7 @@ p {
     border-radius: var(--radius-10);
     background: var(--color-bg);
 }
-.msg {
+.wamsg {
     max-width: 80%;
     padding: var(--space-8) var(--space-12);
     border: var(--border);
@@ -1100,19 +1345,19 @@ p {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-.msg small {
+.wamsg small {
     display: block;
     font-size: var(--text-12);
     color: var(--color-mute);
 }
-.msg.in {
+.wamsg.in {
     align-self: flex-start;
 }
-.msg.out {
+.wamsg.out {
     align-self: flex-end;
     background: var(--color-teal-bg);
 }
-.chatform {
+.waform {
     display: flex;
     gap: var(--space-8);
 }

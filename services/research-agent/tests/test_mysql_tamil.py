@@ -55,5 +55,6 @@ def test_the_eight_tables_exist_in_utf8mb4(mysql) -> None:
         rows = dict(conn.execute(text(
             "SELECT TABLE_NAME, TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
         )).all())
-    assert set(rows) - {"alembic_version"} == TABLES
-    assert {rows[t] for t in TABLES} == {COLLATION}
+    # The agent kit adds its own tables to this database, so the eight research tables must be there, not alone.
+    assert TABLES <= set(rows)
+    assert {c for t, c in rows.items() if t != "alembic_version"} == {COLLATION}

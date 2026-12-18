@@ -82,10 +82,10 @@ export function WhatsAppChat() {
             ))}
           </select>
         </label>
-        <div className="chat" ref={box} role="log" aria-label="Messages">
+        <div className="wachat" ref={box} role="log" aria-label="Messages">
           {messages.length === 0 && <p className="small mut">Type “Hi” to start a conversation.</p>}
           {messages.map((m) => (
-            <div key={m.id} className={`msg ${m.direction === 'in' ? 'in' : 'out'}`}>
+            <div key={m.id} className={`wamsg ${m.direction === 'in' ? 'in' : 'out'}`}>
               <small>{SENDERS[m.sender] ?? m.sender}</small>
               {m.text}
             </div>
@@ -94,7 +94,7 @@ export function WhatsAppChat() {
         {selectedId !== null && (
           <Segmented label="Who is typing" options={ROLES} value={role} onChange={setRole} />
         )}
-        <form className="chatform" onSubmit={submit}>
+        <form className="waform" onSubmit={submit}>
           <input
             className="input"
             aria-label="Message"

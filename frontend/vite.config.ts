@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
+import { resolve } from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 
 // Ports, the gateway address and the mock switch all come from infra/.env
@@ -12,11 +13,13 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     plugins: [react()],
+    // The flow lives in shared/flow so the backend reads the same file.
+    resolve: { alias: { '@shared-flow': resolve(import.meta.dirname, '../shared/flow') } },
     define: {
       __USE_MOCKS__: JSON.stringify((env.USE_MOCKS || 'true') === 'true'),
       __GATEWAY_URL__: JSON.stringify(env.FRONTEND_GATEWAY_URL || 'http://localhost:8000'),
     },
-    server: { port, strictPort: true },
+    server: { port, strictPort: true, fs: { allow: ['..'] } },
     preview: { port, strictPort: true },
     test: { environment: 'jsdom' },
   }

@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src ./src
+COPY --from=shared flow /shared/flow
 ARG USE_MOCKS=true
 ARG FRONTEND_GATEWAY_URL=http://localhost:8000
 RUN npm run build

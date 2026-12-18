@@ -2,6 +2,7 @@ import { Area, AreaChart, Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Link, Navigate, useParams } from 'react-router'
 import { AGENTS } from '../api/agents'
 import { useAgentDashboard, useAgentsHealth } from '../api/queries'
+import { WorkItems } from '../components/WorkItems'
 import { Kpi } from '../components/Kpi'
 import { PageHead } from '../components/PageHead'
 import { Empty, ErrorState, Loading } from '../components/States'
@@ -44,6 +45,7 @@ export function AgentDashboard() {
           {health.data && (health.data.source === 'gateway' ? ' · Live' : ' · Sample health')}
         </span>
       </div>
+      <WorkItems agent={agent.id} />
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (

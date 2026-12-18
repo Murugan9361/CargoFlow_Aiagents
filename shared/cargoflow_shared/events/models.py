@@ -16,6 +16,8 @@ class EventType(StrEnum):
     LEAD_CREATED = "lead.created"
     LEAD_REPLY_RECEIVED = "lead.reply_received"
     LEAD_SCORED = "lead.scored"
+    LEAD_HANDOFF = "lead.handoff"
+    AGENT_ALERT = "agent.alert"
     LEAD_HANDOFF_READY = "lead.handoff_ready"
     LEAD_DELETION_REQUESTED = "lead.deletion_requested"
     LEAD_DATA_DELETED = "lead.data_deleted"

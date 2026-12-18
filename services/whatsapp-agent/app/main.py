@@ -5,12 +5,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
+from cargoflow_shared.agent_kit import install
 from cargoflow_shared.db import make_engine, ping
 from cargoflow_shared.health import health_router
 from cargoflow_shared.logging import CorrelationIdMiddleware, configure_logging
 
 from app.adapters import make_provider
 from app.config import SERVICE_NAME, Settings
+from app.kit import kit
 from app.routers import router
 from app.services import worker
 
@@ -34,14 +36,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(SERVICE_NAME)
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
+    # kit.running() receives leads handed over by other agents; the worker runs the WhatsApp conversations.
     # Without REDIS_URL (unit tests) the app serves HTTP only.
-    if settings.redis_url:
-        task = asyncio.create_task(worker.run(get_engine(), settings.redis_url, app.state.provider, stop))
-    yield
-    stop.set()
-    if task:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    async with kit.running():
+        if settings.redis_url:
+            task = asyncio.create_task(worker.run(get_engine(), settings.redis_url, app.state.provider, stop))
+        yield
+        stop.set()
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+    kit.dispose()
     if _engine is not None:
         _engine.dispose()
 
@@ -52,3 +57,4 @@ app.state.provider = make_provider(settings.provider)
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready}))
 app.include_router(router)
+install(kit, app)

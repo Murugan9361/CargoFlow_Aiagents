@@ -30,7 +30,7 @@ class Conversation(TimestampMixin, Base):
 class AgentSettings(Base):
     """A single row (id=1). No row means the defaults."""
 
-    __tablename__ = "agent_settings"
+    __tablename__ = "whatsapp_settings"
     __table_args__ = TABLE_ARGS
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)

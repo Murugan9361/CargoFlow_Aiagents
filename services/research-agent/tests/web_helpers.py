@@ -14,8 +14,16 @@ def no_network(monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("a test tried to use the real network")
 
+    real_connect = socket.socket.connect
+
+    def connect(self, address):
+        # asyncio's own wake-up socket pair connects to 127.0.0.1 on Windows; only that is let through.
+        if isinstance(address, tuple) and address[0] in ("127.0.0.1", "::1"):
+            return real_connect(self, address)
+        return refuse()
+
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
-    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(socket.socket, "connect", connect)
 
 
 FILLER = (

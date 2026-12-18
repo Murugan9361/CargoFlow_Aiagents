@@ -5,11 +5,13 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from cargoflow_shared.agent_kit import install
 from cargoflow_shared.db import ping
 from cargoflow_shared.health import health_router
 from cargoflow_shared.logging import CorrelationIdMiddleware, configure_logging
 
 from app.config import SERVICE_NAME, Settings
+from app.kit import kit
 from app.routers import router
 from app.services.runner import Runner
 
@@ -32,7 +34,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         except Exception:
             logging.getLogger(__name__).exception("could not check for interrupted runs")
         tasks = [asyncio.create_task(runner.consume(stop)), asyncio.create_task(runner.monday_timer(stop))]
-    yield
+    async with kit.running():
+        yield
     stop.set()
     for task in tasks:
         task.cancel()
@@ -44,3 +47,4 @@ app.state.runner = runner
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready}))
 app.include_router(router)
+install(kit, app)

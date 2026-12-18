@@ -6,6 +6,9 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "strict": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": { "@shared-flow/*": ["../shared/flow/*"] },
     "noEmit": true,
     "skipLibCheck": true
   },

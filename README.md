@@ -1,6 +1,6 @@
 # CargoFlow Sales Agent Pipeline
 
-10 AI sales agents, each its own FastAPI service, behind one gateway. **Current state: Phase 0** (scaffold and infrastructure, no agent logic yet).
+10 AI sales agents, each its own FastAPI service, behind one gateway. **Current state:** scaffold, dashboard UI, Research and Ad agents, and (step 1 of the chatbot change) the shared chat, handoff, settings and key-store framework on all 10 services.
 
 ## Versions
 
@@ -85,6 +85,42 @@ py -3.12 scripts/test.py
 ```
 
 The first run creates `.venv` and takes a few minutes. Each service's tests run in their own pytest process.
+
+## Agent flow and chat (step 1)
+
+The flow is defined once, in [`shared/flow/agent_flow.json`](shared/flow/agent_flow.json), and read by the gateway, every service and the frontend (page **Agent flow**, `/flow`). An agent can pass a lead only along its own outgoing connections there; anything else is refused with a clear error by the gateway and again by the service.
+
+| From | To | When | Mode |
+|---|---|---|---|
+| Research | Outreach | always | auto |
+| Outreach | WhatsApp | replies and clicks | auto (the first sequence needs approval: step 4) |
+| Ad | WhatsApp | ad clicks | needs approval |
+| WhatsApp | Calling | wants a call | auto |
+| Calling | Qualifier | always | auto |
+| Qualifier | Handoff | score 70+ | auto |
+| Qualifier | Nurture | score below 70 (below 40: long nurture) | auto |
+| Nurture | Qualifier | re-score on reply | auto |
+| Handoff | Salesperson | within 15 min | auto |
+| Closing | Salesperson | drafts | needs approval |
+| WhatsApp, Calling, Outreach, Nurture | Handoff | **escalation**: price, demo, contract or person request, upset lead, two unanswered questions | always auto |
+
+Analytics reads every stage and posts the funnel to Slack each Monday; it has no connection that changes a lead. Modes can be switched per connection (`PUT /agent/settings`, `edge_modes`), except escalations.
+
+Each service exposes (through the gateway as `/api/<agent>/...`):
+
+- `POST/GET /chat/sessions`, `GET /chat/sessions/{id}`, `POST /chat/sessions/{id}/messages` (server-sent events: `started`, `result`, `handoff` or `approval_required`, `error`, `done`), `POST /chat/sessions/{id}/handoff`
+- `GET /inbox`, `PATCH /inbox/{id}`, `GET /outbox`
+- `GET/PUT /agent/settings`, `GET/PUT/DELETE /agent/secret`, `POST /agent/secret/rotate`, `POST /agent/secret/test`
+- `GET /agent/context`, `PUT/DELETE /agent/context/draft`, `POST /agent/context/publish`, `POST /agent/context/rollback`, `GET /agent/context/preview`
+- `GET /agent/audit`, `GET /agent/flow`, `POST /agent/handoffs/{id}/approve|reject`
+
+Gateway only: `GET /api/flow`, `PUT/DELETE /api/shared-key` (the optional shared default key, written to every agent; off until an agent's `use_shared_key` is switched on).
+
+**API keys.** Each agent stores its own key, encrypted with Fernet using `CARGOFLOW_MASTER_KEY` from `infra/.env` (filled in by `scripts/make_env.py`; if you already have an `.env`, running it again only adds the missing key). Keys are write-only: the API returns only whether one exists and its last 4 characters, and logs and validation errors are scrubbed. With no key an agent runs in **mock mode** ("no key, running in mock mode"). Providers: Anthropic (implemented) and OpenAI (UNVERIFIED, never run against a real key). Model names, and the optional per-model prices used by the USD spend cap, are in [`shared/config/llm_models.json`](shared/config/llm_models.json).
+
+**Context.** Starter prompts are in `services/<agent>/prompts/chat_system.md` and `chat_context.json`, marked `status: draft`. The allowed next agents are filled in from the flow file. A set of locked rules ([`shared/prompts/base_rules.md`](shared/prompts/base_rules.md)) is appended to every agent and cannot be edited.
+
+**Handoffs** are events on Redis Streams (`lead.handoff`, with lead id, from, to, reason, payload and correlation id). The sender keeps a row in `handoff_log`; the receiver saves one in `inbox_items`. If the receiver is down, the event waits in the stream; the others carry on.
 
 ## Frontend
 

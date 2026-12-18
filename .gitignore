@@ -11,3 +11,4 @@ dist/
 
 # headless browser profiles
 profile-*/
+.spec-results/

@@ -1,142 +1,142 @@
 /* Every color and size in the app is defined here, extracted from
    frontend/design/Cargoflow_AI_Sales_Agent_Dashboard.html. */
 :root {
-  /* colors: light */
-  --color-bg: #f5f8fb;
-  --color-card: #ffffff;
-  --color-ink: #172b4d;
-  --color-mute: #64748b;
-  --color-line: #dce4ec;
-  --color-navy: #102a43;
-  --color-side: #015873;
-  --color-side-text: #e1eef3;
-  --color-side-line: #3a7d92;
-  --color-side-hover: #116a84;
-  --color-side-active: #ffffff;
-  --color-teal: #16a6a1;
-  --color-teal-text: #0b7773;
-  --color-teal-bg: #e3f5f4;
-  --color-amber: #f59e0b;
-  --color-amber-text: #92500a;
-  --color-amber-bg: #fef5e3;
-  --color-ok: #16a36a;
-  --color-ok-text: #0f7a4f;
-  --color-done: #3995d5;
-  --color-red: #dc5252;
-  --color-red-text: #b93838;
-  --color-on-teal: #172b4d;
-  --color-on-side: #ffffff;
-  --color-header-text: #f5f8fb;
-  --color-header-muted: #b3c3d3;
-  --color-header-line: #2b4a68;
-  --color-header-hover: #1d3e5e;
-  --color-header-focus: #5fd6d1;
-  --color-role-bg: #f5f8fb;
+    /* colors: light */
+    --color-bg: #f5f8fb;
+    --color-card: #ffffff;
+    --color-ink: #172b4d;
+    --color-mute: #64748b;
+    --color-line: #dce4ec;
+    --color-navy: #102a43;
+    --color-side: #015873;
+    --color-side-text: #e1eef3;
+    --color-side-line: #3a7d92;
+    --color-side-hover: #116a84;
+    --color-side-active: #ffffff;
+    --color-teal: #16a6a1;
+    --color-teal-text: #0b7773;
+    --color-teal-bg: #e3f5f4;
+    --color-amber: #f59e0b;
+    --color-amber-text: #92500a;
+    --color-amber-bg: #fef5e3;
+    --color-ok: #16a36a;
+    --color-ok-text: #0f7a4f;
+    --color-done: #3995d5;
+    --color-red: #dc5252;
+    --color-red-text: #b93838;
+    --color-on-teal: #172b4d;
+    --color-on-side: #ffffff;
+    --color-header-text: #f5f8fb;
+    --color-header-muted: #b3c3d3;
+    --color-header-line: #2b4a68;
+    --color-header-hover: #1d3e5e;
+    --color-header-focus: #5fd6d1;
+    --color-role-bg: #f5f8fb;
 
-  /* type */
-  --font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Nirmala UI', 'Noto Sans Tamil', sans-serif;
-  --text-12: 12px;
-  --text-13: 13px;
-  --text-14: 14px;
-  --text-15: 15px;
-  --text-16: 16px;
-  --text-20: 20px;
-  --text-22: 22px;
-  --text-24: 24px;
-  --text-28: 28px;
-  --text-36: 36px;
-  --text-40: 40px;
-  --weight-regular: 400;
-  --weight-semibold: 600;
-  --weight-bold: 700;
-  --leading: 1.5;
-  --leading-tight: 1.15;
+    /* type */
+    --font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Nirmala UI', 'Noto Sans Tamil', sans-serif;
+    --text-12: 12px;
+    --text-13: 13px;
+    --text-14: 14px;
+    --text-15: 15px;
+    --text-16: 16px;
+    --text-20: 20px;
+    --text-22: 22px;
+    --text-24: 24px;
+    --text-28: 28px;
+    --text-36: 36px;
+    --text-40: 40px;
+    --weight-regular: 400;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+    --leading: 1.5;
+    --leading-tight: 1.15;
 
-  /* spacing */
-  --space-1: 1px;
-  --space-2: 2px;
-  --space-4: 4px;
-  --space-6: 6px;
-  --space-8: 8px;
-  --space-10: 10px;
-  --space-12: 12px;
-  --space-14: 14px;
-  --space-16: 16px;
-  --space-18: 18px;
-  --space-20: 20px;
-  --space-22: 22px;
-  --space-24: 24px;
-  --space-28: 28px;
-  --space-32: 32px;
-  --space-40: 40px;
-  --space-56: 56px;
+    /* spacing */
+    --space-1: 1px;
+    --space-2: 2px;
+    --space-4: 4px;
+    --space-6: 6px;
+    --space-8: 8px;
+    --space-10: 10px;
+    --space-12: 12px;
+    --space-14: 14px;
+    --space-16: 16px;
+    --space-18: 18px;
+    --space-20: 20px;
+    --space-22: 22px;
+    --space-24: 24px;
+    --space-28: 28px;
+    --space-32: 32px;
+    --space-40: 40px;
+    --space-56: 56px;
 
-  /* radius */
-  --radius-7: 7px;
-  --radius-8: 8px;
-  --radius-9: 9px;
-  --radius-10: 10px;
-  --radius-12: 12px;
-  --radius-pill: 99px;
-  --radius-round: 50%;
+    /* radius */
+    --radius-7: 7px;
+    --radius-8: 8px;
+    --radius-9: 9px;
+    --radius-10: 10px;
+    --radius-12: 12px;
+    --radius-pill: 99px;
+    --radius-round: 50%;
 
-  /* borders */
-  --border: 1px solid var(--color-line);
-  --border-dashed: 1px dashed var(--color-line);
-  --border-width: 1px;
-  --border-accent: 3px;
-  --focus-width: 2px;
-  --dot-ring: 0 0 0 1.5px var(--color-on-side);
+    /* borders */
+    --border: 1px solid var(--color-line);
+    --border-dashed: 1px dashed var(--color-line);
+    --border-width: 1px;
+    --border-accent: 3px;
+    --focus-width: 2px;
+    --dot-ring: 0 0 0 1.5px var(--color-on-side);
 
-  /* layout and component sizes */
-  --header-height: 64px;
-  --sidebar-width: 230px;
-  --side-panel-width: 270px;
-  --login-form-width: 380px;
-  --login-hero-text: 440px;
-  --login-hero-sub: 420px;
-  --logo-mark: 30px;
-  --avatar: 40px;
-  --icon: 18px;
-  --dot: 8px;
-  --dot-small: 7px;
-  --num-badge: 26px;
-  --num-column: 18px;
-  --bar-height: 8px;
-  --marker-width: 3px;
-  --marker-height: 22px;
-  --funnel-label: 130px;
-  --field-min: 150px;
-  --chat-height: 420px;
-  --card-min: 260px;
-  --kanban-column: 260px;
-  --kanban-min-height: 320px;
-  --chart-height: 240px;
-  --table-min: 960px;
-  --skeleton-height: 72px;
-  --scrim: rgb(8 23 38 / 0.45);
+    /* layout and component sizes */
+    --header-height: 64px;
+    --sidebar-width: 230px;
+    --side-panel-width: 270px;
+    --login-form-width: 380px;
+    --login-hero-text: 440px;
+    --login-hero-sub: 420px;
+    --logo-mark: 30px;
+    --avatar: 40px;
+    --icon: 18px;
+    --dot: 8px;
+    --dot-small: 7px;
+    --num-badge: 26px;
+    --num-column: 18px;
+    --bar-height: 8px;
+    --marker-width: 3px;
+    --marker-height: 22px;
+    --funnel-label: 130px;
+    --field-min: 150px;
+    --chat-height: 420px;
+    --card-min: 260px;
+    --kanban-column: 260px;
+    --kanban-min-height: 320px;
+    --chart-height: 240px;
+    --table-min: 960px;
+    --skeleton-height: 72px;
+    --scrim: rgb(8 23 38 / 0.45);
 
-  color-scheme: light;
+    color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --color-bg: #0b1e31;
-  --color-card: #102a43;
-  --color-ink: #f5f8fb;
-  --color-mute: #a3b3c6;
-  --color-line: #27435f;
-  --color-navy: #081726;
-  --color-side: #06394a;
-  --color-side-text: #d5e6ec;
-  --color-side-line: #1f5a6e;
-  --color-side-hover: #0f4f64;
-  --color-side-active: #e3f5f4;
-  --color-teal-text: #4fd1cb;
-  --color-teal-bg: #12404f;
-  --color-amber-text: #fbbf4d;
-  --color-amber-bg: #3a3022;
-  --color-ok-text: #4cc894;
-  --color-red-text: #f28b8b;
+    --color-bg: #0b1e31;
+    --color-card: #102a43;
+    --color-ink: #f5f8fb;
+    --color-mute: #a3b3c6;
+    --color-line: #27435f;
+    --color-navy: #081726;
+    --color-side: #06394a;
+    --color-side-text: #d5e6ec;
+    --color-side-line: #1f5a6e;
+    --color-side-hover: #0f4f64;
+    --color-side-active: #e3f5f4;
+    --color-teal-text: #4fd1cb;
+    --color-teal-bg: #12404f;
+    --color-amber-text: #fbbf4d;
+    --color-amber-bg: #3a3022;
+    --color-ok-text: #4cc894;
+    --color-red-text: #f28b8b;
 
-  color-scheme: dark;
+    color-scheme: dark;
 }

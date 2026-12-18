@@ -1,7 +1,7 @@
 """follow-ups, human replies and the on/off switch
 
-Revision ID: 0003
-Revises: 0002
+Revision ID: 0005
+Revises: 0004
 """
 from collections.abc import Sequence
 
@@ -9,8 +9,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.mysql import DATETIME
 
-revision: str = "0003"
-down_revision: str | None = "0002"
+revision: str = "0005"
+down_revision: str | None = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -26,7 +26,7 @@ def upgrade() -> None:
     op.add_column("messages", sa.Column("sender", sa.String(16), nullable=False, server_default="agent"))
     op.execute("UPDATE messages SET sender = 'lead' WHERE direction = 'in'")
     op.create_table(
-        "agent_settings",
+        "whatsapp_settings",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=False),
         sa.Column("enabled", sa.Boolean, nullable=False),
         mysql_engine="InnoDB",
@@ -36,7 +36,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_table("agent_settings")
+    op.drop_table("whatsapp_settings")
     op.drop_column("messages", "sender")
     op.drop_column("conversations", "followups_sent")
     op.drop_column("conversations", "last_inbound_at")
