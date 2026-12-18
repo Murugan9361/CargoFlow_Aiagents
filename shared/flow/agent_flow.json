@@ -1,0 +1,510 @@
+{
+  "version": 2,
+  "title": "Ten Claude agents carry each lead to a salesperson",
+  "source": "frontend/design/agent-flow.jpeg",
+  "canvas": {
+    "width": 1160,
+    "height": 740
+  },
+  "nodes": [
+    {
+      "id": "research",
+      "n": 1,
+      "name": "Research Agent",
+      "tools": "Apollo + Vibe Prospecting",
+      "kind": "agent",
+      "x": 127,
+      "y": 13,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "ad",
+      "n": 2,
+      "name": "Ad Agent",
+      "tools": "Canva + Meta and Google ads",
+      "kind": "agent",
+      "x": 780,
+      "y": 13,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "outreach",
+      "n": 3,
+      "name": "Outreach Agent",
+      "tools": "Apollo sequences + Gmail",
+      "kind": "agent",
+      "x": 127,
+      "y": 140,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "whatsapp",
+      "n": 4,
+      "name": "WhatsApp Agent",
+      "tools": "Interakt or Gallabox AI",
+      "kind": "agent",
+      "x": 780,
+      "y": 140,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "qualifier",
+      "n": 6,
+      "name": "Qualifier Agent",
+      "tools": "Claude via n8n + CRM",
+      "kind": "agent",
+      "x": 454,
+      "y": 268,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "calling",
+      "n": 5,
+      "name": "Calling Agent",
+      "tools": "Sarvam voice + Calendar",
+      "kind": "agent",
+      "x": 780,
+      "y": 268,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "nurture",
+      "n": 8,
+      "name": "Nurture Agent",
+      "tools": "WhatsApp + Apollo email",
+      "kind": "agent",
+      "x": 127,
+      "y": 408,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "handoff",
+      "n": 7,
+      "name": "Handoff Agent",
+      "tools": "CRM + Slack + Calendar",
+      "kind": "agent",
+      "x": 780,
+      "y": 408,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "closing",
+      "n": 9,
+      "name": "Closing Agent",
+      "tools": "Claude + Google Docs",
+      "kind": "agent",
+      "x": 454,
+      "y": 548,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "salesperson",
+      "n": null,
+      "name": "Salesperson (human)",
+      "tools": "Demo, price, signature",
+      "kind": "human",
+      "x": 780,
+      "y": 548,
+      "w": 255,
+      "h": 71
+    },
+    {
+      "id": "analytics",
+      "n": 10,
+      "name": "Analytics Agent",
+      "tools": "reads every stage and posts the funnel to Slack each Monday",
+      "kind": "reader",
+      "x": 127,
+      "y": 660,
+      "w": 908,
+      "h": 62
+    }
+  ],
+  "edges": [
+    {
+      "from": "research",
+      "to": "outreach",
+      "label": "",
+      "mode": "auto",
+      "points": [
+        [
+          255,
+          84
+        ],
+        [
+          255,
+          140
+        ]
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "ad",
+      "to": "whatsapp",
+      "label": "ad clicks",
+      "mode": "needs_approval",
+      "points": [
+        [
+          908,
+          84
+        ],
+        [
+          908,
+          140
+        ]
+      ],
+      "at": [
+        920,
+        116
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "outreach",
+      "to": "whatsapp",
+      "label": "replies and clicks",
+      "mode": "auto",
+      "points": [
+        [
+          382,
+          176
+        ],
+        [
+          780,
+          176
+        ]
+      ],
+      "at": [
+        581,
+        162
+      ],
+      "note": "the first outreach sequence needs approval",
+      "kind": "normal"
+    },
+    {
+      "from": "whatsapp",
+      "to": "calling",
+      "label": "wants a call",
+      "mode": "auto",
+      "points": [
+        [
+          908,
+          211
+        ],
+        [
+          908,
+          268
+        ]
+      ],
+      "at": [
+        920,
+        244
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "calling",
+      "to": "qualifier",
+      "label": "",
+      "mode": "auto",
+      "points": [
+        [
+          780,
+          304
+        ],
+        [
+          709,
+          304
+        ]
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "qualifier",
+      "to": "nurture",
+      "label": "score 40 to 69",
+      "mode": "auto",
+      "points": [
+        [
+          581,
+          339
+        ],
+        [
+          581,
+          444
+        ],
+        [
+          382,
+          444
+        ]
+      ],
+      "at": [
+        432,
+        430
+      ],
+      "when": {
+        "score_gte": 40,
+        "score_lte": 69
+      },
+      "kind": "normal"
+    },
+    {
+      "from": "qualifier",
+      "to": "handoff",
+      "label": "score 70+",
+      "mode": "auto",
+      "points": [
+        [
+          581,
+          444
+        ],
+        [
+          780,
+          444
+        ]
+      ],
+      "at": [
+        645,
+        430
+      ],
+      "when": {
+        "score_gte": 70
+      },
+      "kind": "normal"
+    },
+    {
+      "from": "nurture",
+      "to": "qualifier",
+      "label": "re-score on reply",
+      "mode": "auto",
+      "points": [
+        [
+          255,
+          408
+        ],
+        [
+          255,
+          304
+        ],
+        [
+          454,
+          304
+        ]
+      ],
+      "at": [
+        294,
+        288
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "handoff",
+      "to": "salesperson",
+      "label": "within 15 min",
+      "mode": "auto",
+      "points": [
+        [
+          908,
+          479
+        ],
+        [
+          908,
+          548
+        ]
+      ],
+      "at": [
+        920,
+        518
+      ],
+      "sla_minutes": 15,
+      "kind": "normal"
+    },
+    {
+      "from": "closing",
+      "to": "salesperson",
+      "label": "drafts",
+      "mode": "needs_approval",
+      "points": [
+        [
+          709,
+          584
+        ],
+        [
+          780,
+          584
+        ]
+      ],
+      "at": [
+        724,
+        572
+      ],
+      "kind": "normal"
+    },
+    {
+      "from": "whatsapp",
+      "to": "handoff",
+      "label": "price, demo, contract, person, upset or two unanswered",
+      "kind": "escalation",
+      "mode": "auto",
+      "points": [
+        [
+          1035,
+          160
+        ],
+        [
+          1058,
+          160
+        ],
+        [
+          1058,
+          420
+        ],
+        [
+          1035,
+          420
+        ]
+      ],
+      "triggers": [
+        "asks_price",
+        "asks_demo",
+        "asks_contract",
+        "asks_person",
+        "upset",
+        "cannot_answer_twice"
+      ],
+      "at": [
+        1066,
+        300
+      ]
+    },
+    {
+      "from": "calling",
+      "to": "handoff",
+      "label": "price, demo, contract, person, upset or two unanswered",
+      "kind": "escalation",
+      "mode": "auto",
+      "points": [
+        [
+          1035,
+          300
+        ],
+        [
+          1048,
+          300
+        ],
+        [
+          1048,
+          436
+        ],
+        [
+          1035,
+          436
+        ]
+      ],
+      "triggers": [
+        "asks_price",
+        "asks_demo",
+        "asks_contract",
+        "asks_person",
+        "upset",
+        "cannot_answer_twice"
+      ]
+    },
+    {
+      "from": "outreach",
+      "to": "handoff",
+      "label": "price, demo, contract, person, upset or two unanswered",
+      "kind": "escalation",
+      "mode": "auto",
+      "points": [
+        [
+          382,
+          196
+        ],
+        [
+          735,
+          196
+        ],
+        [
+          735,
+          455
+        ],
+        [
+          780,
+          455
+        ]
+      ],
+      "triggers": [
+        "asks_price",
+        "asks_demo",
+        "asks_contract",
+        "asks_person",
+        "upset",
+        "cannot_answer_twice"
+      ]
+    },
+    {
+      "from": "nurture",
+      "to": "handoff",
+      "label": "price, demo, contract, person, upset or two unanswered",
+      "kind": "escalation",
+      "mode": "auto",
+      "points": [
+        [
+          320,
+          479
+        ],
+        [
+          320,
+          520
+        ],
+        [
+          750,
+          520
+        ],
+        [
+          750,
+          468
+        ],
+        [
+          780,
+          468
+        ]
+      ],
+      "triggers": [
+        "asks_price",
+        "asks_demo",
+        "asks_contract",
+        "asks_person",
+        "upset",
+        "cannot_answer_twice"
+      ]
+    }
+  ],
+  "read_only": [
+    {
+      "agent": "analytics",
+      "reads": "all",
+      "posts": "slack",
+      "schedule": "every Monday",
+      "changes_leads": false
+    }
+  ],
+  "escalation_triggers": [
+    "asks_price",
+    "asks_demo",
+    "asks_contract",
+    "asks_person",
+    "upset",
+    "cannot_answer_twice"
+  ]
+}

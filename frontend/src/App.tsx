@@ -4,6 +4,7 @@ import { AppShell } from './components/AppShell'
 import { AdAgent } from './pages/AdAgent'
 import { AgentDashboard } from './pages/AgentDashboard'
 import { Agents } from './pages/Agents'
+import { Flow } from './pages/Flow'
 import { Dashboard } from './pages/Dashboard'
 import { LeadDetail } from './pages/LeadDetail'
 import { Leads } from './pages/Leads'
@@ -27,6 +28,7 @@ export function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/leads" element={<Leads />} />
         <Route path="/leads/:id" element={<LeadDetail />} />
+        <Route path="/flow" element={<Flow />} />
         <Route path="/pipeline" element={<Pipeline />} />
         <Route path="/agents" element={<Agents />} />
         <Route path="/agents/research" element={<Research />} />

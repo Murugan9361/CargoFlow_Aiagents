@@ -1,14 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
 import { AGENTS } from '../api/agents'
 import { useAgentsHealth } from '../api/queries'
 import { clearSession, useSession } from '../auth/session'
+import { ChatPanel } from '../chat/ChatPanel'
+import { ErrorBoundary } from './ErrorBoundary'
 import { istDate, istGreeting } from '../lib/time'
 
 const NAV = [
   { to: '/', icon: '▦', label: 'Dashboard' },
   { to: '/leads', icon: '☰', label: 'Leads' },
+  { to: '/flow', icon: '⎇', label: 'Agent flow' },
   { to: '/pipeline', icon: '⇄', label: 'Pipeline' },
   { to: '/agents', icon: '◉', label: 'Agents' },
   { to: '/approvals', icon: '✓', label: 'Approvals' },
@@ -51,6 +54,9 @@ export function AppShell() {
   const [theme, setTheme] = useState(initialTheme)
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [now, setNow] = useState(() => new Date())
+  const { pathname } = useLocation()
+  const chatAgent = useMatch('/agents/:id')?.params.id
+  const chatWith = AGENTS.find((a) => a.id === chatAgent)?.id
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -66,7 +72,7 @@ export function AppShell() {
   const dark = theme === 'dark'
 
   return (
-    <div className="app">
+    <div className={chatWith ? 'app has-chat' : 'app'}>
       <header className="hdr">
         <div className="logo">
           <i>C</i>
@@ -145,8 +151,15 @@ export function AppShell() {
         )}
       </nav>
       <main className="main">
-        <Outlet />
+        <ErrorBoundary label="This page" resetKey={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
+      {chatWith && (
+        <ErrorBoundary label="The chat" resetKey={chatWith}>
+          <ChatPanel key={chatWith} agent={chatWith} />
+        </ErrorBoundary>
+      )}
     </div>
   )
 }

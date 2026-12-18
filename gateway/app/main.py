@@ -2,14 +2,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from redis.asyncio import Redis
-from sqlalchemy import Engine
-
 from cargoflow_shared.db import make_engine, ping
 from cargoflow_shared.health import health_router
 from cargoflow_shared.logging import CorrelationIdMiddleware, configure_logging
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from sqlalchemy import Engine
 
 from app import auth, routing
 from app.config import SERVICE_NAME, Settings
@@ -43,6 +45,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def redis_ready() -> bool:
         return bool(await app.state.redis.ping())
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # The default handler echoes the rejected input: that could be a password or an API key.
+        errors = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+        return JSONResponse(jsonable_encoder({"detail": errors}), status_code=422)
+
     app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready, "redis": redis_ready}))
     app.include_router(auth.router)
     app.include_router(routing.router)
@@ -56,5 +64,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.add_middleware(CorrelationIdMiddleware)
     return app
-
-
