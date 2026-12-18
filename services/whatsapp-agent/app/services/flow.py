@@ -79,6 +79,13 @@ QUESTIONS = {
 }
 
 
+def unsupported_turn(state: State, lang: str) -> Turn:
+    """A voice note, photo or anything else the script cannot read goes to a human."""
+    if state in (State.OPTED_OUT, State.HANDED_OFF):
+        return Turn(state)
+    return Turn(State.HANDED_OFF, (TEXT[lang]["person"],), handoff_reason="unsupported_message")
+
+
 def followup_message(state: State, lang: str) -> str:
     """A nudge plus the question the lead has not answered yet."""
     return TEXT[lang]["followup"] + "\n\n" + TEXT[lang][state]

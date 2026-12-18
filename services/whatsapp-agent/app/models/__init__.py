@@ -15,7 +15,10 @@ class Conversation(TimestampMixin, Base):
     __table_args__ = TABLE_ARGS
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    phone: Mapped[str] = mapped_column(String(32), unique=True)
+    # The lead's WhatsApp address: phone digits, or a business-scoped user id when Meta hides the number.
+    phone: Mapped[str] = mapped_column(String(191), unique=True)
+    # Which provider this chat belongs to. Only that provider may message it.
+    provider: Mapped[str] = mapped_column(String(16), default="mock")
     name: Mapped[str | None] = mapped_column(String(255))
     language: Mapped[str] = mapped_column(String(8), default="en")
     state: Mapped[str] = mapped_column(String(32), default="new", index=True)
@@ -44,7 +47,9 @@ class Message(Base):
     sender: Mapped[str] = mapped_column(String(16))  # lead | agent | followup | human
     text: Mapped[str] = mapped_column(Text)
     provider_message_id: Mapped[str | None] = mapped_column(String(191), unique=True)
-    status: Mapped[str] = mapped_column(String(16))  # received | pending | sent
+    status: Mapped[str] = mapped_column(String(16))  # received | pending | sent | failed
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=utcnow)
 
 

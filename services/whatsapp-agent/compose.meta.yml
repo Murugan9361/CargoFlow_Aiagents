@@ -1,0 +1,32 @@
+# Runs the WhatsApp agent against Meta's Cloud API. Used on top of infra/docker-compose.yml,
+# from the repo root:
+#   docker compose -f infra/docker-compose.yml -f services/whatsapp-agent/compose.meta.yml up -d --build --wait whatsapp-agent whatsapp-webhook
+# Paths are relative to infra/ (the folder of the first compose file).
+services:
+  whatsapp-agent:
+    env_file:
+      - ../services/whatsapp-agent/.env.meta
+
+  whatsapp-webhook:
+    image: cargoflow-whatsapp-agent
+    pull_policy: never
+    command: ["uvicorn", "--factory", "app.public:build", "--host", "0.0.0.0", "--port", "8094", "--no-access-log"]
+    env_file:
+      - ../services/whatsapp-agent/.env.meta
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_whatsapp
+      DB_USER: cf_whatsapp
+      DB_PASSWORD: ${CF_WHATSAPP_DB_PASSWORD:?run scripts/make_env.py first}
+    ports:
+      - "127.0.0.1:8094:8094"
+    depends_on:
+      whatsapp-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8094/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s

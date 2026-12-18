@@ -19,12 +19,16 @@ class NotAllowed(Exception):
     pass
 
 
-def reply(engine: Engine, conversation_id: int, text: str, now: datetime | None = None) -> None:
+def reply(
+    engine: Engine, conversation_id: int, text: str, provider: str = "mock", now: datetime | None = None
+) -> None:
     now = now or utcnow()
     with Session(engine) as session, session.begin():
         conv = session.get(m.Conversation, conversation_id, with_for_update=True)
         if conv is None:
             raise NotFound
+        if conv.provider != provider:
+            raise NotAllowed(f"This is a {conv.provider} chat, but the agent is connected to {provider}.")
         if conv.state == State.OPTED_OUT:
             raise NotAllowed("This lead opted out. They must send START before we can message them.")
         if conv.last_inbound_at is None or conv.last_inbound_at <= now - WINDOW:

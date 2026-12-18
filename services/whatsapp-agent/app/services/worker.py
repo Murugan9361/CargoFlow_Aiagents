@@ -46,7 +46,7 @@ async def run(engine: Engine, redis_url: str, provider, stop: asyncio.Event) -> 
         now = asyncio.get_running_loop().time()
         if now >= next_followup_check:
             next_followup_check = now + 60
-            followups.queue_due(engine)
+            followups.queue_due(engine, provider=provider.name)
 
     next_followup_check = 0.0
 

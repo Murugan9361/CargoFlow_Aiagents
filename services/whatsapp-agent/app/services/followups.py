@@ -25,7 +25,7 @@ def _queue(session: Session, conv: m.Conversation, count: int) -> None:
     conv.followups_sent = count
 
 
-def queue_due(engine: Engine, now: datetime | None = None) -> int:
+def queue_due(engine: Engine, now: datetime | None = None, provider: str = "mock") -> int:
     now = now or utcnow()
     if not SEND_FROM_HOUR <= now.replace(tzinfo=UTC).astimezone(IST).hour < SEND_UNTIL_HOUR:
         return 0
@@ -36,6 +36,7 @@ def queue_due(engine: Engine, now: datetime | None = None) -> int:
         waiting = session.scalars(
             select(m.Conversation)
             .where(
+                m.Conversation.provider == provider,
                 m.Conversation.state.in_(WAITING),
                 m.Conversation.followups_sent < len(DELAYS),
                 m.Conversation.last_inbound_at <= now - DELAYS[0],
@@ -52,11 +53,11 @@ def queue_due(engine: Engine, now: datetime | None = None) -> int:
     return queued
 
 
-def queue_now(engine: Engine, conversation_id: int) -> bool:
+def queue_now(engine: Engine, conversation_id: int, provider: str = "mock") -> bool:
     """Queues the next nudge without waiting for its delay (demo only)."""
     with Session(engine) as session, session.begin():
         conv = session.get(m.Conversation, conversation_id, with_for_update=True)
-        if (conv is None or not is_enabled(session) or conv.state not in WAITING
+        if (conv is None or conv.provider != provider or not is_enabled(session) or conv.state not in WAITING
                 or conv.followups_sent >= len(DELAYS)
                 or conv.last_inbound_at is None or conv.last_inbound_at <= utcnow() - WINDOW):
             return False

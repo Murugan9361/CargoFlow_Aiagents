@@ -2,19 +2,23 @@
 import logging
 import re
 import uuid
+from datetime import timedelta
 
 from sqlalchemy import Engine, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from cargoflow_shared.adapters import AdapterError, RetryableAdapterError
 from cargoflow_shared.db import utcnow
 from cargoflow_shared.events.models import EventType
 
 from app import models as m
 from app.adapters import WhatsAppProvider
-from app.services.flow import State, detect_language, is_opt_out, next_turn
+from app.services.flow import State, detect_language, is_opt_out, next_turn, unsupported_turn
 
 log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 6
 
 
 def is_enabled(session: Session) -> bool:
@@ -34,11 +38,18 @@ def normalize_phone(raw: object) -> str | None:
     return digits if 11 <= len(digits) <= 15 else None
 
 
-def _record(engine: Engine, phone: str, name: str | None, text: str, message_id: str) -> int:
+def _record(
+    engine: Engine, phone: str, name: str | None, text: str, message_id: str, provider: str, supported: bool
+) -> int:
     with Session(engine) as session, session.begin():
         conv = session.scalar(select(m.Conversation).where(m.Conversation.phone == phone).with_for_update())
+        if conv is not None and conv.provider != provider:
+            # A demo or sample chat happens to use this number. It must not leak into a real one.
+            _delete(session, conv.id)
+            conv = None
         if conv is None:
-            conv = m.Conversation(phone=phone, name=name, language="en", state=State.NEW, answers={})
+            conv = m.Conversation(phone=phone, provider=provider, name=name, language="en",
+                                  state=State.NEW, answers={})
             session.add(conv)
             session.flush()
         if session.scalar(select(m.Message.id).where(m.Message.provider_message_id == message_id)):
@@ -58,7 +69,7 @@ def _record(engine: Engine, phone: str, name: str | None, text: str, message_id:
             return conv.id  # switched off: keep the message, say nothing
 
         before = State(conv.state)
-        turn = next_turn(before, text, conv.language, conv.name)
+        turn = next_turn(before, text, conv.language, conv.name) if supported else unsupported_turn(before, conv.language)
         conv.state = turn.state
         if before == State.OPTED_OUT and turn.state == State.TRUCKS:
             conv.answers = {}
@@ -69,50 +80,90 @@ def _record(engine: Engine, phone: str, name: str | None, text: str, message_id:
                                   text=reply, status="pending"))
 
         event = None
+        callable_number = normalize_phone(phone) == phone
         if turn.state == State.CALL_REQUESTED and before != State.CALL_REQUESTED:
-            event = (EventType.CALL_REQUESTED, {})
+            if callable_number:
+                event = (EventType.CALL_REQUESTED, {})
+            else:
+                event = (EventType.HANDOFF_REQUESTED, {"reason": "call_wanted_but_no_phone_number"})
         elif turn.handoff_reason:
             event = (EventType.HANDOFF_REQUESTED, {"reason": turn.handoff_reason, "last_message": text})
         if event:
             session.add(m.OutboxEvent(
                 conversation_id=conv.id,
                 type=event[0],
-                payload={"phone": phone, "name": conv.name, "language": conv.language,
+                payload={"phone": phone if callable_number else None, "whatsapp_id": phone, "name": conv.name, "language": conv.language,
                          "answers": conv.answers, "channel": "whatsapp", **event[1]},
                 idempotency_key=f"whatsapp:{event[0]}:{conv.id}:{incoming.id}",
             ))
         return conv.id
 
 
-def receive(engine: Engine, phone: str, name: str | None, text: str, message_id: str | None) -> int:
+def receive(
+    engine: Engine,
+    phone: str,
+    name: str | None,
+    text: str,
+    message_id: str | None,
+    provider: str = "mock",
+    supported: bool = True,
+) -> int:
     message_id = message_id or f"local-{uuid.uuid4().hex}"
     try:
-        return _record(engine, phone, name, text, message_id)
+        return _record(engine, phone, name, text, message_id, provider, supported)
     except IntegrityError:
         # Two first messages from the same number raced; the retry sees the other one's row.
-        return _record(engine, phone, name, text, message_id)
+        return _record(engine, phone, name, text, message_id, provider, supported)
+
+
+def mark_failed(engine: Engine, provider_message_id: str) -> None:
+    """Meta accepts a message first and reports a delivery failure later."""
+    with Session(engine) as session, session.begin():
+        message = session.scalar(select(m.Message).where(
+            m.Message.provider_message_id == provider_message_id, m.Message.direction == "out"))
+        if message:
+            message.status = "failed"
 
 
 async def send_pending(engine: Engine, provider: WhatsAppProvider) -> None:
     with Session(engine) as session:
         rows = session.execute(
-            select(m.Message, m.Conversation.phone)
+            select(m.Message, m.Conversation.phone, m.Conversation.state)
             .join(m.Conversation, m.Conversation.id == m.Message.conversation_id)
-            .where(m.Message.status == "pending")
+            .where(m.Message.status == "pending", m.Conversation.provider == provider.name)
             .order_by(m.Message.id)
             .with_for_update(skip_locked=True)
         ).all()
         blocked: set[int] = set()
-        for message, phone in rows:
+        for message, phone, state in rows:
             if message.conversation_id in blocked:
                 continue  # keep replies in order: don't send 2 before 1
+            if state == State.OPTED_OUT and message.sender != "agent":
+                message.status = "failed"  # they opted out while this was waiting
+                continue
+            if message.next_attempt_at and message.next_attempt_at > utcnow():
+                blocked.add(message.conversation_id)
+                continue
             try:
                 message.provider_message_id = await provider.send_text(phone, message.text)
                 message.status = "sent"
-            except Exception:
-                log.exception("send failed; will retry", extra={"message_id": message.id})
-                blocked.add(message.conversation_id)
+            except Exception as exc:
+                message.attempts += 1
+                permanent = isinstance(exc, AdapterError) and not isinstance(exc, RetryableAdapterError)
+                if permanent or message.attempts >= MAX_ATTEMPTS:
+                    message.status = "failed"
+                    log.error("send failed for good: %s", exc, extra={"message_id": message.id})
+                else:
+                    message.next_attempt_at = utcnow() + timedelta(seconds=15 * 3 ** (message.attempts - 1))
+                    blocked.add(message.conversation_id)
+                    log.warning("send failed; will retry: %s", exc, extra={"message_id": message.id})
         session.commit()
+
+
+def _delete(session: Session, conversation_id: int) -> None:
+    for model in (m.OutboxEvent, m.Message):
+        session.execute(delete(model).where(model.conversation_id == conversation_id))
+    session.execute(delete(m.Conversation).where(m.Conversation.id == conversation_id))
 
 
 def delete_person(engine: Engine, raw_phone: object) -> int:
@@ -124,7 +175,5 @@ def delete_person(engine: Engine, raw_phone: object) -> int:
         conv_id = session.scalar(select(m.Conversation.id).where(m.Conversation.phone == phone))
         if conv_id is None:
             return 0
-        for model in (m.OutboxEvent, m.Message):
-            session.execute(delete(model).where(model.conversation_id == conv_id))
-        session.execute(delete(m.Conversation).where(m.Conversation.id == conv_id))
+        _delete(session, conv_id)
         return 1

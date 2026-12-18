@@ -1,4 +1,4 @@
-"""WhatsApp providers. Only the mock exists so far; Meta Cloud API or Twilio plug in here."""
+"""WhatsApp providers: a mock for local work, and Meta's Cloud API."""
 import uuid
 from abc import abstractmethod
 
@@ -25,4 +25,8 @@ class MockProvider(WhatsAppProvider):
 def make_provider(name: str) -> WhatsAppProvider:
     if name == "mock":
         return MockProvider()
-    raise ValueError(f"Unknown WHATSAPP_PROVIDER {name!r}; only 'mock' is implemented")
+    if name == "meta":
+        from app.adapters.meta import MetaProvider
+
+        return MetaProvider.from_env()
+    raise ValueError(f"WHATSAPP_PROVIDER must be 'mock' or 'meta', got {name!r}")

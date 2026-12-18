@@ -116,7 +116,7 @@ async def human_reply(
     if not body.text.strip():
         raise HTTPException(422, "The reply is empty")
     try:
-        human.reply(engine, conversation_id, body.text.strip())
+        human.reply(engine, conversation_id, body.text.strip(), provider=request.app.state.provider.name)
     except human.NotFound:
         raise HTTPException(404, "Conversation not found") from None
     except human.NotAllowed as exc:
