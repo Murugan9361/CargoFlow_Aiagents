@@ -96,6 +96,7 @@ services:
       DB_NAME: cargoflow_research
       DB_USER: cf_research
       DB_PASSWORD: ${CF_RESEARCH_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
       REDIS_URL: redis://redis:6379/0
       RESEARCH_ADAPTER_MODE: ${RESEARCH_ADAPTER_MODE:-mock}
       RESEARCH_WEEKLY_HOUR_IST: ${RESEARCH_WEEKLY_HOUR_IST:-9}
@@ -137,6 +138,8 @@ services:
       DB_NAME: cargoflow_ads
       DB_USER: cf_ads
       DB_PASSWORD: ${CF_ADS_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -164,6 +167,8 @@ services:
       DB_NAME: cargoflow_outreach
       DB_USER: cf_outreach
       DB_PASSWORD: ${CF_OUTREACH_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8003:8003"
     depends_on:
@@ -188,6 +193,8 @@ services:
       DB_NAME: cargoflow_whatsapp
       DB_USER: cf_whatsapp
       DB_PASSWORD: ${CF_WHATSAPP_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8004:8004"
     depends_on:
@@ -212,6 +219,8 @@ services:
       DB_NAME: cargoflow_calling
       DB_USER: cf_calling
       DB_PASSWORD: ${CF_CALLING_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8005:8005"
     depends_on:
@@ -236,6 +245,8 @@ services:
       DB_NAME: cargoflow_qualifier
       DB_USER: cf_qualifier
       DB_PASSWORD: ${CF_QUALIFIER_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8006:8006"
     depends_on:
@@ -260,6 +271,8 @@ services:
       DB_NAME: cargoflow_handoff
       DB_USER: cf_handoff
       DB_PASSWORD: ${CF_HANDOFF_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8007:8007"
     depends_on:
@@ -284,6 +297,8 @@ services:
       DB_NAME: cargoflow_nurture
       DB_USER: cf_nurture
       DB_PASSWORD: ${CF_NURTURE_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8008:8008"
     depends_on:
@@ -308,6 +323,8 @@ services:
       DB_NAME: cargoflow_closing
       DB_USER: cf_closing
       DB_PASSWORD: ${CF_CLOSING_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8009:8009"
     depends_on:
@@ -332,6 +349,8 @@ services:
       DB_NAME: cargoflow_analytics
       DB_USER: cf_analytics
       DB_PASSWORD: ${CF_ANALYTICS_DB_PASSWORD:?run scripts/make_env.py first}
+      CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8010:8010"
     depends_on:
@@ -349,6 +368,8 @@ services:
   frontend:
     build:
       context: ../frontend
+      additional_contexts:
+        shared: ../shared
       args:
         USE_MOCKS: ${USE_MOCKS:-true}
         FRONTEND_GATEWAY_URL: ${FRONTEND_GATEWAY_URL:-http://localhost:8000}

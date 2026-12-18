@@ -1,0 +1,24 @@
+{
+  "_note": "Model names live here, never in code. Prices are null on purpose: nobody has verified them. Fill price_per_mtok_usd as {input: x, output: y} to turn on the USD spend cap; the daily token cap works without prices. The openai section is UNVERIFIED until tested with a real key.",
+  "default_provider": "anthropic",
+  "providers": {
+    "anthropic": {
+      "verified": true,
+      "default_model": "claude-sonnet-5-5",
+      "models": {
+        "claude-sonnet-5-5": { "price_per_mtok_usd": null },
+        "claude-haiku-5-5": { "price_per_mtok_usd": null },
+        "claude-opus-5-5": { "price_per_mtok_usd": null },
+        "claude-fable-5-2": { "price_per_mtok_usd": null }
+      }
+    },
+    "openai": {
+      "verified": false,
+      "default_model": "gpt-4.1",
+      "models": {
+        "gpt-4.1": { "price_per_mtok_usd": null },
+        "gpt-4.1-mini": { "price_per_mtok_usd": null }
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 """Runs against the MySQL container: isolation between users, and Tamil text."""
 import os
+from pathlib import Path
 from collections.abc import Iterator
 from itertools import permutations
 
@@ -10,6 +11,16 @@ from sqlalchemy.exc import DBAPIError
 from cargoflow_shared.db import COLLATION, TABLE_ARGS, make_engine
 
 pytestmark = pytest.mark.integration
+
+ROOT = Path(__file__).resolve().parents[2]
+FOLDERS = {"core": "gateway", "ads": "services/ad-agent"}
+
+
+def latest_revision(name: str) -> str:
+    """The newest migration on disk, so this test does not go stale with every new revision."""
+    folder = ROOT / FOLDERS.get(name, f"services/{name}-agent") / "migrations" / "versions"
+    return max(p.name.split("_")[0] for p in folder.glob("0*.py"))
+
 
 DBS = ['core', 'research', 'ads', 'outreach', 'whatsapp', 'calling', 'qualifier', 'handoff', 'nurture', 'closing', 'analytics']
 DENIED = {1044, 1142}  # database access denied / command denied on table
@@ -69,7 +80,7 @@ def test_database_default_collation(engines: dict[str, Engine], name: str) -> No
 @pytest.mark.parametrize("name", DBS)
 def test_migration_ran(engines: dict[str, Engine], name: str) -> None:
     with engines[name].connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == {"research": "0002"}.get(name, "0001")
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == latest_revision(name)
 
 
 @pytest.mark.parametrize("name", DBS)

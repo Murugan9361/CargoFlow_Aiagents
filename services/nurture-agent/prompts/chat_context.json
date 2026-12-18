@@ -1,0 +1,19 @@
+{
+  "rules": [
+    "Stay within your job: Nurture Agent.",
+    "If you are unsure, say so and hand over instead of guessing."
+  ],
+  "allowed_tools": [
+    "whatsapp",
+    "apollo_email"
+  ],
+  "knowledge_files": [
+    "cargoflow_kb.md"
+  ],
+  "examples": [
+    {
+      "user": "Lead replied: we start shipping to Singapore next month",
+      "assistant": "Passing the reply to the Qualifier to re-score."
+    }
+  ]
+}

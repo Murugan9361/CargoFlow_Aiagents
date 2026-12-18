@@ -32,6 +32,35 @@ def correlation_scope(value: str | None = None) -> Iterator[str]:
         _correlation_id.reset(token)
 
 
+_KEY_SHAPES = re.compile(r"\b(sk-[A-Za-z0-9_\-]{8,}|gAAAA[A-Za-z0-9_\-=]{20,})")
+_secrets: set[str] = set()
+
+
+def register_secret(value: str) -> None:
+    """Anything registered here is masked if it ever reaches a log line."""
+    if len(value) >= 8:
+        _secrets.add(value)
+
+
+def redact(text: str) -> str:
+    for secret in _secrets:
+        text = text.replace(secret, "***")
+    return _KEY_SHAPES.sub("***", text)
+
+
+class _RedactFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+        clean = redact(message)
+        if clean != message:
+            record.msg, record.args = clean, None
+        if record.exc_info and not record.exc_text:
+            record.exc_text = logging.Formatter().formatException(record.exc_info)
+        if record.exc_text:
+            record.exc_text = redact(record.exc_text)
+        return True
+
+
 class _ContextFilter(logging.Filter):
     def __init__(self, service: str) -> None:
         super().__init__()
@@ -46,6 +75,7 @@ class _ContextFilter(logging.Filter):
 def configure_logging(service: str, level: str = "INFO") -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.addFilter(_ContextFilter(service))
+    handler.addFilter(_RedactFilter())
     handler.setFormatter(
         JsonFormatter("%(asctime)s %(levelname)s %(name)s %(service)s %(correlation_id)s %(message)s")
     )

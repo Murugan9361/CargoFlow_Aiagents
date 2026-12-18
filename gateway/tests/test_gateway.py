@@ -3,10 +3,9 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
-
 from app.config import PREFIXES, Settings
 from app.main import create_app
+from fastapi.testclient import TestClient
 
 EMAIL, PASSWORD = "admin@example.test", "test-password-123"
 
@@ -109,3 +108,96 @@ def test_cors(client: TestClient) -> None:
     headers = {"Origin": "http://localhost:5173", "Access-Control-Request-Method": "GET"}
     r = client.options("/api/agents/health", headers=headers)
     assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+# ---- agent flow, chat proxy and shared key -----------------------------------------------------------
+
+
+def test_flow_endpoint_serves_the_shared_config(client: TestClient, auth: dict[str, str]) -> None:
+    body = client.get("/api/flow", headers=auth).json()
+    assert len(body["edges"]) == 14 and client.get("/api/flow").status_code == 401
+
+
+def test_a_handoff_outside_the_flow_is_rejected_at_the_gateway(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    r = client.post(
+        "/api/research/chat/sessions/abc/handoff", headers=auth, json={"to": "whatsapp", "reason": "x"}
+    )
+    assert r.status_code == 422
+    assert r.json()["code"] == "route_not_allowed" and r.json()["allowed"] == ["outreach"]
+
+
+def test_an_escalation_without_a_trigger_is_rejected_at_the_gateway(
+    client: TestClient, auth: dict[str, str]
+) -> None:
+    r = client.post(
+        "/api/whatsapp/chat/sessions/abc/handoff", headers=auth, json={"to": "handoff", "reason": "x"}
+    )
+    assert r.status_code == 422 and "only for" in r.json()["detail"]
+
+
+def test_an_allowed_handoff_is_forwarded(client: TestClient, auth: dict[str, str]) -> None:
+    r = client.post(
+        "/api/research/chat/sessions/abc/handoff", headers=auth, json={"to": "outreach", "reason": "x"}
+    )
+    assert r.status_code == 200 and r.json()["path"] == "/chat/sessions/abc/handoff"
+    r = client.post(
+        "/api/qualifier/chat/sessions/abc/handoff", headers=auth, json={"to": "nurture", "reason": "x"}
+    )
+    assert r.status_code == 200  # the score rule is checked by the agent, which has the score
+
+
+def test_chat_stream_passes_through(auth: dict[str, str]) -> None:
+    def sse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=b"event: started\ndata: {}\n\nevent: done\ndata: {}\n\n",
+        )
+
+    settings = Settings(
+        jwt_secret="test-secret-that-is-at-least-32-bytes",
+        admin_email=EMAIL,
+        admin_password=PASSWORD,
+        rate_limit_per_minute=1000,
+    )
+    app = create_app(settings)
+    app.state.redis = FakeRedis()
+    with TestClient(app) as c:
+        app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(sse))
+        token = c.post("/auth/login", json={"email": EMAIL, "password": PASSWORD}).json()["access_token"]
+        r = c.post(
+            "/api/qualifier/chat/sessions/abc/messages",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"content": "hi"},
+        )
+    assert r.headers["content-type"].startswith("text/event-stream") and r.text.count("event:") == 2
+
+
+def test_shared_key_goes_to_every_agent_and_is_never_returned(auth: dict[str, str]) -> None:
+    seen: list[tuple[str, str, bytes]] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.url.path, request.content))
+        return httpx.Response(200, json={"agent": {"configured": False}})
+
+    settings = Settings(
+        jwt_secret="test-secret-that-is-at-least-32-bytes",
+        admin_email=EMAIL,
+        admin_password=PASSWORD,
+        rate_limit_per_minute=1000,
+    )
+    app = create_app(settings)
+    app.state.redis = FakeRedis()
+    key = "sk-shared-test-key-1234567890"
+    with TestClient(app) as c:
+        app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(record))
+        token = c.post("/auth/login", json={"email": EMAIL, "password": PASSWORD}).json()["access_token"]
+        head = {"Authorization": f"Bearer {token}"}
+        r = c.put("/api/shared-key", headers=head, json={"api_key": key})
+        bad = c.put("/api/shared-key", headers=head, json={"api_key": "zq9x-bad"})
+    assert r.status_code == 200 and set(r.json()) == set(PREFIXES) and key not in r.text
+    assert {host for host, path, _ in seen} == {f"{p}-agent" for p in PREFIXES}
+    assert all(path == "/agent/secret/shared" for _, path, _ in seen)
+    assert bad.status_code == 422 and "zq9x-bad" not in bad.text
