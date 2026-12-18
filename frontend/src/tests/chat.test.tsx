@@ -119,3 +119,25 @@ describe('ChatPanel actions', () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe('ChatPanel with a saved conversation', () => {
+  it('shows it even when the browser scrollIntoView returns a value (it broke the chat once)', async () => {
+    vi.spyOn(session, 'getSession').mockReturnValue({ mode: 'gateway', token: 't', email: 'a@b.c' })
+    sessionStorage.setItem('cargoflow.chat.research', 'saved-1')
+    const api = await import('../chat/api')
+    vi.spyOn(api, 'loadSettings').mockResolvedValue(null)
+    vi.spyOn(api, 'loadSession').mockResolvedValue([
+      {
+        id: 1,
+        role: 'user',
+        content: 'Find forwarders in Chennai',
+        created_at: '2026-12-18T04:00:00Z',
+        result: null,
+      },
+    ] as never)
+    Element.prototype.scrollIntoView = (() => 'not undefined') as never
+    renderPanel()
+    expect(await screen.findByText('Find forwarders in Chennai')).toBeTruthy()
+    expect(screen.queryByText('The chat could not be shown')).toBeNull()
+  })
+})

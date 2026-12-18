@@ -34,7 +34,9 @@ class FakeProvider:
     ) -> Completion:
         self.calls.append({"system": system, "messages": list(messages)})
         data = self.replies.pop(0) if self.replies else {"summary": "ok"}
-        return Completion(schema.model_validate(data), Usage(100, 50))
+        from cargoflow_shared.llm.providers import _validate
+
+        return Completion(_validate(schema, data), Usage(100, 50))  # same rejection as the real providers
 
     async def ping(self) -> None:
         return None

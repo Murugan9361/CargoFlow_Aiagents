@@ -1308,3 +1308,18 @@ p {
         border-top: var(--border);
     }
 }
+
+.workitems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3, 12px);
+}
+.workitems pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+  margin: 6px 0;
+}

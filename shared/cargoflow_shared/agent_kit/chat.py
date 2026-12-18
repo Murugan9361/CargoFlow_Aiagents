@@ -25,6 +25,10 @@ def sse(event: str, data: Any) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 
+# What an action may set on the reply: values computed in code win over what the model guessed.
+_REPLY_UPDATE_KEYS = {"score", "suggested_next", "payload", "answerable"}
+
+
 class ChatEngine:
     def __init__(self, kit: AgentKit) -> None:
         self.kit = kit
@@ -140,7 +144,8 @@ class ChatEngine:
             },
         )
 
-        triggers = detect_triggers(text)
+        # The Handoff agent is where hand-overs end: "demo" or "price" in its work order is not a request to hand over.
+        triggers = detect_triggers(text) if self.kit.spec.detect_triggers else []
         usage = None
         if triggers:
             reply = self._handover_reply(triggers[0], ctxt["lead_id"])
@@ -216,6 +221,9 @@ class ChatEngine:
                 result = await action.handler(args)
                 event |= {"ok": True, "result": result, "refreshes": action.refreshes,
                           "message": str(result.get("message") or f"{action.name} started.")}  # fmt: skip
+                update = {k: v for k, v in (result.get("reply_update") or {}).items() if k in _REPLY_UPDATE_KEYS}
+                if update:
+                    reply = reply.model_copy(update=update)
             except ValidationError:
                 event["message"] = f"The details for {call.name} were not valid. Say what you want again."
             except ActionError as exc:

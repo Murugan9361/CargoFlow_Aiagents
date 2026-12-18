@@ -39,12 +39,12 @@ describe('agent flow config', () => {
     expect(isAllowedRoute('research', 'handoff', 'asks_price')).toBe(false)
     expect(isAllowedRoute('research', 'outreach')).toBe(true)
   })
-  it('routes 70+ to Handoff, 40 to 69 to Nurture, below 40 nowhere', () => {
+  it('routes 70+ to Handoff and everything below to Nurture (below 40 is the long track)', () => {
     expect(qualifierRoute(70)?.to).toBe('handoff')
     expect(qualifierRoute(100)?.to).toBe('handoff')
     expect(qualifierRoute(69)?.to).toBe('nurture')
     expect(qualifierRoute(40)?.to).toBe('nurture')
-    expect(qualifierRoute(39)).toBeUndefined()
+    expect(qualifierRoute(39)?.to).toBe('nurture')
   })
   it('sends a Nurture reply back to Qualifier', () => {
     expect(

@@ -41,6 +41,7 @@ class KitModels:
     InboxItem: type
     LlmUsage: type
     AuditLog: type
+    WorkItem: type
 
     def tables(self) -> list[Any]:
         return [m.__table__ for m in vars(self).values()]
@@ -173,14 +174,25 @@ def make_agent_models(Base: type) -> KitModels:  # noqa: N803
         correlation_id: Mapped[str | None] = mapped_column(String(128))
         created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, nullable=False)
 
+    class WorkItem(Base):  # type: ignore[misc, valid-type]
+        """What an agent made from chat: a draft, a score, a brief or a report. Nothing here is ever sent."""
+
+        __tablename__ = "work_items"
+        __table_args__ = TABLE_ARGS
+        id: Mapped[int] = mapped_column(Integer, primary_key=True)
+        kind: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
+        title: Mapped[str] = mapped_column(String(200), nullable=False)
+        lead_id: Mapped[str | None] = mapped_column(String(64), index=True)
+        content: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+        # draft (waits for a person), approved, rejected, done (needs no approval, e.g. a score)
+        status: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
+        session_id: Mapped[str | None] = mapped_column(String(36))
+        correlation_id: Mapped[str | None] = mapped_column(String(128))
+        decided_by: Mapped[str | None] = mapped_column(String(100))
+        created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, nullable=False)
+        decided_at: Mapped[datetime | None] = mapped_column(TS)
+
     return KitModels(
-        AgentSettings,
-        AgentSecret,
-        ContextVersion,
-        ChatSession,
-        ChatMessage,
-        HandoffLog,
-        InboxItem,
-        LlmUsage,
-        AuditLog,
+        AgentSettings, AgentSecret, ContextVersion, ChatSession, ChatMessage, HandoffLog, InboxItem, LlmUsage,
+        AuditLog, WorkItem,
     )

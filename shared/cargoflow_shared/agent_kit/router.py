@@ -244,6 +244,7 @@ def build_router(kit: AgentKit) -> APIRouter:
     async def test_secret() -> dict[str, Any]:
         provider = await kit.db(kit.make_provider)
         if provider.is_mock:
+            await kit.db(lambda s: kit.audit(s, ACTOR, "key.test", ok=True, mode="mock"))
             return {
                 "ok": True,
                 "mode": "mock",
@@ -252,7 +253,9 @@ def build_router(kit: AgentKit) -> APIRouter:
         try:
             await provider.ping()
         except ProviderError as exc:
+            await kit.db(lambda s: kit.audit(s, ACTOR, "key.test", ok=False))
             return {"ok": False, "mode": "live", "message": redact(str(exc))}
+        await kit.db(lambda s: kit.audit(s, ACTOR, "key.test", ok=True))
         return {
             "ok": True,
             "mode": "live",
@@ -303,6 +306,26 @@ def build_router(kit: AgentKit) -> APIRouter:
             return {"version": version, "system": text}
 
         return await kit.db(go)
+
+    @a.get("/work-items", tags=["work"])
+    async def work_items(status: str | None = None, kind: str | None = None) -> list[dict[str, Any]]:
+        def go(s: Any) -> list[dict[str, Any]]:
+            q = s.query(m.WorkItem).order_by(m.WorkItem.id.desc()).limit(100)
+            if status:
+                q = q.filter(m.WorkItem.status == status)
+            if kind:
+                q = q.filter(m.WorkItem.kind == kind)
+            return [kit.work_item_view(x) for x in q.all()]
+
+        return await kit.db(go)
+
+    @a.post("/work-items/{item_id}/approve", tags=["work"])
+    async def approve_item(item_id: int) -> dict[str, Any]:
+        return await kit.db(lambda s: kit.decide_work_item(s, item_id, True, ACTOR))
+
+    @a.post("/work-items/{item_id}/reject", tags=["work"])
+    async def reject_item(item_id: int) -> dict[str, Any]:
+        return await kit.db(lambda s: kit.decide_work_item(s, item_id, False, ACTOR))
 
     @a.get("/audit", tags=["settings"])
     async def audit(limit: int = 100) -> list[dict[str, Any]]:

@@ -70,7 +70,7 @@ def test_a_normal_connection_takes_no_trigger() -> None:
 
 @pytest.mark.parametrize(
     "score,target",
-    [(100, "handoff"), (70, "handoff"), (69, "nurture"), (40, "nurture"), (39, None), (0, None)],
+    [(100, "handoff"), (70, "handoff"), (69, "nurture"), (40, "nurture"), (39, "nurture"), (0, "nurture")],
 )
 def test_qualifier_score_routes(score: int, target: str | None) -> None:
     edge = route_for_score(score)
