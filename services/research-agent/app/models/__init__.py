@@ -44,6 +44,13 @@ class CompanyFound(Base):
     gst_number: Mapped[str | None] = mapped_column(String(32))
     phone: Mapped[str | None] = mapped_column(String(32))
     found_at: Mapped[datetime] = mapped_column(TS, default=utcnow, index=True)
+    # Progress through the pipeline. NULL for duplicates and for rows from before migration 0003.
+    state: Mapped[str | None] = mapped_column(String(16), index=True)  # pending, succeeded, failed
+    stage: Mapped[str | None] = mapped_column(String(16))  # last step saved: found, enriched, contacts
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    # Provider data that has no column of its own but is needed to resume (job posts, news).
+    extra: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
 
 class CompanyEnrichment(Base):

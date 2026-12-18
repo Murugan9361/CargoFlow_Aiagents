@@ -2,17 +2,20 @@
 from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from app import cities
 from app import models as m
 from app.services.fit import Status
 from app.services.pipeline import credits_used
-from app.services.runner import IST, AgentOff, RunInProgress, Runner
+from app.services.runner import IST, AgentOff, InvalidCity, NotConfigured, RunInProgress, Runner
+
+Mode = Literal["mock", "web"]
 
 router = APIRouter(tags=["research"])
 
@@ -35,6 +38,7 @@ class Window(BaseModel):
     start: date
     end: date
     city: str | None
+    mode: str
 
     def apply(self, stmt: Select[Any]) -> Select[Any]:
         def utc(day: date) -> datetime:
@@ -43,6 +47,8 @@ class Window(BaseModel):
         stmt = stmt.where(
             m.CompanyFound.found_at >= utc(self.start),
             m.CompanyFound.found_at < utc(self.end + timedelta(days=1)),
+            # Made-up development data and real companies are never counted together.
+            m.CompanyFound.run_id.in_(select(m.ResearchRun.id).where(m.ResearchRun.adapter_mode == self.mode)),
         )
         return stmt.where(m.CompanyFound.city == self.city) if self.city else stmt
 
@@ -51,6 +57,8 @@ def window(
     from_: date | None = Query(None, alias="from"),
     to: date | None = None,
     city: str | None = None,
+    mode: Mode | None = None,
+    runner: Runner = Depends(get_runner),
 ) -> Window:
     end = to or datetime.now(IST).date()
     start = from_ or end - timedelta(days=6)
@@ -58,7 +66,11 @@ def window(
         raise HTTPException(422, "'from' must not be after 'to'")
     if (end - start).days > 366:
         raise HTTPException(422, "The date range can be at most one year")
-    return Window(start=start, end=end, city=city)
+    return Window(start=start, end=end, city=city, mode=mode or runner.settings.adapter_mode)
+
+
+class RunIn(BaseModel):
+    city: str | None = None
 
 
 class RunOut(BaseModel):
@@ -74,6 +86,15 @@ class RunOut(BaseModel):
     def of(cls, run: m.ResearchRun) -> "RunOut":
         return cls(id=run.id, trigger=run.trigger, status=run.status, adapter_mode=run.adapter_mode,
                    alert=run.alert, started_at=iso(run.started_at) or "", finished_at=iso(run.finished_at))
+
+
+class Progress(BaseModel):
+    """What happened to the companies a run found."""
+
+    succeeded: int
+    failed: int
+    pending: int
+    duplicates: int
 
 
 class Stats(BaseModel):
@@ -100,6 +121,14 @@ class RecentRow(BaseModel):
     business_type: str | None
     result: str
     found_at: str
+    # Real companies only: each field's verification status and the page it was read from.
+    evidence: dict[str, Any] | None = None
+
+
+class ModeOut(BaseModel):
+    mode: str
+    # Names of settings that must be filled in before a real search can run. Never their values.
+    missing: list[str]
 
 
 class CreditRow(BaseModel):
@@ -113,9 +142,13 @@ class AgentSettings(BaseModel):
 
 
 @router.post("/runs", response_model=RunOut, status_code=202)
-async def create_run(runner: Runner = Depends(get_runner)) -> RunOut:
+async def create_run(body: RunIn | None = None, runner: Runner = Depends(get_runner)) -> RunOut:
     try:
-        return RunOut.of(await runner.start("manual"))
+        return RunOut.of(await runner.start("manual", city=body.city if body else None))
+    except NotConfigured as exc:
+        raise HTTPException(409, str(exc)) from None
+    except InvalidCity as exc:
+        raise HTTPException(422, str(exc)) from None
     except AgentOff:
         raise HTTPException(409, "The Research Agent is switched off. Turn it on from the Agents page.") from None
     except RunInProgress:
@@ -123,9 +156,51 @@ async def create_run(runner: Runner = Depends(get_runner)) -> RunOut:
 
 
 @router.get("/runs", response_model=list[RunOut])
-def list_runs(session: Session = Depends(get_session)) -> list[RunOut]:
-    runs = session.scalars(select(m.ResearchRun).order_by(m.ResearchRun.id.desc()).limit(20))
+def list_runs(
+    mode: Mode | None = None, runner: Runner = Depends(get_runner), session: Session = Depends(get_session)
+) -> list[RunOut]:
+    runs = session.scalars(
+        select(m.ResearchRun)
+        .where(m.ResearchRun.adapter_mode == (mode or runner.settings.adapter_mode))
+        .order_by(m.ResearchRun.id.desc())
+        .limit(20)
+    )
     return [RunOut.of(r) for r in runs]
+
+
+@router.get("/mode", response_model=ModeOut)
+def read_mode(runner: Runner = Depends(get_runner)) -> ModeOut:
+    return ModeOut(mode=runner.settings.adapter_mode, missing=runner.settings.web.missing())
+
+
+@router.get("/cities", response_model=list[str])
+def list_cities(runner: Runner = Depends(get_runner)) -> list[str]:
+    return sorted(runner.settings.web.allowed_cities or cities.load())
+
+
+@router.get("/runs/{run_id}/progress", response_model=Progress)
+def run_progress(run_id: int, session: Session = Depends(get_session)) -> Progress:
+    if session.get(m.ResearchRun, run_id) is None:
+        raise HTTPException(404, "Run not found")
+    states = dict(
+        session.execute(
+            select(m.CompanyFound.state, func.count())
+            .where(m.CompanyFound.run_id == run_id, m.CompanyFound.state.is_not(None))
+            .group_by(m.CompanyFound.state)
+        ).all()
+    )
+    duplicates = session.scalar(
+        select(func.count())
+        .select_from(m.ResearchResult)
+        .join(m.CompanyFound, m.CompanyFound.id == m.ResearchResult.company_id)
+        .where(m.CompanyFound.run_id == run_id, m.ResearchResult.status == Status.DUPLICATE)
+    )
+    return Progress(
+        succeeded=states.get("succeeded", 0),
+        failed=states.get("failed", 0),
+        pending=states.get("pending", 0),
+        duplicates=duplicates or 0,
+    )
 
 
 @router.get("/settings", response_model=AgentSettings)
@@ -149,10 +224,13 @@ def stats(w: Window = Depends(window), session: Session = Depends(get_session)) 
             ).group_by(m.ResearchResult.status)
         ).all()
     )
-    verified = session.scalar(
+    # A real company's contact details come from its website and are part of being Enriched.
+    verified = by_status.get(Status.ENRICHED, 0) if w.mode == "web" else session.scalar(
         w.apply(
             select(func.count(m.DecisionMaker.id))
             .join(m.CompanyFound, m.CompanyFound.id == m.DecisionMaker.company_id)
+            # Only companies with a result: contacts of unfinished companies are not leads yet.
+            .join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
             .where(m.DecisionMaker.phone_verified | m.DecisionMaker.email_verified)
         )
     )
@@ -203,14 +281,20 @@ def recent(
         .limit(limit)
     ).all()
     return [
-        RecentRow(id=c.id, company=c.name, city=c.city, business_type=t, result=s, found_at=iso(c.found_at) or "")
+        RecentRow(id=c.id, company=c.name, city=c.city, business_type=t, result=s, found_at=iso(c.found_at) or "",
+                  evidence=c.extra if c.source == "web" else None)
         for c, s, t in rows
     ]
 
 
 @router.get("/credits", response_model=list[CreditRow])
 def credits(runner: Runner = Depends(get_runner), session: Session = Depends(get_session)) -> list[CreditRow]:
-    is_mock = runner.settings.adapter_mode == "mock"
+    if runner.settings.adapter_mode == "web":
+        return [
+            CreditRow(provider=p, used=credits_used(session, p, is_mock=False, today=True), budget=limit)
+            for p, limit in runner.settings.web.daily_limits().items()
+        ]
+    is_mock = True
     return [
         CreditRow(provider=p, used=credits_used(session, p, is_mock), budget=b)
         for p, b in runner.settings.budgets.items()
@@ -232,6 +316,8 @@ def company_detail(company_id: int, session: Session = Depends(get_session)) -> 
         "id": company.id, "name": company.name, "city": company.city, "domain": company.domain,
         "gst_number": company.gst_number, "phone": company.phone, "source": company.source,
         "found_at": iso(company.found_at),
+        # Per-field verified / unverified / not_found, with the page each value was read from.
+        "evidence": company.extra if company.source == "web" else None,
         "enrichment": e and {"city": e.city, "branches": e.branches, "staff_size": e.staff_size,
                              "business_type": e.business_type, "website": e.website},
         "result": result and result.status,

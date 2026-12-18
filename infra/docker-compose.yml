@@ -47,6 +47,16 @@ services:
       timeout: 3s
       retries: 10
 
+  # Free, self-hosted web search for the research agent. No published port: only the containers can reach it.
+  searxng:
+    image: searxng/searxng:latest@sha256:dd79ab04f65f3a68b5fcf5530b6fb51958b2e1e965c9e771318571e600fcd5f2
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    tmpfs:
+      - /var/cache/searxng
+
   gateway:
     build:
       context: ..
@@ -89,16 +99,17 @@ services:
       REDIS_URL: redis://redis:6379/0
       RESEARCH_ADAPTER_MODE: ${RESEARCH_ADAPTER_MODE:-mock}
       RESEARCH_WEEKLY_HOUR_IST: ${RESEARCH_WEEKLY_HOUR_IST:-9}
-      APOLLO_API_KEY: ${APOLLO_API_KEY:-}
-      APOLLO_CREDIT_BUDGET: ${APOLLO_CREDIT_BUDGET:-}
-      APOLLO_COST_SEARCH: ${APOLLO_COST_SEARCH:-}
-      APOLLO_COST_ENRICH: ${APOLLO_COST_ENRICH:-}
-      APOLLO_COST_CONTACTS: ${APOLLO_COST_CONTACTS:-}
-      VIBE_API_KEY: ${VIBE_API_KEY:-}
-      VIBE_CREDIT_BUDGET: ${VIBE_CREDIT_BUDGET:-}
-      VIBE_COST_SEARCH: ${VIBE_COST_SEARCH:-}
-      VIBE_COST_ENRICH: ${VIBE_COST_ENRICH:-}
-      VIBE_COST_CONTACTS: ${VIBE_COST_CONTACTS:-}
+      SEARXNG_URL: http://searxng:8080
+      WEB_EXTRACTOR: ${WEB_EXTRACTOR:-rules}
+      WEB_MAX_SITES_PER_RUN: ${WEB_MAX_SITES_PER_RUN:-60}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      WEB_ALLOWED_CITIES: ${WEB_ALLOWED_CITIES:-Chennai}
+      WEB_MAX_COMPANIES_PER_RUN: ${WEB_MAX_COMPANIES_PER_RUN:-10}
+      WEB_MAX_SEARCHES_PER_RUN: ${WEB_MAX_SEARCHES_PER_RUN:-10}
+      WEB_MAX_AI_CALLS_PER_RUN: ${WEB_MAX_AI_CALLS_PER_RUN:-20}
+      WEB_DAILY_SEARCH_LIMIT: ${WEB_DAILY_SEARCH_LIMIT:-40}
+      WEB_DAILY_AI_LIMIT: ${WEB_DAILY_AI_LIMIT:-40}
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -126,6 +137,9 @@ services:
       DB_NAME: cargoflow_ads
       DB_USER: cf_ads
       DB_PASSWORD: ${CF_ADS_DB_PASSWORD:?run scripts/make_env.py first}
+      LLM_MODE: ${LLM_MODE:-mock}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     ports:
       - "127.0.0.1:8002:8002"
     depends_on:
