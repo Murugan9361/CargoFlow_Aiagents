@@ -1,0 +1,18 @@
+.ic{transform-box:fill-box;transform-origin:center;animation-duration:2.4s;animation-iteration-count:infinite;animation-timing-function:ease-in-out}
+.ic-bounce{animation-name:k-bounce}@keyframes k-bounce{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}}
+.ic-swing{animation-name:k-swing}@keyframes k-swing{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}
+.ic-sway{animation-name:k-sway}@keyframes k-sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.ic-flip{animation-name:k-flip}@keyframes k-flip{0%,60%,100%{transform:scaleY(1)}30%{transform:scaleY(.1)}}
+.ic-draw{animation-name:k-draw}@keyframes k-draw{0%{stroke-dashoffset:1}60%,100%{stroke-dashoffset:0}}
+.ic-draw path{stroke-dasharray:1;animation:k-draw 2.4s ease-in-out infinite}
+.ic.ic-draw{animation-name:none}
+.ic-flicker{animation-name:k-flicker}@keyframes k-flicker{0%,100%{opacity:1}30%{opacity:.45}55%{opacity:.9}70%{opacity:.6}}
+.ic-roll{animation-name:k-roll}@keyframes k-roll{0%{transform:translateX(-14px)}50%{transform:translateX(14px)}100%{transform:translateX(-14px)}}
+.ic-drive{animation-name:k-drive}@keyframes k-drive{0%{transform:translateX(-18px)}100%{transform:translateX(18px)}}
+.ic-grow{animation-name:k-grow}@keyframes k-grow{0%{transform:scaleY(.25)}60%,100%{transform:scaleY(1)}}
+.ic-pulse{animation-name:k-pulse}@keyframes k-pulse{0%,40%,100%{transform:scale(1)}20%{transform:scale(1.14)}}
+.ic-spin{animation-name:k-spin}@keyframes k-spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+.ic-bubble{animation-name:k-bubble}@keyframes k-bubble{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.ic-fly{animation-name:k-fly}@keyframes k-fly{0%,100%{transform:translate(0,0)}50%{transform:translate(9px,-9px)}}
+.ic-page{animation-name:k-page}@keyframes k-page{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.82)}}
+@media (prefers-reduced-motion: reduce){.ic,.ic-draw path,.scene{animation:none!important}}

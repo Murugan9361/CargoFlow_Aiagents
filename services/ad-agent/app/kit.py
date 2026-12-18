@@ -32,7 +32,7 @@ async def create_ad(args: dict) -> dict:
 
     try:
         with Session(get_engine()) as session:
-            draft = await create_draft(DraftCreate(category_id=args["category_id"], product=args.get("product")), session)
+            draft = await create_draft(DraftCreate(category_id=args["category_id"], product=args.get("product")), session, "default")
             draft_id = draft.id
     except HTTPException as exc:
         raise ActionError(str(exc.detail)) from None

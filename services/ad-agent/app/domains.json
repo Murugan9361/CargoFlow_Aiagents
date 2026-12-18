@@ -1,0 +1,416 @@
+[
+  {
+    "id": "customer_support",
+    "risk": "standard",
+    "names": {
+      "english": "Customer support",
+      "tamil": "வாடிக்கையாளர் சேவை",
+      "hindi": "ग्राहक सहायता"
+    },
+    "keywords": [
+      "support",
+      "helpdesk"
+    ],
+    "categories": []
+  },
+  {
+    "id": "sales_marketing",
+    "risk": "standard",
+    "names": {
+      "english": "Sales and marketing",
+      "tamil": "விற்பனை மற்றும் சந்தைப்படுத்தல்",
+      "hindi": "बिक्री और मार्केटिंग"
+    },
+    "keywords": [
+      "marketing",
+      "sales"
+    ],
+    "categories": []
+  },
+  {
+    "id": "retail_ecommerce",
+    "risk": "standard",
+    "names": {
+      "english": "Retail and e-commerce",
+      "tamil": "சில்லறை மற்றும் இணைய வணிகம்",
+      "hindi": "खुदरा और ई-कॉमर्स"
+    },
+    "keywords": [
+      "retail",
+      "shop",
+      "ecommerce",
+      "store"
+    ],
+    "categories": []
+  },
+  {
+    "id": "electronics",
+    "risk": "standard",
+    "names": {
+      "english": "Electronics",
+      "tamil": "மின்னணுவியல்",
+      "hindi": "इलेक्ट्रॉनिक्स"
+    },
+    "keywords": [
+      "electronic",
+      "gadget"
+    ],
+    "categories": [
+      "import-electronics",
+      "export-electronics"
+    ]
+  },
+  {
+    "id": "import_export",
+    "risk": "standard",
+    "names": {
+      "english": "Import and export",
+      "tamil": "இறக்குமதி மற்றும் ஏற்றுமதி",
+      "hindi": "आयात और निर्यात"
+    },
+    "keywords": [
+      "import",
+      "export",
+      "shipment",
+      "cargo"
+    ],
+    "categories": [
+      "import-crude-oil",
+      "import-electronics",
+      "import-precious",
+      "import-coal",
+      "import-machinery",
+      "import-chemicals-dyes",
+      "import-fertilizers",
+      "import-edible-oils",
+      "import-metals",
+      "import-pulses-dry-fruits",
+      "import-automobiles",
+      "import-medical",
+      "import-plastics-rubber",
+      "import-paper-pulp",
+      "export-petroleum",
+      "export-engineering",
+      "export-gems-jewellery",
+      "export-pharmaceuticals",
+      "export-textiles",
+      "export-rice",
+      "export-marine",
+      "export-spices-tea",
+      "export-leather-footwear",
+      "export-auto-components",
+      "export-electronics",
+      "export-metals",
+      "export-chemicals",
+      "export-handicrafts",
+      "export-plastics-packaging"
+    ]
+  },
+  {
+    "id": "supply_chain",
+    "risk": "standard",
+    "names": {
+      "english": "Supply chain and logistics",
+      "tamil": "விநியோகச் சங்கிலி மற்றும் தளவாடம்",
+      "hindi": "आपूर्ति श्रृंखला और लॉजिस्टिक्स"
+    },
+    "keywords": [
+      "logistics",
+      "supply chain",
+      "freight",
+      "warehouse"
+    ],
+    "categories": []
+  },
+  {
+    "id": "manufacturing_chemicals",
+    "risk": "standard",
+    "names": {
+      "english": "Manufacturing and chemicals",
+      "tamil": "உற்பத்தி மற்றும் இரசாயனங்கள்",
+      "hindi": "विनिर्माण और रसायन"
+    },
+    "keywords": [
+      "manufacturing",
+      "chemical",
+      "factory"
+    ],
+    "categories": [
+      "import-chemicals-dyes",
+      "import-plastics-rubber",
+      "export-chemicals",
+      "export-plastics-packaging"
+    ]
+  },
+  {
+    "id": "energy_utilities",
+    "risk": "standard",
+    "names": {
+      "english": "Energy and utilities",
+      "tamil": "ஆற்றல் மற்றும் பயன்பாடுகள்",
+      "hindi": "ऊर्जा और उपयोगिताएँ"
+    },
+    "keywords": [
+      "energy",
+      "power",
+      "utilities",
+      "fuel"
+    ],
+    "categories": [
+      "import-crude-oil",
+      "import-coal",
+      "export-petroleum"
+    ]
+  },
+  {
+    "id": "real_estate",
+    "risk": "standard",
+    "names": {
+      "english": "Real estate and construction",
+      "tamil": "மனை விற்பனை மற்றும் கட்டுமானம்",
+      "hindi": "रियल एस्टेट और निर्माण"
+    },
+    "keywords": [
+      "real estate",
+      "construction",
+      "property"
+    ],
+    "categories": []
+  },
+  {
+    "id": "agriculture",
+    "risk": "standard",
+    "names": {
+      "english": "Agriculture",
+      "tamil": "விவசாயம்",
+      "hindi": "कृषि"
+    },
+    "keywords": [
+      "farm",
+      "agri",
+      "crop"
+    ],
+    "categories": [
+      "import-fertilizers",
+      "import-pulses-dry-fruits",
+      "export-rice",
+      "export-marine",
+      "export-spices-tea"
+    ]
+  },
+  {
+    "id": "travel_hospitality",
+    "risk": "standard",
+    "names": {
+      "english": "Travel and hospitality",
+      "tamil": "பயணம் மற்றும் விருந்தோம்பல்",
+      "hindi": "यात्रा और आतिथ्य"
+    },
+    "keywords": [
+      "travel",
+      "hotel",
+      "tour"
+    ],
+    "categories": []
+  },
+  {
+    "id": "media_content",
+    "risk": "standard",
+    "names": {
+      "english": "Media and content",
+      "tamil": "ஊடகம் மற்றும் உள்ளடக்கம்",
+      "hindi": "मीडिया और सामग्री"
+    },
+    "keywords": [
+      "media",
+      "content",
+      "studio"
+    ],
+    "categories": []
+  },
+  {
+    "id": "education_training",
+    "risk": "standard",
+    "names": {
+      "english": "Education and training",
+      "tamil": "கல்வி மற்றும் பயிற்சி",
+      "hindi": "शिक्षा और प्रशिक्षण"
+    },
+    "keywords": [
+      "education",
+      "training",
+      "course",
+      "school"
+    ],
+    "categories": []
+  },
+  {
+    "id": "human_resources",
+    "risk": "standard",
+    "names": {
+      "english": "Human resources",
+      "tamil": "மனித வளம்",
+      "hindi": "मानव संसाधन"
+    },
+    "keywords": [
+      "hr",
+      "recruit"
+    ],
+    "categories": []
+  },
+  {
+    "id": "software_it",
+    "risk": "standard",
+    "names": {
+      "english": "Software and IT operations",
+      "tamil": "மென்பொருள் மற்றும் ஐடி செயல்பாடுகள்",
+      "hindi": "सॉफ़्टवेयर और आईटी संचालन"
+    },
+    "keywords": [
+      "software",
+      "it operations",
+      "cloud"
+    ],
+    "categories": []
+  },
+  {
+    "id": "data_analytics",
+    "risk": "standard",
+    "names": {
+      "english": "Data analytics",
+      "tamil": "தரவு பகுப்பாய்வு",
+      "hindi": "डेटा विश्लेषण"
+    },
+    "keywords": [
+      "analytics",
+      "data"
+    ],
+    "categories": []
+  },
+  {
+    "id": "banking_finance",
+    "risk": "regulated",
+    "names": {
+      "english": "Banking and finance",
+      "tamil": "வங்கி மற்றும் நிதி",
+      "hindi": "बैंकिंग और वित्त"
+    },
+    "keywords": [
+      "bank",
+      "finance",
+      "loan"
+    ],
+    "categories": []
+  },
+  {
+    "id": "insurance",
+    "risk": "regulated",
+    "names": {
+      "english": "Insurance",
+      "tamil": "காப்பீடு",
+      "hindi": "बीमा"
+    },
+    "keywords": [
+      "insurance",
+      "policy"
+    ],
+    "categories": []
+  },
+  {
+    "id": "healthcare",
+    "risk": "regulated",
+    "names": {
+      "english": "Healthcare",
+      "tamil": "சுகாதாரம்",
+      "hindi": "स्वास्थ्य सेवा"
+    },
+    "keywords": [
+      "health",
+      "medical",
+      "pharma",
+      "hospital",
+      "clinic"
+    ],
+    "categories": [
+      "import-medical",
+      "export-pharmaceuticals"
+    ]
+  },
+  {
+    "id": "legal_compliance",
+    "risk": "regulated",
+    "names": {
+      "english": "Legal and compliance",
+      "tamil": "சட்டம் மற்றும் இணக்கம்",
+      "hindi": "कानूनी और अनुपालन"
+    },
+    "keywords": [
+      "legal",
+      "law",
+      "compliance"
+    ],
+    "categories": []
+  },
+  {
+    "id": "government_public",
+    "risk": "regulated",
+    "names": {
+      "english": "Government and public services",
+      "tamil": "அரசு மற்றும் பொதுச் சேவைகள்",
+      "hindi": "सरकार और सार्वजनिक सेवाएँ"
+    },
+    "keywords": [
+      "government",
+      "public service"
+    ],
+    "categories": []
+  },
+  {
+    "id": "textiles_leather",
+    "risk": "standard",
+    "names": {
+      "english": "Textiles, leather and crafts",
+      "tamil": "ஜவுளி, தோல் மற்றும் கைவினை",
+      "hindi": "वस्त्र, चमड़ा और हस्तशिल्प"
+    },
+    "keywords": [
+      "textile",
+      "garment",
+      "leather",
+      "handicraft"
+    ],
+    "categories": [
+      "export-textiles",
+      "export-leather-footwear",
+      "export-handicrafts"
+    ]
+  },
+  {
+    "id": "metals_machinery",
+    "risk": "standard",
+    "names": {
+      "english": "Metals, machinery and auto",
+      "tamil": "உலோகம், இயந்திரம் மற்றும் வாகனம்",
+      "hindi": "धातु, मशीनरी और ऑटो"
+    },
+    "keywords": [
+      "metal",
+      "steel",
+      "machinery",
+      "automobile",
+      "auto"
+    ],
+    "categories": [
+      "import-precious",
+      "import-machinery",
+      "import-edible-oils",
+      "import-metals",
+      "import-automobiles",
+      "import-paper-pulp",
+      "export-engineering",
+      "export-gems-jewellery",
+      "export-auto-components",
+      "export-metals"
+    ]
+  }
+]

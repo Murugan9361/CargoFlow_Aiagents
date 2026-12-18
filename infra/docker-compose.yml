@@ -70,6 +70,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?run scripts/make_env.py first}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?run scripts/make_env.py first}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/make_env.py first}
+      APPROVER_EMAIL: ${APPROVER_EMAIL:-}
+      APPROVER_PASSWORD: ${APPROVER_PASSWORD:-}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env},http://127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}
     ports:
@@ -114,6 +116,13 @@ services:
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_BUSINESS_TOKEN: ${GOOGLE_BUSINESS_TOKEN:-}
+      FACEBOOK_PAGE_TOKEN: ${FACEBOOK_PAGE_TOKEN:-}
+      INSTAGRAM_TOKEN: ${INSTAGRAM_TOKEN:-}
+      LINKEDIN_TOKEN: ${LINKEDIN_TOKEN:-}
+      YOUTUBE_TOKEN: ${YOUTUBE_TOKEN:-}
+      PINTEREST_TOKEN: ${PINTEREST_TOKEN:-}
+      X_TOKEN: ${X_TOKEN:-}
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:

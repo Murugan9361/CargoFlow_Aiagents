@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     admin_email: str
     admin_password: SecretStr = Field(min_length=12)
     jwt_ttl_minutes: int = 60
+    company_id: str = "default"
+    approver_email: str = ""  # optional second sign-in, for ads that need two approvers
+    approver_password: SecretStr = SecretStr("")
     redis_url: str = "redis://redis:6379/0"
     cors_origins: str = "http://localhost:5173"
     rate_limit_per_minute: int = 120

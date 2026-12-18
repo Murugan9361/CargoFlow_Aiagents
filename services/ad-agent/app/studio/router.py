@@ -1,0 +1,263 @@
+"""HTTP API under /studio. The gateway authenticates and stamps x-user and x-company-id."""
+import logging
+from collections.abc import Iterator
+from datetime import datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from app.social import adapters
+from app.studio import ai, chat, data, poster, service, wording
+from app.studio import models as m
+
+router = APIRouter(prefix="/studio", tags=["ad studio"])
+log = logging.getLogger(__name__)
+Language = Literal["english", "tamil", "hindi"]
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    with Session(request.app.state.get_engine()) as session:
+        yield session
+
+
+class Who(BaseModel):
+    company: str
+    user: str
+
+
+def who(x_company_id: str = Header("default"), x_user: str = Header("local")) -> Who:
+    return Who(company=x_company_id, user=x_user)
+
+
+class AdRequest(BaseModel):
+    domain: str
+    product: str
+    poster_type: str
+    season: str | None = None
+    languages: list[Language] = Field(default_factory=lambda: list(data.LANGUAGES), min_length=1)
+    channel: str = "facebook"
+    tone: Literal["emotional", "practical", "urgent"] = "practical"
+    length: Literal["normal", "shorter"] = "normal"
+
+
+def _validate(body: AdRequest) -> None:
+    domain = data.domains().get(body.domain)
+    if domain is None:
+        raise HTTPException(404, "Unknown domain")
+    if domain["status"] != "ready":
+        raise HTTPException(422, f"{domain['names']['english']} has no products yet: to be added")
+    if body.product not in domain["products"]:
+        raise HTTPException(422, "Product is not in this domain")
+    if body.poster_type not in data.poster_types():
+        raise HTTPException(422, "Unknown poster type")
+    if body.season is not None and body.season not in data.seasons():
+        raise HTTPException(422, "Unknown season")
+    if body.channel not in data.platforms()["platforms"]:
+        raise HTTPException(422, "Unknown channel")
+    if body.poster_type == "testimonial" and data.testimonial(body.product) is None:
+        raise HTTPException(422, "A testimonial needs the customer's written approval in the product file")
+
+
+async def _build(request: Request, body: AdRequest, w: Who, ad_id: int | None = None, variant: int = 0) -> int:
+    """Runs the wording process and stores the result as a new version. Returns the ad id."""
+    _validate(body)
+    b = wording.brief(body.domain, body.product, body.poster_type, body.season, body.channel, body.tone, body.length)
+    try:
+        concepts, source = await ai.write_concepts(b, request.app.state.studio_kit)
+        result = wording.choose(concepts, b)
+    except wording.UnsafeCopy as exc:
+        raise HTTPException(422, str(exc)) from None
+    except Exception:
+        log.exception("ad copy generation failed")
+        raise HTTPException(502, "Could not generate the ad copy") from None
+
+    def save() -> int:
+        with Session(request.app.state.get_engine()) as s:
+            ad = m.StudioAd(company_id=w.company) if ad_id is None else service.get_ad(s, w.company, ad_id)
+            for key in ("domain", "product", "poster_type", "season", "channel", "tone"):
+                setattr(ad, key, getattr(body, key))
+            content = service.make_content(result, b, list(body.languages), variant)
+            service.add_version(s, ad, content, source, w.user)
+            return ad.id
+
+    return await run_in_threadpool(save)
+
+
+def _view(request: Request, company: str, ad_id: int) -> dict[str, Any]:
+    with Session(request.app.state.get_engine()) as s:
+        return service.view(s, service.get_ad(s, company, ad_id))
+
+
+@router.get("/options")
+def options(language: Language = "english") -> dict[str, Any]:
+    t = data.i18n(language)
+    rules = data.platforms()
+    return {
+        "ui": t["ui"],
+        "domains": [{"id": d["id"], "name": d["names"][language], "status": d["status"], "risk": d["risk"],
+                     "products": d["products"]} for d in data.domains().values()],
+        "poster_types": [{"id": k, "name": v} for k, v in t["poster_types"].items()],
+        "sizes": [{"id": k, "width": w, "height": h} for k, (w, h) in rules["sizes"].items()],
+        "platforms": [{"id": k, "name": v["name"], "connected": adapters.get_adapter(k).connect()}
+                      for k, v in rules["platforms"].items()],
+        "dry_run": adapters.DRY_RUN,
+    }
+
+
+@router.get("/ads")
+def ads(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
+    query = select(m.StudioAd).where(m.StudioAd.company_id == w.company).order_by(m.StudioAd.id.desc()).limit(30)
+    return [service.view(session, ad) for ad in session.scalars(query)]
+
+
+@router.get("/ads/{ad_id}")
+def one_ad(ad_id: int, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    return service.view(session, service.get_ad(session, w.company, ad_id))
+
+
+@router.post("/ads", status_code=201)
+async def create(request: Request, body: AdRequest, w: Who = Depends(who)) -> dict[str, Any]:
+    ad_id = await _build(request, body, w)
+    return await run_in_threadpool(_view, request, w.company, ad_id)
+
+
+class Edit(BaseModel):
+    language: Language
+    headline: str = Field(min_length=1, max_length=100)
+    primary_text: str = Field(min_length=1, max_length=300)
+    cta: str = Field(min_length=1, max_length=30)
+
+
+@router.post("/ads/{ad_id}/edit")
+def edit(ad_id: int, body: Edit, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    """A hand edit becomes a new version, checked like any other copy."""
+    ad = service.get_ad(session, w.company, ad_id)
+    query = select(m.StudioVersion).where(m.StudioVersion.ad_id == ad.id, m.StudioVersion.number == ad.current_version)
+    latest = session.scalars(query).one()
+    copy = body.model_dump(exclude={"language"})
+    content, source = latest.content, latest.source
+    if problems := service.check_copy(content["brief"], {body.language: copy}):
+        raise HTTPException(422, "; ".join(problems))
+    content = {**content, "best": {**content["best"], body.language: copy}}
+    service.add_version(session, ad, content, source, w.user)
+    return service.view(session, ad)
+
+
+class Review(BaseModel):
+    language: Language
+
+
+class Reason(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class Publish(BaseModel):
+    platforms: list[str] = Field(min_length=1)
+    schedule_at: datetime | None = None
+
+
+@router.post("/versions/{version_id}/review")
+def review(version_id: int, body: Review, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    return service.view(session, service.review(session, w.company, version_id, body.language, w.user))
+
+
+@router.post("/versions/{version_id}/approve")
+def approve(version_id: int, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    return service.view(session, service.approve(session, w.company, version_id, w.user))
+
+
+@router.post("/versions/{version_id}/reject")
+def reject(version_id: int, body: Reason, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    return service.view(session, service.reject(session, w.company, version_id, body.reason))
+
+
+@router.post("/versions/{version_id}/posts")
+def publish(version_id: int, body: Publish, session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    return service.view(session, service.publish(session, w.company, version_id, body.platforms, body.schedule_at))
+
+
+@router.get("/versions/{version_id}/poster")
+def version_poster(version_id: int, language: Language = "english", size: str = "square", animated: bool = True,
+                   session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, str]:
+    version, ad = service.get_version(session, w.company, version_id)
+    if size not in data.platforms()["sizes"]:
+        raise HTTPException(422, "Unknown size")
+    content = version.content
+    return {"svg": poster.render(
+        domain=content["brief"].get("domain_id", ad.domain), poster_type=content["brief"]["poster_type"],
+        product=content["brief"]["product"], copy=content["best"][language], language=language, size=size,
+        variant=content["variant"], animated=animated)}
+
+
+class Message(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+    slots: dict[str, Any] = Field(default_factory=dict)
+    ad_id: int | None = None
+
+
+@router.post("/chat")
+async def talk(request: Request, body: Message, w: Who = Depends(who)) -> dict[str, Any]:
+    """Understands the request, asks one question if needed, otherwise builds the poster."""
+    said = chat.understand(body.message, body.slots.get("domain"))
+    # A button label says nothing about which language the customer writes, so keep the earlier one.
+    language = chat.language_of(body.message)
+    if language == "english" and body.slots.get("reply_language") in data.LANGUAGES:
+        language = body.slots["reply_language"]
+    reply = data.i18n(language)["reply"]
+
+    previous: dict[str, Any] = {}
+    variant = 0
+    if body.ad_id is not None:
+        current = await run_in_threadpool(_view, request, w.company, body.ad_id)
+        content = current["versions"][0]["content"]
+        previous = {k: current[k] for k in ("domain", "product", "poster_type", "season", "channel", "tone")}
+        previous |= {"languages": content["languages"], "length": content["brief"]["length"]}
+        variant = content["variant"]
+
+    follow = chat.follow_up(body.message)
+    changes = dict(said)
+    if follow["shorter"]:
+        changes["length"] = "shorter"
+    if follow["picture"]:
+        variant += 1
+    new_ad = body.ad_id is None or ("product" in said and said["product"] != previous.get("product"))
+    base = {} if new_ad and body.ad_id is not None else previous
+    slots = {**base, **{k: v for k, v in body.slots.items() if v}, **changes, "reply_language": language}
+    domain = data.domains().get(slots.get("domain") or "")
+    if domain is None:
+        slots.pop("domain", None)
+    elif not domain["products"]:
+        return {"reply": reply["to_be_added"].format(name=domain["names"][language]), "language": language,
+                "slots": {"reply_language": language}}
+    elif slots.get("product") not in domain["products"]:
+        slots.pop("product", None)
+
+    if question := chat.missing(slots):
+        key, choices = question
+        return {"reply": reply["ask_type" if key == "poster_type" else f"ask_{key}"], "language": language,
+                "question": {"key": key, "choices": choices}, "slots": slots, "ad_id": body.ad_id}
+    if slots["poster_type"] not in ("festival", "video_teaser"):
+        slots["season"] = None
+    if slots["poster_type"] == "testimonial" and data.testimonial(slots["product"]) is None:
+        return {"reply": reply["need_testimonial"], "language": language, "slots": {**slots, "poster_type": None}}
+
+    fields = {k: v for k, v in slots.items() if k in AdRequest.model_fields and v}
+    target = None if new_ad else body.ad_id
+    try:
+        ad_id = await _build(request, AdRequest(**fields), w, target, variant)
+    except ValueError:  # a slot sent by the client is not one of the allowed values
+        raise HTTPException(422, "Invalid choice") from None
+    except HTTPException as exc:
+        if exc.status_code not in (422, 502):
+            raise
+        key = "unsafe" if "claim safety" in str(exc.detail) else "failed"
+        return {"reply": reply[key], "language": language, "slots": slots, "ad_id": body.ad_id}
+    view = await run_in_threadpool(_view, request, w.company, ad_id)
+    text = reply["updated" if target else "created"]
+    if view["versions"][0]["source"] == "mock":
+        text += f" [{data.i18n(language)['ui']['mock_label']}]"
+    return {"reply": text, "language": language, "slots": slots, "ad_id": ad_id, "ad": view}
