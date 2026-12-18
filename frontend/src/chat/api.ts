@@ -1,4 +1,5 @@
 /** Chat with one agent: the agent's chat API through the gateway (/api/<agent>/chat/...), or a local demo. */
+import { uid } from '../lib/id'
 import { gateway } from '../api/client'
 import { GATEWAY_URL } from '../api/config'
 import { getSession } from '../auth/session'
@@ -80,7 +81,7 @@ const base = (agent: string) => `/api/${agent}`
 const live = () => getSession()?.mode === 'gateway'
 
 export async function createSession(agent: string, leadId: string): Promise<string> {
-  if (!live()) return `demo-${crypto.randomUUID()}`
+  if (!live()) return `demo-${uid()}`
   const made = await gateway.send<{ id: string }>('POST', `${base(agent)}/chat/sessions`, {
     title: 'Chat',
     lead_id: leadId,
@@ -179,4 +180,29 @@ export async function* sendMessage(
     buffer = parsed.rest
     yield* parsed.events
   }
+}
+
+export interface WorkItem {
+  id: number
+  kind: string
+  title: string
+  lead_id: string | null
+  content: Record<string, unknown>
+  status: 'draft' | 'approved' | 'rejected' | 'done'
+  decided_by: string | null
+  created_at: string | null
+}
+
+/** What this agent made from chat. Empty with the mock login: nothing is saved there. */
+export async function loadWorkItems(agent: string): Promise<WorkItem[]> {
+  if (!live()) return []
+  return gateway.pending<WorkItem[]>(`${base(agent)}/agent/work-items`)
+}
+
+export async function decideWorkItem(agent: string, id: number, approve: boolean): Promise<WorkItem> {
+  return gateway.send<WorkItem>(
+    'POST',
+    `${base(agent)}/agent/work-items/${id}/${approve ? 'approve' : 'reject'}`,
+    {},
+  )
 }

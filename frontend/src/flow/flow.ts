@@ -55,7 +55,7 @@ export const isAllowedRoute = (from: string, to: string, trigger?: string) =>
       (e.kind === 'escalation' ? !!trigger && !!e.triggers?.includes(trigger) : !trigger),
   )
 
-/** The connection a Qualifier score takes: 70+ to Handoff, 40 to 69 to Nurture, below 40 nowhere. */
+/** The connection a Qualifier score takes: 70+ to Handoff, below 70 to Nurture (below 40 is the long track). */
 export function qualifierRoute(score: number): FlowEdge | undefined {
   return outgoing('qualifier').find(
     (e) => score >= (e.when?.score_gte ?? -Infinity) && score <= (e.when?.score_lte ?? Infinity),

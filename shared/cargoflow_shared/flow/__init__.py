@@ -96,7 +96,7 @@ def load_flow() -> FlowConfig:
 
 
 def route_for_score(score: int, flow: FlowConfig | None = None) -> FlowEdge | None:
-    """The Qualifier connection a score takes: 70+ Handoff, 40 to 69 Nurture, below 40 none."""
+    """The Qualifier connection a score takes: 70+ Handoff, below 70 Nurture (40 to 69 normal, below 40 long track)."""
     flow = flow or load_flow()
     return next((e for e in flow.outgoing("qualifier") if e.when and e.when.contains(score)), None)
 

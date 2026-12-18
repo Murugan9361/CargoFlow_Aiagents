@@ -1,0 +1,19 @@
+{
+  "_note": "Edit the team members here. Names are never invented: with no members listed, a lead goes to the team queue and the lead is told the name will follow.",
+  "timezone": "Asia/Kolkata",
+  "working_days": [0, 1, 2, 3, 4],
+  "work_start": "10:00",
+  "work_end": "19:00",
+  "response_minutes": 15,
+  "next_day_deadline": "10:30",
+  "escalate_after_minutes": 30,
+  "demo_minutes": 30,
+  "teams": {
+    "chennai": {"name": "Chennai team", "members": []},
+    "national": {"name": "Sales team", "members": []}
+  },
+  "sales_head": {"name": "Sales head", "slack_channel": "#sales-head"},
+  "slack_channel": "#new-leads",
+  "tamil_nadu_states": ["tamil nadu", "tamilnadu", "tn"],
+  "tamil_nadu_cities": ["chennai", "tuticorin", "thoothukudi", "coimbatore", "madurai", "tiruppur", "tirupur", "trichy", "tiruchirappalli", "salem", "erode", "vellore", "kanchipuram", "hosur", "ennore", "kattupalli"]
+}

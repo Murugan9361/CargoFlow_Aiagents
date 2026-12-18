@@ -323,10 +323,12 @@ def test_the_wrong_target_for_a_score_is_rejected() -> None:
     assert "route_rejected" in names(ev) and rig.kit.redis.sent == []
 
 
-def test_below_40_goes_nowhere() -> None:
+def test_below_40_goes_to_the_long_nurture_track_and_never_to_handoff() -> None:
     rig = Rig("qualifier", redis=FakeRedis())
     rig.put_key()
     rig.replies.append({"summary": "Scored 20", "score": 20, "suggested_next": "nurture"})
+    assert "handoff" in names(rig.say(rig.session(), "conversation"))
+    rig.replies.append({"summary": "Scored 20", "score": 20, "suggested_next": "handoff"})
     assert "route_rejected" in names(rig.say(rig.session(), "conversation"))
 
 
@@ -397,7 +399,7 @@ def test_starter_context_is_a_published_draft_to_review(research: Rig) -> None:
 def test_prompt_lists_the_allowed_next_agents_from_the_flow_file() -> None:
     text = Rig("qualifier").client.get("/agent/context/preview").json()["system"]
     assert (
-        "Handoff Agent (`handoff`): score 70+" in text and "Nurture Agent (`nurture`): score 40 to 69" in text
+        "Handoff Agent (`handoff`): score 70+" in text and "Nurture Agent (`nurture`): score below 70" in text
     )
     assert "Business type" in text or "business type (max 20)" in text
     assert "pricing_mode = handoff_only" in text and "answer only from the knowledge base" in text
@@ -546,3 +548,97 @@ def test_bad_action_arguments_are_refused() -> None:
     rig, calls = with_action()
     rig.replies.append({"summary": "Go", "action": {"name": "start_run", "args": {"city": ["x"]}}})
     assert data(rig.say(rig.session(), "go"), "action")["ok"] is False and calls == []
+
+
+# ---- work items: drafts, scores and briefs from chat --------------------------------------------------
+
+
+def with_work_actions(agent: str) -> Rig:
+    from pydantic import BaseModel
+
+    from cargoflow_shared.agent_kit import draft_action, prepare_handoff_action, score_lead_action
+
+    class Draft(BaseModel):
+        lead_id: str | None = None
+        message: str
+
+    class Score(BaseModel):
+        business_type: int
+        contact_role: int
+        size: int
+        pain: int
+        timeline: int
+        budget_fit: int
+
+    class Brief(BaseModel):
+        summary: str
+        owner: str | None = None
+
+    rig = Rig(agent, redis=FakeRedis())
+    get = lambda: rig.kit  # noqa: E731
+    rig.kit.spec.actions = [
+        draft_action(get, name="save_draft", kind="note", description="d", params=Draft, title=lambda a: "t", noun="Note"),
+        score_lead_action(get, Score),
+        prepare_handoff_action(get, Brief),
+    ]
+    rig.put_key()
+    return rig
+
+
+def test_a_draft_is_saved_and_waits_for_approval() -> None:
+    rig = with_work_actions("outreach")
+    rig.replies.append({"summary": "Saving", "action": {"name": "save_draft", "args": {"message": "Hello from CargoFlow"}}})
+    action = data(rig.say(rig.session(), "write a note"), "action")
+    assert action["ok"] is True and action["refreshes"] == ["work-items"]
+    items = rig.client.get("/agent/work-items").json()
+    assert len(items) == 1 and items[0]["status"] == "draft"
+    done = rig.client.post(f"/agent/work-items/{items[0]['id']}/approve").json()
+    assert done["status"] == "approved"
+    assert rig.client.post(f"/agent/work-items/{items[0]['id']}/reject").status_code == 409
+
+
+def test_a_draft_with_a_price_is_refused_and_not_saved() -> None:
+    rig = with_work_actions("outreach")
+    rig.replies.append({"summary": "Saving", "action": {"name": "save_draft", "args": {"message": "Rate is Rs 5000 per container"}}})
+    rig.say(rig.session(), "write")  # the reply guard already stops a price in the model's own output
+    assert rig.client.get("/agent/work-items").json() == []
+    from cargoflow_shared.agent_kit import ActionError
+
+    with pytest.raises(ActionError):  # and the store refuses one on its own, even if the guard were skipped
+        rig.kit.save_work_item("note", "t", {"message": "Rs 5000 per container"})
+    assert rig.client.get("/agent/work-items").json() == []
+
+
+def test_the_score_total_and_route_are_worked_out_by_code_not_the_model() -> None:
+    rig = with_work_actions("qualifier")
+    # The model claims 10 and a route to closing; the factors add up to 77 so the route must be handoff.
+    rig.replies.append({"summary": "Scored", "score": 10, "suggested_next": "closing", "action": {
+        "name": "score_lead",
+        "args": {"business_type": 18, "contact_role": 20, "size": 12, "pain": 12, "timeline": 15, "budget_fit": 0},
+    }})
+    result = data(rig.say(rig.session(), "score it"), "result")
+    assert result["score"] == 77 and result["suggested_next"] == "handoff"
+
+
+def test_a_low_score_goes_to_the_long_nurture_track() -> None:
+    rig = with_work_actions("qualifier")
+    rig.replies.append({"summary": "Scored", "action": {"name": "score_lead", "args": {
+        "business_type": 5, "contact_role": 5, "size": 5, "pain": 5, "timeline": 5, "budget_fit": 0}}})
+    result = data(rig.say(rig.session(), "score it"), "result")
+    assert result["score"] == 25 and result["suggested_next"] == "nurture"
+
+
+def test_the_handoff_owner_is_never_invented() -> None:
+    rig = with_work_actions("handoff")
+    rig.replies.append({"summary": "Brief", "action": {"name": "prepare_handoff", "args": {"summary": "Hot lead"}}})
+    rig.say(rig.session(), "prepare it")
+    assert rig.client.get("/agent/work-items").json()[0]["content"]["owner"] is None
+
+
+def test_the_handoff_agent_can_be_given_a_work_order_that_mentions_a_demo_or_a_price() -> None:
+    rig = Rig("handoff", redis=FakeRedis())
+    rig.kit.spec.detect_triggers = False
+    rig.put_key()
+    rig.replies.append({"summary": "Assigned"})
+    ev = rig.say(rig.session(), "Assign this lead, next step is a demo, they asked about the price")
+    assert data(ev, "result")["summary"] == "Assigned"

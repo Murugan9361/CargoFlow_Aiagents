@@ -231,7 +231,7 @@
     {
       "from": "qualifier",
       "to": "nurture",
-      "label": "score 40 to 69",
+      "label": "score below 70 (below 40: long nurture)",
       "mode": "auto",
       "points": [
         [
@@ -252,7 +252,7 @@
         430
       ],
       "when": {
-        "score_gte": 40,
+        "score_gte": 0,
         "score_lte": 69
       },
       "kind": "normal"

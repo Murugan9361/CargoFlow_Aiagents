@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from cargoflow_shared.agent_kit import context as ctx
+from cargoflow_shared.agent_kit.guards import contains_price
 from cargoflow_shared.agent_kit.models import KitModels, make_agent_models
 from cargoflow_shared.agent_kit.schemas import AgentReply
 from cargoflow_shared.db import make_engine
@@ -79,6 +80,9 @@ class AgentSpec:
     reply_schema: type[AgentReply] = AgentReply
     mock_responder: Responder | None = None
     actions: list[Action] = field(default_factory=list)
+    # Runs after a pass has been saved to this agent's inbox: (payload of the pass, correlation id).
+    detect_triggers: bool = True  # False only for the agent every hand-over ends at
+    on_received: Callable[[dict[str, Any], str | None], Awaitable[None]] | None = None
 
 
 class AgentKit:
@@ -531,6 +535,45 @@ class AgentKit:
         )
         return text, version
 
+    # ---- work items --------------------------------------------------------------------------
+
+    def save_work_item(
+        self, kind: str, title: str, content: dict[str, Any], *, lead_id: str | None = None, status: str = "draft"
+    ) -> dict[str, Any]:
+        """Saves what an agent made. A price anywhere in it is refused: pricing is for the salesperson."""
+        if contains_price(content) or contains_price(title):
+            raise ActionError("A draft must not contain a price. Leave pricing to the salesperson and try again.")
+
+        def go(s: Session) -> dict[str, Any]:
+            row = self.m.WorkItem(
+                kind=kind, title=title[:200], lead_id=lead_id, content=content, status=status,
+                correlation_id=get_correlation_id(),
+            )  # fmt: skip
+            s.add(row)
+            s.flush()
+            self.audit(s, "agent", "work_item.create", id=row.id, kind=kind, status=status)
+            return self.work_item_view(row)
+
+        return self.sync(go)
+
+    def work_item_view(self, row: Any) -> dict[str, Any]:
+        return {
+            "id": row.id, "kind": row.kind, "title": row.title, "lead_id": row.lead_id, "content": row.content,
+            "status": row.status, "decided_by": row.decided_by, "created_at": iso(row.created_at),
+            "decided_at": iso(row.decided_at),
+        }  # fmt: skip
+
+    def decide_work_item(self, s: Session, item_id: int, approve: bool, actor: str) -> dict[str, Any]:
+        row = s.get(self.m.WorkItem, item_id)
+        if row is None:
+            raise KitError(404, "No such item")
+        if row.status != "draft":
+            raise KitError(409, f"This item is {row.status}, not waiting for approval")
+        row.status = "approved" if approve else "rejected"
+        row.decided_by, row.decided_at = actor, datetime.now(UTC).replace(tzinfo=None)
+        self.audit(s, actor, "work_item.approve" if approve else "work_item.reject", id=item_id)
+        return self.work_item_view(row)
+
     # ---- handoff -----------------------------------------------------------------------------
 
     def edges_view(self, s: Session) -> dict[str, Any]:
@@ -712,6 +755,12 @@ class AgentKit:
                 )
 
         await self.db(save)
+        if self.spec.on_received is not None:
+            try:
+                await self.spec.on_received(p, event.correlation_id)
+            except Exception:
+                # The pass is safe in the inbox as "waiting"; a person or a retry can still act on it.
+                log.exception("on_received failed for %s", p.get("handoff_id"))
 
     @contextlib.asynccontextmanager
     async def running(self) -> AsyncIterator[None]:

@@ -33,9 +33,20 @@ _PRICE = re.compile(
 )
 
 
+_PRICE_ANY = re.compile(
+    r"(₹|\bRs\.?|\bINR\b|\bUSD\b|\$)\s?[\d][\d,.]*|\d[\d,.]*\s?(rupees|lakhs?|crores?|INR|USD|per\s?kg|/\s?kg|per container)",
+    re.I,
+)
+
+
 def detect_triggers(text: str) -> list[str]:
     """The hand-over triggers found in what the lead wrote, most specific first."""
     return [name for name, pattern in _TRIGGERS.items() if pattern.search(text)]
+
+
+def strip_prices(text: str) -> str:
+    """A lead's own words with any amount taken out: the agent must not repeat a price either."""
+    return _PRICE_ANY.sub("[amount removed]", text)
 
 
 def contains_price(value: Any) -> bool:

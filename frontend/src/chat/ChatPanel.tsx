@@ -1,3 +1,4 @@
+import { uid } from '../lib/id'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENTS } from '../api/agents'
@@ -23,7 +24,7 @@ interface Line {
 }
 
 const storeKey = (agent: string) => `cargoflow.chat.${agent}`
-const newLead = () => `WORK-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+const newLead = () => `WORK-${uid().slice(0, 8).toUpperCase()}`
 const nameOf = (id: string) => nodeById(id)?.name ?? id
 
 function Card({ card }: { card: NonNullable<AgentReply['cards']>[number] }) {
@@ -95,10 +96,13 @@ export function ChatPanel({ agent }: { agent: string }) {
       })
   }, [agent])
 
-  useEffect(() => endRef.current?.scrollIntoView?.({ block: 'end' }), [lines])
+  useEffect(() => {
+    // A block body on purpose: an effect must not hand React a return value.
+    endRef.current?.scrollIntoView?.({ block: 'end' })
+  }, [lines])
 
   const push = (line: Omit<Line, 'key' | 'at'>) =>
-    setLines((all) => [...all, { ...line, key: crypto.randomUUID(), at: new Date().toISOString() }])
+    setLines((all) => [...all, { ...line, key: uid(), at: new Date().toISOString() }])
 
   async function submit(e?: FormEvent) {
     e?.preventDefault()

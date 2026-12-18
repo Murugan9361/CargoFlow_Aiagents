@@ -27,6 +27,12 @@ def create_agent_kit_tables(bind: Connection) -> None:
     metadata.create_all(bind, tables=tables)
 
 
+def create_work_items_table(bind: Connection) -> None:
+    """For services that already ran the first kit revision. checkfirst makes it safe to run twice."""
+    metadata, _ = _tables()
+    metadata.tables["work_items"].create(bind, checkfirst=True)
+
+
 def drop_agent_kit_tables(bind: Connection) -> None:
     metadata, tables = _tables()
     metadata.drop_all(bind, tables=tables)

@@ -98,7 +98,7 @@ The flow is defined once, in [`shared/flow/agent_flow.json`](shared/flow/agent_f
 | WhatsApp | Calling | wants a call | auto |
 | Calling | Qualifier | always | auto |
 | Qualifier | Handoff | score 70+ | auto |
-| Qualifier | Nurture | score 40 to 69 | auto |
+| Qualifier | Nurture | score below 70 (below 40: long nurture) | auto |
 | Nurture | Qualifier | re-score on reply | auto |
 | Handoff | Salesperson | within 15 min | auto |
 | Closing | Salesperson | drafts | needs approval |
