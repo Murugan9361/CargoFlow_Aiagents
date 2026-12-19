@@ -56,7 +56,8 @@ export function AppShell() {
   const [now, setNow] = useState(() => new Date())
   const { pathname } = useLocation()
   const chatAgent = useMatch('/agents/:id')?.params.id
-  const chatWith = AGENTS.find((a) => a.id === chatAgent)?.id
+  // The Research page places its own chat on the left, so the shell does not add one.
+  const chatWith = AGENTS.find((a) => a.id === chatAgent && a.id !== 'research')?.id
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme

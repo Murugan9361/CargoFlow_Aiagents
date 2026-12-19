@@ -41,6 +41,8 @@ class Page:
     text: str
     emails: tuple[str, ...] = ()  # from mailto: links
     phones: tuple[str, ...] = ()  # from tel: links
+    title: str = ""
+    site_name: str = ""  # <meta property="og:site_name">
 
 
 @dataclass(frozen=True)
@@ -91,12 +93,19 @@ class _Reader(HTMLParser):
         self.emails: list[str] = []
         self.phones: list[str] = []
         self._skipping = 0
+        self.title = ""
+        self.site_name = ""
+        self._in_title = False
 
     def handle_starttag(self, tag, attrs) -> None:
         if tag in self.SKIP:
             self._skipping += 1
         if tag in self.BLOCK:
             self.parts.append("\n")
+        if tag == "title":
+            self._in_title = True
+        if tag == "meta" and (dict(attrs).get("property") or "").lower() == "og:site_name":
+            self.site_name = (dict(attrs).get("content") or "").strip()
         if tag == "a":
             href = (dict(attrs).get("href") or "").strip()
             lowered = href.lower()
@@ -108,6 +117,8 @@ class _Reader(HTMLParser):
                 self.links.append(href)
 
     def handle_endtag(self, tag) -> None:
+        if tag == "title":
+            self._in_title = False
         if tag in self.SKIP and self._skipping:
             self._skipping -= 1
         if tag in self.BLOCK:
@@ -119,6 +130,8 @@ class _Reader(HTMLParser):
     def handle_data(self, data) -> None:
         if not self._skipping and data.strip():
             self.parts.append(data.strip())
+            if self._in_title:
+                self.title = f"{self.title} {data.strip()}".strip()
 
 
 class SafeFetcher:
@@ -187,7 +200,10 @@ class SafeFetcher:
             url = httpx.URL(raw_url)
             async with asyncio.timeout(TIMEOUT_SECONDS):
                 for _ in range(MAX_REDIRECTS + 1):
-                    status, headers, body = await self._get_once(url)
+                    try:
+                        status, headers, body = await self._get_once(url)
+                    except httpx.TransportError:  # one more try: small sites often drop a connection
+                        status, headers, body = await self._get_once(url)
                     if status in (301, 302, 303, 307, 308) and "location" in headers:
                         url = url.join(headers["location"])
                         continue
@@ -217,7 +233,9 @@ class SafeFetcher:
             raise FetchError("not a web page")
         reader = _Reader()
         reader.feed(body)
-        page = Page(final, reader.text(), tuple(reader.emails), tuple(reader.phones))
+        page = Page(
+            final, reader.text(), tuple(reader.emails), tuple(reader.phones), reader.title, reader.site_name
+        )
         return page, reader.links
 
     async def read_site(self, url: str) -> Site:

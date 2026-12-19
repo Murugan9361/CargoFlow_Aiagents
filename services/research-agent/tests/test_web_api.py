@@ -167,7 +167,7 @@ def test_mode_endpoint_reports_mock(client) -> None:
 
 def test_mode_endpoint_names_missing_settings_without_revealing_values(client) -> None:
     response = client(web_settings(searxng_url="", openrouter_api_key="SECRET-VALUE")).get("/mode")
-    assert response.json() == {"mode": "web", "missing": ["SEARXNG_URL"]}
+    assert response.json() == {"sources": ["Organisation websites"], "mode": "web", "missing": ["SEARXNG_URL"], "api_configured": False}
     assert "SECRET" not in response.text
 
 
