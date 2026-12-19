@@ -12,3 +12,7 @@ dist/
 # headless browser profiles
 profile-*/
 .spec-results/
+
+# from the earlier standalone app
+*.db
+.DS_Store

@@ -1,0 +1,21 @@
+{
+  "college": ["Q189004", "Q3918"],
+  "university": ["Q3918"],
+  "school": ["Q3914"],
+  "educational institution": ["Q189004", "Q3918", "Q3914"],
+  "hospital": ["Q16917"],
+  "clinic": ["Q1774898"],
+  "healthcare centre": ["Q16917", "Q1774898"],
+  "hotel": ["Q27686"],
+  "hospitality business": ["Q27686", "Q11707"],
+  "restaurant": ["Q11707"],
+  "bank": ["Q22687"],
+  "manufacturer": ["Q13235160", "Q83405"],
+  "manufacturing company": ["Q13235160", "Q83405"],
+  "factory": ["Q83405"],
+  "it company": ["Q1058914", "Q18388277"],
+  "software company": ["Q1058914"],
+  "software firm": ["Q1058914"],
+  "retail business": ["Q507619"],
+  "retail store": ["Q507619"]
+}

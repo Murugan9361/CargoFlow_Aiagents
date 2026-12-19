@@ -131,7 +131,8 @@ def env(monkeypatch):
 def test_no_key_is_needed_by_default(env) -> None:
     web = WebSettings.from_env()
     assert web.extractor == "rules" and web.missing() == []
-    assert web.per_run_limits() == {"searxng": 10} and web.daily_limits() == {"searxng": 40}
+    assert web.per_run_limits() == {"searxng": 10, "osm": 4, "wikidata": 4}
+    assert web.daily_limits() == {"searxng": 40, "osm": 100, "wikidata": 200}
 
 
 def test_a_leftover_openrouter_setting_is_irrelevant(env) -> None:

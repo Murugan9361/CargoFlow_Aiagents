@@ -443,7 +443,7 @@ class AgentKit:
                 }
                 for v in versions
             ],
-            "locked_rules": ctx.base_rules(),
+            "locked_rules": ctx.base_rules(self.spec.agent_id),
             "available_tools": self.spec.tools,
             "starter_not_reviewed": bool(published and published.content.get("starter")),
         }

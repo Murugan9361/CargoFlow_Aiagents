@@ -58,4 +58,6 @@ def address_in(text: str, city: str) -> str | None:
     A city's name alone proves nothing ("we ship through Chennai port"). It has to come with one of
     the city's own PIN codes.
     """
+    if city not in load():
+        return None  # a town without listed PIN codes: its addresses cannot be confirmed
     return next((name for name, pattern in _address_patterns(city) if pattern.search(text)), None)

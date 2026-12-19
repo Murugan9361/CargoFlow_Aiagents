@@ -89,6 +89,23 @@ class WebSettings:
     daily_ai_limit: int = 40
     # Cities a real search may be run for. Empty means every supported city.
     allowed_cities: tuple[str, ...] = ()
+    # OpenStreetMap: a free public map. Its operators ask for slow, cached, identified requests.
+    osm_enabled: bool = False
+    # Each source can be switched off on its own.
+    searxng_enabled: bool = True
+    # The external research API still to be provided. Nothing calls it until its connector is written.
+    research_api_url: str = ""
+    research_api_key: str = field(default="", repr=False)
+    wikidata_enabled: bool = False
+    daily_wikidata_limit: int = 200
+    websites_enabled: bool = True
+    nominatim_url: str = "https://nominatim.openstreetmap.org"
+    overpass_url: str = (
+        "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,"
+        "https://overpass.private.coffee/api/interpreter"
+    )
+    max_osm_requests_per_run: int = 4
+    daily_osm_limit: int = 100
 
     @classmethod
     def from_env(cls) -> "WebSettings":
@@ -107,6 +124,15 @@ class WebSettings:
             daily_search_limit=_positive_int("WEB_DAILY_SEARCH_LIMIT", 40),
             daily_ai_limit=_positive_int("WEB_DAILY_AI_LIMIT", 40),
             allowed_cities=_allowed_cities("WEB_ALLOWED_CITIES", "Chennai"),
+            osm_enabled=_switch("OSM_ENABLED", default=True),
+            searxng_enabled=_switch("SEARXNG_ENABLED", default=True),
+            wikidata_enabled=_switch("WIKIDATA_ENABLED", default=True),
+            research_api_url=text("RESEARCH_API_URL"),
+            research_api_key=text("RESEARCH_API_KEY"),
+            websites_enabled=_switch("WEBSITES_ENABLED", default=True),
+            nominatim_url=text("NOMINATIM_URL") or cls.nominatim_url,
+            overpass_url=text("OVERPASS_URL") or cls.overpass_url,
+            daily_osm_limit=_positive_int("WEB_DAILY_OSM_LIMIT", 100),
         )
 
     def missing(self) -> list[str]:
@@ -122,11 +148,15 @@ class WebSettings:
 
     def per_run_limits(self) -> dict[str, int]:
         ai = {"openrouter": self.max_ai_calls_per_run} if self.extractor == "openrouter" else {}
-        return {"searxng": self.max_searches_per_run, **ai}
+        osm = {"osm": self.max_osm_requests_per_run} if self.osm_enabled else {}
+        wikidata = {"wikidata": 4} if self.wikidata_enabled else {}
+        return {"searxng": self.max_searches_per_run, **osm, **wikidata, **ai}
 
     def daily_limits(self) -> dict[str, int]:
         ai = {"openrouter": self.daily_ai_limit} if self.extractor == "openrouter" else {}
-        return {"searxng": self.daily_search_limit, **ai}
+        osm = {"osm": self.daily_osm_limit} if self.osm_enabled else {}
+        wikidata = {"wikidata": self.daily_wikidata_limit} if self.wikidata_enabled else {}
+        return {"searxng": self.daily_search_limit, **osm, **wikidata, **ai}
 
 
 @dataclass(frozen=True)

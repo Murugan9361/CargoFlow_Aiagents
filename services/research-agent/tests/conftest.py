@@ -13,6 +13,13 @@ from app.config import ICP, Settings, load_icp
 from app.db import Base
 
 
+@pytest.fixture(autouse=True)
+def no_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key in the developer's shell must never turn a test into a paid call."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_ENABLED", raising=False)
+
+
 @pytest.fixture
 def icp() -> ICP:
     return load_icp()

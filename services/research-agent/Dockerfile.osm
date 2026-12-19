@@ -1,0 +1,11 @@
+# One-off tool that loads an OpenStreetMap extract into MySQL. Run by scripts/import_osm.sh.
+# Build context is the repo root.
+FROM python:3.12.9-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends osmium-tool && rm -rf /var/lib/apt/lists/*
+WORKDIR /srv/app
+COPY services/research-agent/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+COPY shared /srv/shared
+RUN pip install --no-cache-dir --no-deps /srv/shared
+COPY services/research-agent/app ./app

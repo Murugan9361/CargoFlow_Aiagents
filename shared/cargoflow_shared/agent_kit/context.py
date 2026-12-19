@@ -31,8 +31,12 @@ class ContextPatch(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
-def base_rules() -> str:
-    text = shared_file("prompts", "base_rules.md").read_text("utf-8")
+def base_rules(agent_id: str | None = None) -> str:
+    """The locked rules. An agent with its own prompts/base_rules.<agent>.md gets that instead."""
+    path = shared_file("prompts", "base_rules.md")
+    if agent_id and (own := path.with_name(f"base_rules.{agent_id}.md")).is_file():
+        path = own
+    text = path.read_text("utf-8")
     return re.sub(r"<!--.*?-->\n?", "", text, flags=re.S).strip()
 
 
@@ -87,7 +91,7 @@ def render_system(
     sections = [system]
     if content.rules:
         sections.append("## Rules for this agent\n" + "\n".join(f"- {r}" for r in content.rules))
-    sections.append("## Locked rules (every agent, not editable)\n" + base_rules())
+    sections.append("## Locked rules (every agent, not editable)\n" + base_rules(agent_id))
     if content.allowed_tools:
         sections.append("## Tools (listed for planning only: NOT connected, you cannot call them and must never invent their results)\n" + "\n".join(f"- {t}" for t in content.allowed_tools))
     if actions:
