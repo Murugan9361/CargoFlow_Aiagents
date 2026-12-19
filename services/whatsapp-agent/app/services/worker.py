@@ -12,12 +12,13 @@ from cargoflow_shared.events.models import Event, EventType
 
 from app import models as m
 from app.config import SERVICE_NAME
-from app.services import conversations, followups
+from app.services import brain, conversations, followups
+from app.services.passing import pass_on
 
 log = logging.getLogger(__name__)
 
 
-async def publish_pending(engine: Engine, bus: EventBus) -> None:
+async def publish_pending(engine: Engine, bus: EventBus, forward=None) -> None:
     with Session(engine) as session:
         rows = session.scalars(
             select(m.OutboxEvent)
@@ -30,6 +31,8 @@ async def publish_pending(engine: Engine, bus: EventBus) -> None:
                 type=EventType(row.type), source=SERVICE_NAME,
                 payload=row.payload, idempotency_key=row.idempotency_key,
             ))
+            if forward:
+                await forward(row)
             row.published_at = utcnow()
         session.commit()
 
@@ -49,10 +52,12 @@ async def run(engine: Engine, redis_url: str, provider, stop: asyncio.Event) -> 
             followups.queue_due(engine, provider=provider.name)
 
     next_followup_check = 0.0
+    brain.release_stuck(engine)
 
     async def loop() -> None:
         while not stop.is_set():
-            for job in (lambda: conversations.send_pending(engine, provider), lambda: publish_pending(engine, bus), queue_followups):
+            for job in (lambda: brain.answer_pending(engine), lambda: conversations.send_pending(engine, provider),
+                        lambda: publish_pending(engine, bus, pass_on), queue_followups):
                 try:
                     await job()
                 except Exception:

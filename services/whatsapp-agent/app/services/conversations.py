@@ -14,7 +14,8 @@ from cargoflow_shared.events.models import EventType
 
 from app import models as m
 from app.adapters import WhatsAppProvider
-from app.services.flow import State, detect_language, is_opt_out, next_turn, unsupported_turn
+from app.kit import kit
+from app.services.flow import State, Turn, detect_language, is_opt_out, next_turn, unsupported_turn
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ def _record(
         conv.name = name or conv.name
         conv.language = detect_language(text, conv.language)
         conv.last_inbound_at = utcnow()
-        conv.followups_sent = 0
+        conv.followups_sent = 99 if (conv.lead or {}).get("followup_consent") is False else 0
         incoming = m.Message(
             conversation_id=conv.id, direction="in", sender="lead", text=text, provider_message_id=message_id, status="received"
         )
@@ -69,34 +70,49 @@ def _record(
             return conv.id  # switched off: keep the message, say nothing
 
         before = State(conv.state)
+        # Opt-out and hand-overs are decided by the rules; everything else goes to the AI if a key is saved.
+        if supported and before not in (State.OPTED_OUT, State.HANDED_OFF):
+            scripted = next_turn(before, text, conv.language, conv.name)
+            if (scripted.state != State.OPTED_OUT and scripted.handoff_reason in (None, "question")
+                    and kit.resolve_key(session)[0] is not None):
+                incoming.status = "queued"
+                return conv.id
         turn = next_turn(before, text, conv.language, conv.name) if supported else unsupported_turn(before, conv.language)
-        conv.state = turn.state
-        if before == State.OPTED_OUT and turn.state == State.TRUCKS:
-            conv.answers = {}
-        if turn.answer:
-            conv.answers = {**conv.answers, turn.answer[0]: turn.answer[1]}
-        for reply in turn.replies:
-            session.add(m.Message(conversation_id=conv.id, direction="out", sender="agent",
-                                  text=reply, status="pending"))
-
-        event = None
-        callable_number = normalize_phone(phone) == phone
-        if turn.state == State.CALL_REQUESTED and before != State.CALL_REQUESTED:
-            if callable_number:
-                event = (EventType.CALL_REQUESTED, {})
-            else:
-                event = (EventType.HANDOFF_REQUESTED, {"reason": "call_wanted_but_no_phone_number"})
-        elif turn.handoff_reason:
-            event = (EventType.HANDOFF_REQUESTED, {"reason": turn.handoff_reason, "last_message": text})
-        if event:
-            session.add(m.OutboxEvent(
-                conversation_id=conv.id,
-                type=event[0],
-                payload={"phone": phone if callable_number else None, "whatsapp_id": phone, "name": conv.name, "language": conv.language,
-                         "answers": conv.answers, "channel": "whatsapp", **event[1]},
-                idempotency_key=f"whatsapp:{event[0]}:{conv.id}:{incoming.id}",
-            ))
+        act(session, conv, before, turn, incoming.id, text)
         return conv.id
+
+
+def act(session: Session, conv: m.Conversation, before: State, turn: Turn, incoming_id: int, text: str) -> None:
+    """Saves what a turn changes: state, answers, replies and any request for a call or a person."""
+    conv.state = turn.state
+    if (conv.lead or {}).get("followup_consent") is False:
+        conv.followups_sent = 99  # they asked not to be nudged
+    if before == State.OPTED_OUT and turn.state == State.TRUCKS:
+        conv.answers = {}
+    if turn.answer:
+        conv.answers = {**conv.answers, turn.answer[0]: turn.answer[1]}
+    for reply in turn.replies:
+        session.add(m.Message(conversation_id=conv.id, direction="out", sender="agent",
+                              text=reply, status="pending"))
+
+    event = None
+    callable_number = normalize_phone(conv.phone) == conv.phone
+    if turn.state == State.CALL_REQUESTED and before != State.CALL_REQUESTED:
+        if callable_number:
+            event = (EventType.CALL_REQUESTED, {})
+        else:
+            event = (EventType.HANDOFF_REQUESTED, {"reason": "call_wanted_but_no_phone_number"})
+    elif turn.handoff_reason:
+        event = (EventType.HANDOFF_REQUESTED, {"reason": turn.handoff_reason, "last_message": text})
+    if event:
+        session.add(m.OutboxEvent(
+            conversation_id=conv.id,
+            type=event[0],
+            payload={"phone": conv.phone if callable_number else None, "whatsapp_id": conv.phone,
+                     "lead_id": (conv.lead or {}).get("lead_id"), "lead": conv.lead or {}, "name": conv.name, "language": conv.language,
+                     "answers": conv.answers, "channel": "whatsapp", **event[1]},
+            idempotency_key=f"whatsapp:{event[0]}:{conv.id}:{incoming_id}",
+        ))
 
 
 def receive(
@@ -172,8 +188,13 @@ def delete_person(engine: Engine, raw_phone: object) -> int:
         log.warning("deletion request has no usable phone; nothing to match on")
         return 0
     with Session(engine) as session, session.begin():
+        # The lead record and everything the other agents sent about this person go too.
+        records = session.scalars(select(m.Lead.id).where(m.Lead.phone == phone)).all()
+        if records:
+            session.execute(delete(m.LeadInput).where(m.LeadInput.lead_record_id.in_(records)))
+            session.execute(delete(m.Lead).where(m.Lead.id.in_(records)))
         conv_id = session.scalar(select(m.Conversation.id).where(m.Conversation.phone == phone))
         if conv_id is None:
-            return 0
+            return 1 if records else 0
         _delete(session, conv_id)
         return 1

@@ -44,7 +44,7 @@ def test_full_conversation_requests_a_call(client: TestClient, engine: Engine) -
     assert events(engine) == []
     data = say(client, "Yes, call me")
     assert data["state"] == "call_requested"
-    assert data["answers"] == {"trucks": "10 to 50", "tracking": "Phone calls", "timing": "This month"}
+    assert data["answers"] == {"requirement": "10 to 50", "route": "Phone calls", "timeline": "This month"}
     assert all(x["status"] == "sent" for x in data["messages"] if x["direction"] == "out")
     [event] = events(engine)
     assert event.type == "call.requested"
@@ -58,7 +58,7 @@ def test_handoff_event(client: TestClient, engine: Engine) -> None:
     say(client, "Hi")
     assert say(client, "How much is it?")["state"] == "handed_off"
     [event] = events(engine)
-    assert (event.type, event.payload["reason"]) == ("handoff.requested", "question")
+    assert (event.type, event.payload["reason"]) == ("handoff.requested", "asks_price")
 
 
 def test_webhook_redelivery_is_ignored(client: TestClient) -> None:

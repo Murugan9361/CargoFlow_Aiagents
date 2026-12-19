@@ -1325,39 +1325,182 @@ p {
 }
 
 /* WhatsApp chat box */
-.wachat {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-8);
-    height: min(45vh, var(--chat-height));
-    overflow-y: auto;
-    padding: var(--space-12);
-    border: var(--border);
-    border-radius: var(--radius-10);
-    background: var(--color-bg);
+
+/* WhatsApp lead progress: one card per lead with a six-step line */
+.lp-list,
+.lp-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
 }
-.wamsg {
-    max-width: 80%;
-    padding: var(--space-8) var(--space-12);
+.lp-lead {
     border: var(--border);
     border-radius: var(--radius-12);
-    background: var(--color-card);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    padding: var(--space-16);
+    margin: var(--space-12) 0;
 }
-.wamsg small {
-    display: block;
-    font-size: var(--text-12);
+.lp-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-12);
+}
+.lp-pill {
+    font-size: var(--text-13);
+    font-weight: var(--weight-semibold);
+    border-radius: 99px;
+    padding: 0 var(--space-10);
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+}
+.lp-pill.amber {
+    background: var(--color-amber-bg);
+    color: var(--color-amber-text);
+}
+.lp-pill.navy {
+    background: var(--color-navy);
+    color: var(--color-on-side);
+}
+.lp-pill.grey {
+    background: var(--color-bg);
     color: var(--color-mute);
 }
-.wamsg.in {
-    align-self: flex-start;
+.lp-steps {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    row-gap: var(--space-12);
+    margin: var(--space-16) 0;
 }
-.wamsg.out {
-    align-self: flex-end;
+.lp-step {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: var(--space-6);
+    text-align: center;
+    font-size: var(--text-13);
+}
+.lp-step::before {
+    content: '';
+    position: absolute;
+    top: 16px;
+    left: -50%;
+    width: 100%;
+    height: 3px;
+    background: var(--color-line);
+}
+.lp-step:first-child::before {
+    display: none;
+}
+.lp-step.done::before,
+.lp-step.now::before,
+.lp-step.skipped::before {
+    background: var(--color-teal);
+}
+.lp-dot {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid var(--color-line);
+    background: var(--color-card);
+    font-weight: var(--weight-semibold);
+}
+.lp-step.done .lp-dot {
+    background: var(--color-teal);
+    border-color: var(--color-teal);
+    color: var(--color-on-teal);
+}
+.lp-step.now .lp-dot {
+    border-color: var(--color-amber);
+    color: var(--color-amber-text);
+}
+.lp-step.skipped .lp-dot {
+    border-color: var(--color-teal);
+    color: var(--color-teal-text);
+}
+.lp-outputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-12);
+}
+.lp-out {
+    border: 2px dashed var(--color-line);
+    border-radius: var(--radius-8);
+    padding: var(--space-10);
+}
+.lp-out.on {
+    border: 2px solid var(--color-teal);
     background: var(--color-teal-bg);
 }
-.waform {
+@media (max-width: 760px) {
+    .lp-steps {
+        grid-template-columns: repeat(3, 1fr);
+    }
+    .lp-step::before {
+        display: none;
+    }
+    .lp-outputs {
+        grid-template-columns: 1fr;
+    }
+}
+
+.lp-tags {
     display: flex;
-    gap: var(--space-8);
+    gap: var(--space-6);
+}
+.lp-pill.high {
+    background: var(--color-amber-bg);
+    color: var(--color-red-text);
+}
+.lp-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: var(--space-10);
+    margin: 0 0 var(--space-12);
+}
+.lp-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.lp-ai {
+    background: var(--color-bg);
+    border-radius: var(--radius-8);
+    padding: var(--space-10);
+    margin-bottom: var(--space-12);
+}
+
+.chatsuggest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    padding: var(--space-8) var(--space-16);
+}
+.chatline p {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.lp-pass {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-10);
+    margin-top: var(--space-12);
+}
+.lp-pass .ghost:disabled {
+    border-color: var(--color-teal);
+}
+
+.lp-wa {
+    text-decoration: none;
+    display: inline-block;
+    border-color: var(--color-ok);
+    color: var(--color-ok-text);
+}
+.lp-pass textarea {
+    flex-basis: 100%;
 }

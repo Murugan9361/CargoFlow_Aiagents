@@ -57,7 +57,7 @@ def test_followup_repeats_the_unanswered_question(client: TestClient, engine: En
     say(client, "42")
     silent_for(engine, 3)
     followups.queue_due(engine, NOON_IST)
-    assert nudges(engine)[0].endswith("2. How do you track them today?")
+    assert nudges(engine)[0].endswith("2. From where to where?")
 
 
 def test_two_at_most_and_not_twice_for_the_same_delay(client: TestClient, engine: Engine) -> None:

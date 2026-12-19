@@ -14,6 +14,9 @@ from app.adapters import make_provider
 from app.config import SERVICE_NAME, Settings
 from app.kit import kit
 from app.routers import router
+from app.routers.leads import router as lead_router
+from app.routers.content import router as content_router
+from app.routers.owner import router as owner_router
 from app.services import worker
 
 settings = Settings.from_env()
@@ -57,4 +60,7 @@ app.state.provider = make_provider(settings.provider)
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready}))
 app.include_router(router)
+app.include_router(lead_router)
+app.include_router(content_router)
+app.include_router(owner_router)
 install(kit, app)

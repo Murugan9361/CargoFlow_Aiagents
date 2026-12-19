@@ -1,4 +1,5 @@
 import { uid } from '../lib/id'
+import { LEAD_FILTER_KEY } from '../api/whatsapp'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENTS } from '../api/agents'
@@ -21,6 +22,16 @@ interface Line {
   at: string
   reply?: AgentReply
   tone?: 'ok' | 'warn' | 'bad'
+}
+
+/** Ready questions, for agents whose chat can answer them. */
+const SUGGESTIONS: Record<string, string[]> = {
+  whatsapp: [
+    'Who should I contact first?',
+    'Are there any duplicate names?',
+    'Summarise my leads',
+    'Why did leads decline?',
+  ],
 }
 
 const storeKey = (agent: string) => `cargoflow.chat.${agent}`
@@ -104,9 +115,9 @@ export function ChatPanel({ agent }: { agent: string }) {
   const push = (line: Omit<Line, 'key' | 'at'>) =>
     setLines((all) => [...all, { ...line, key: uid(), at: new Date().toISOString() }])
 
-  async function submit(e?: FormEvent) {
+  async function submit(e?: FormEvent, suggested?: string) {
     e?.preventDefault()
-    const message = text.trim()
+    const message = (suggested ?? text).trim()
     if (!message || busy) return
     setText('')
     setBusy(true)
@@ -124,6 +135,10 @@ export function ChatPanel({ agent }: { agent: string }) {
           refresh()
           // A run keeps going after the reply, so look again shortly.
           if (item.data.ok) setTimeout(refresh, 4000)
+          // "Show the declined leads": hand the filter to the table on the page.
+          const filter = item.data.result?.filter
+          if (item.data.ok && filter)
+            queryClient.setQueryData(LEAD_FILTER_KEY, { ...filter, asked: Date.now() })
           push({
             role: 'note',
             tone: item.data.ok ? 'ok' : 'bad',
@@ -171,6 +186,9 @@ export function ChatPanel({ agent }: { agent: string }) {
   }
 
   const mock = !settings || settings.llm_mode === 'mock'
+  // The AI proposes what to ask next with each answer; before the first one, the ready questions.
+  const followUps = [...lines].reverse().find((line) => line.reply)?.reply?.follow_ups
+  const suggestions = SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
   return (
     <aside className="chat" aria-label={`Chat with ${name}`}>
       <div className="chathead">
@@ -200,6 +218,21 @@ export function ChatPanel({ agent }: { agent: string }) {
         {busy && <div className="chatline chatline-agent mut">Working…</div>}
         <div ref={endRef} />
       </div>
+      {suggestions && (
+        <div className="chatsuggest" aria-label="Suggested questions">
+          {suggestions.map((question) => (
+            <button
+              key={question}
+              type="button"
+              className="chip"
+              disabled={busy}
+              onClick={() => void submit(undefined, question)}
+            >
+              {question}
+            </button>
+          ))}
+        </div>
+      )}
       <form className="chatform" onSubmit={submit}>
         <textarea
           className="input"

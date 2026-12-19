@@ -3,10 +3,14 @@ import { Link, Navigate, useParams } from 'react-router'
 import { AGENTS } from '../api/agents'
 import { useAgentDashboard, useAgentsHealth } from '../api/queries'
 import { WorkItems } from '../components/WorkItems'
+import { AgentContent } from '../components/AgentContent'
 import { Kpi } from '../components/Kpi'
+import { LeadAssist } from '../components/LeadAssist'
+import { LeadInputs } from '../components/LeadInputs'
+import { LeadProgress } from '../components/LeadProgress'
 import { PageHead } from '../components/PageHead'
 import { Empty, ErrorState, Loading } from '../components/States'
-import { WhatsAppChat } from '../components/WhatsAppChat'
+import { WhatsAppLeads } from '../components/WhatsAppLeads'
 import { chart, color } from '../design/tokens'
 
 const tick = { fontSize: chart.fontSize, fill: color.mute }
@@ -59,9 +63,12 @@ export function AgentDashboard() {
               The numbers, charts and table below are sample data until this agent’s backend is built.
             </div>
           )}
-          {d.live && (
+          {d.live && agent.id === 'whatsapp' && (
             <div className="stack">
-              <WhatsAppChat />
+              <LeadAssist />
+              <LeadProgress />
+              <LeadInputs />
+              <AgentContent />
             </div>
           )}
           <div className="kpis">
@@ -131,31 +138,35 @@ export function AgentDashboard() {
                 </div>
               </section>
             </div>
-            <section className="card">
-              <h3>{d.table.title}</h3>
-              <div className="tablewrap">
-                <table className="tb fit">
-                  <thead>
-                    <tr>
-                      {d.table.columns.map((c) => (
-                        <th key={c} scope="col">
-                          {c}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.table.rows.map((row) => (
-                      <tr key={row.join('|')}>
-                        {row.map((cell, i) => (
-                          <td key={d.table.columns[i]}>{cell}</td>
+            {d.live && agent.id === 'whatsapp' ? (
+              <WhatsAppLeads />
+            ) : (
+              <section className="card">
+                <h3>{d.table.title}</h3>
+                <div className="tablewrap">
+                  <table className="tb fit">
+                    <thead>
+                      <tr>
+                        {d.table.columns.map((c) => (
+                          <th key={c} scope="col">
+                            {c}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+                    </thead>
+                    <tbody>
+                      {d.table.rows.map((row) => (
+                        <tr key={row.join('|')}>
+                          {row.map((cell, i) => (
+                            <td key={d.table.columns[i]}>{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
           </div>
         </>
       )}

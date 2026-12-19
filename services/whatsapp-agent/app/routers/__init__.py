@@ -11,7 +11,8 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app import models as m
-from app.services import conversations, followups, human, stats as stats_service
+from app import progress as lead_progress
+from app.services import brain, conversations, followups, human, intake, stats as stats_service
 
 router = APIRouter(tags=["whatsapp"])
 DEMO_PAGE = Path(__file__).resolve().parents[1] / "static" / "demo.html"
@@ -50,6 +51,7 @@ class ConversationOut(BaseModel):
     state: str
     answers: dict[str, Any]
     updated_at: datetime
+    lead: dict[str, Any] | None = None
 
 
 class ConversationDetail(ConversationOut):
@@ -82,9 +84,30 @@ async def mock_webhook(body: Incoming, request: Request, engine: Engine = Depend
     if not phone:
         raise HTTPException(422, "Not a valid phone number")
     conversation_id = conversations.receive(engine, phone, body.name, body.text, body.message_id)
+    await brain.answer_pending(engine)
     await conversations.send_pending(engine, provider)
     with Session(engine) as session:
         return detail(session, conversation_id)
+
+
+@router.post("/leads", response_model=intake.LeadResult)
+async def add_lead(
+    body: intake.LeadIn, request: Request, engine: Engine = Depends(get_engine)
+) -> intake.LeadResult:
+    """A lead from the Ad or Outreach agent. A number already known is updated, never duplicated."""
+    provider = request.app.state.provider
+    result = intake.receive_lead(engine, body, provider.name)
+    if result is None:
+        raise HTTPException(422, "Not a valid phone number")
+    await conversations.send_pending(engine, provider)
+    return result
+
+
+@router.get("/progress", response_model=list[lead_progress.Progress])
+def list_progress(
+    limit: int = Query(500, ge=1, le=1000), session: Session = Depends(get_session)
+) -> list[lead_progress.Progress]:
+    return lead_progress.progress(session, limit)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

@@ -25,6 +25,8 @@ class Conversation(TimestampMixin, Base):
     answers: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     last_inbound_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6))
     followups_sent: Mapped[int] = mapped_column(default=0)
+    # Source, campaign, contact details, intent and consent. None for chats that started before this.
+    lead: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
 
 class AgentSettings(Base):
@@ -66,3 +68,68 @@ class OutboxEvent(Base):
     idempotency_key: Mapped[str] = mapped_column(String(191), unique=True)
     published_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), index=True)
     created_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=utcnow)
+
+
+class Lead(TimestampMixin, Base):
+    """One record per phone number, however many agents found the person."""
+
+    __tablename__ = "leads"
+    __table_args__ = TABLE_ARGS
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    phone: Mapped[str] = mapped_column(String(32), unique=True)
+    lead_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    name: Mapped[str | None] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255))
+    campaign_name: Mapped[str | None] = mapped_column(String(255), index=True)
+    campaign_id: Mapped[str | None] = mapped_column(String(64))
+    original_source: Mapped[str] = mapped_column(String(64))
+    sources: Mapped[list[str]] = mapped_column(JSON, default=list)
+    context: Mapped[str | None] = mapped_column(Text)
+    product_interest: Mapped[str | None] = mapped_column(String(255))
+    requirements: Mapped[str | None] = mapped_column(Text)
+    budget: Mapped[str | None] = mapped_column(String(128))
+    timeline: Mapped[str | None] = mapped_column(String(128))
+    location: Mapped[str | None] = mapped_column(String(255))
+    language: Mapped[str | None] = mapped_column(String(8))
+    consent: Mapped[bool | None] = mapped_column()  # None: nobody has said
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # per source: ad and outreach fields
+    extra: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # anything not listed above
+
+
+class LeadInput(Base):
+    """Exactly what an agent sent, each time: the campaign history and the integration log."""
+
+    __tablename__ = "lead_inputs"
+    __table_args__ = TABLE_ARGS
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    lead_record_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(64))
+    campaign_name: Mapped[str | None] = mapped_column(String(255))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    duplicate: Mapped[bool] = mapped_column()
+    intro_queued: Mapped[bool] = mapped_column()
+    received_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), default=utcnow)
+
+
+class Faq(TimestampMixin, Base):
+    """The agent answers from these only once a person has approved them."""
+
+    __tablename__ = "faqs"
+    __table_args__ = TABLE_ARGS
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question: Mapped[str] = mapped_column(String(500))
+    answer: Mapped[str] = mapped_column(Text)
+    approved: Mapped[bool] = mapped_column(default=False)
+
+
+class FirstMessage(Base):
+    """The owner's approved opening message. No row means the built-in greeting."""
+
+    __tablename__ = "first_messages"
+    __table_args__ = TABLE_ARGS
+
+    language: Mapped[str] = mapped_column(String(8), primary_key=True)
+    text: Mapped[str] = mapped_column(Text)

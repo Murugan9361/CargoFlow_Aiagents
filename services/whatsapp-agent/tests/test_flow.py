@@ -1,13 +1,13 @@
 import pytest
 
-from app.services.flow import State, detect_language, next_turn
+from app.services.flow import ANSWER_KEYS, State, detect_language, next_turn
 
 
 def test_first_message_greets_by_name_and_asks_about_trucks() -> None:
     turn = next_turn(State.NEW, "Hi, I saw your ad", "en", "Senthil Murugan")
     assert turn.state == State.TRUCKS
     assert turn.replies[0].startswith("Hi Senthil,")
-    assert turn.replies[1] == "1. How many trucks do you run?"
+    assert turn.replies[1] == "1. What would you like to ship?"
 
 
 @pytest.mark.parametrize(
@@ -17,7 +17,7 @@ def test_first_message_greets_by_name_and_asks_about_trucks() -> None:
 def test_each_answer_is_saved_and_advances(state: State, following: State) -> None:
     turn = next_turn(state, " some answer ", "en")
     assert turn.state == following
-    assert turn.answer == (str(state), "some answer")
+    assert turn.answer == (ANSWER_KEYS[state], "some answer")
 
 
 @pytest.mark.parametrize("text", ["yes", "Yes, call me", "OK!", "sure", "ஆம்", "சரி"])
@@ -49,7 +49,7 @@ def test_mentioning_a_person_in_an_answer_is_not_a_handoff() -> None:
 
 def test_product_question_goes_to_a_human() -> None:
     turn = next_turn(State.TRACKING, "What does it cost?", "en")
-    assert (turn.state, turn.handoff_reason) == (State.HANDED_OFF, "question")
+    assert (turn.state, turn.handoff_reason) == (State.HANDED_OFF, "asks_price")
 
 
 def test_agent_is_silent_after_handoff() -> None:
@@ -70,4 +70,4 @@ def test_opted_out_lead_gets_nothing_until_start() -> None:
 def test_tamil() -> None:
     assert detect_language("வணக்கம்") == "ta"
     assert detect_language("42", "ta") == "ta"
-    assert "லாரிகள்" in next_turn(State.NEW, "வணக்கம்", "ta").replies[1]
+    assert "பொருட்களை" in next_turn(State.NEW, "வணக்கம்", "ta").replies[1]

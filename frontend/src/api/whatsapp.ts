@@ -22,6 +22,35 @@ export interface WhatsAppConversation {
   updated_at: string
 }
 
+export interface LeadFilter {
+  status: string
+  language: string
+  /** Part of a name or phone number. */
+  search?: string
+  /** Set when the chat asked, so the page can scroll to the result. */
+  asked?: number
+}
+
+export const ALL_LEADS: LeadFilter = { status: 'all', language: 'any', search: '' }
+
+export function matchesSearch(name: string | null, phone: string, search = ''): boolean {
+  const text = search.trim().toLowerCase()
+  const digits = text.replace(/\D/g, '')
+  return !text || (name ?? '').toLowerCase().includes(text) || (digits.length >= 4 && phone.includes(digits))
+}
+export const LEAD_FILTER_KEY = ['whatsapp-lead-filter']
+const WAITING_STATES = ['trucks', 'tracking', 'timing', 'call']
+
+export function filterLeads(leads: WhatsAppConversation[], filter: LeadFilter): WhatsAppConversation[] {
+  return leads.filter(
+    (lead) =>
+      (filter.status === 'all' ||
+        (filter.status === 'waiting' ? WAITING_STATES.includes(lead.state) : lead.state === filter.status)) &&
+      (filter.language === 'any' || lead.language === filter.language) &&
+      matchesSearch(lead.name, lead.phone, filter.search),
+  )
+}
+
 const base = '/api/whatsapp'
 const RECENT = 10
 

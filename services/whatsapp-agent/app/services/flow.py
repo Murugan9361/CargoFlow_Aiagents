@@ -1,12 +1,15 @@
 """The conversation script: greet, three questions, ask for a call.
 
 Pure logic with no I/O: (state, message) -> what to say and do next.
-The knowledge base is still empty, so the agent never answers product questions;
-any question from the lead goes to a human.
+Used when no AI key is saved. It never answers product questions: any question
+from the lead goes to a human. The state names (trucks, tracking) are stored in
+the database and shown by the dashboard, so they are kept although the questions changed.
 """
 import re
 from dataclasses import dataclass
 from enum import StrEnum
+
+from cargoflow_shared.agent_kit.guards import detect_triggers
 
 
 class State(StrEnum):
@@ -34,8 +37,8 @@ TEXT = {
     "en": {
         "greet": "Hi{name}, thanks for writing. I am Cargoflow's AI assistant. "
         "Three quick questions and I can point you the right way. Reply STOP at any time to opt out.",
-        "trucks": "1. How many trucks do you run?",
-        "tracking": "2. How do you track them today?",
+        "trucks": "1. What would you like to ship?",
+        "tracking": "2. From where to where?",
         "timing": "3. When would you like to start?",
         "call": "Thank you. Can we call you in the next 5 minutes to set up a demo?",
         "call_again": "Sorry, I didn't get that. Can we call you to set up a demo? Please reply YES or NO.",
@@ -49,8 +52,8 @@ TEXT = {
     "ta": {
         "greet": "வணக்கம்{name}, எழுதியதற்கு நன்றி. நான் Cargoflow-வின் AI உதவியாளர். "
         "மூன்று சிறிய கேள்விகள் கேட்கிறேன். செய்திகளை நிறுத்த எப்போது வேண்டுமானாலும் STOP என்று அனுப்பவும்.",
-        "trucks": "1. உங்களிடம் எத்தனை லாரிகள் உள்ளன?",
-        "tracking": "2. இப்போது அவற்றை எப்படி கண்காணிக்கிறீர்கள்?",
+        "trucks": "1. நீங்கள் என்ன பொருட்களை அனுப்ப விரும்புகிறீர்கள்?",
+        "tracking": "2. எங்கிருந்து எங்கே அனுப்ப வேண்டும்?",
         "timing": "3. எப்போது தொடங்க விரும்புகிறீர்கள்?",
         "call": "நன்றி. டெமோ ஏற்பாடு செய்ய அடுத்த 5 நிமிடங்களில் உங்களை அழைக்கலாமா?",
         "call_again": "மன்னிக்கவும், புரியவில்லை. டெமோவிற்காக உங்களை அழைக்கலாமா? ஆம் அல்லது வேண்டாம் என்று பதிலளிக்கவும்.",
@@ -71,6 +74,10 @@ PERSON = re.compile(
 )
 NO = re.compile(r"^(no|nope|not now|later|don'?t|do not|வேண்டாம்|இல்லை)(\s|$)")
 YES = re.compile(r"^(yes|yeah|yep|ya|y|ok|okay|sure|call me|please call|ஆம்|ஆமாம்|சரி)(\s|$)")
+
+ANSWER_KEYS = {"trucks": "requirement", "tracking": "route", "timing": "timeline"}
+# "asks_person" is left to PERSON above: the shared pattern would also catch "call me".
+ESCALATE = ("asks_price", "asks_demo", "asks_contract", "upset")
 
 QUESTIONS = {
     State.TRUCKS: State.TRACKING,
@@ -96,11 +103,30 @@ def is_opt_out(text: str) -> bool:
 
 
 def detect_language(text: str, current: str = "en") -> str:
-    return "ta" if re.search(r"[\u0b80-\u0bff]", text) else current
+    if re.search(r"[\u0b80-\u0bff]", text):
+        return "ta"
+    # A short "ok" or a place name does not mean they switched; a sentence does.
+    return "en" if len(re.findall(r"[A-Za-z]{2,}", text)) >= 3 else current
 
 
 def _clean(text: str) -> str:
     return " ".join(re.sub(r"[.,!;:]+", " ", text.lower().replace("’", "'")).split())
+
+
+FROM_AD = {"en": "You showed interest in {topic}.", "ta": "{topic} பற்றி நீங்கள் ஆர்வம் காட்டினீர்கள்."}
+
+
+def introduction(lang: str, name: str | None, topic: str | None, known: dict, approved: str | None = None) -> Turn:
+    """The first message to a lead another agent sent us. It skips what that agent already learned."""
+    t = TEXT[lang]
+    first = f" {name.split()[0]}" if name and name.split() else ""
+    state = State.TRUCKS
+    if known.get("requirement"):
+        state = State.TRACKING
+    greeting = (approved or t["greet"]).replace("{name}", first)
+    if topic:
+        greeting = f"{greeting} {FROM_AD[lang].format(topic=topic)}"
+    return Turn(state, (greeting, t[state]))
 
 
 def next_turn(state: State, text: str, lang: str, name: str | None = None) -> Turn:
@@ -119,6 +145,9 @@ def next_turn(state: State, text: str, lang: str, name: str | None = None) -> Tu
         return Turn(state)  # a human owns the chat now
     if PERSON.search(clean):
         return Turn(State.HANDED_OFF, (t["person"],), handoff_reason="asked_for_person")
+    if found := [x for x in detect_triggers(text) if x in ESCALATE]:
+        key = "person" if found[0] == "upset" else "question"
+        return Turn(State.HANDED_OFF, (t[key],), handoff_reason=found[0])
     if state == State.NEW:
         return greet()
     if "?" in text:
@@ -127,7 +156,7 @@ def next_turn(state: State, text: str, lang: str, name: str | None = None) -> Tu
         if not clean:
             return Turn(state, (t[state],))
         following = QUESTIONS[state]
-        return Turn(following, (t[following],), answer=(str(state), text.strip()))
+        return Turn(following, (t[following],), answer=(ANSWER_KEYS[state], text.strip()))
     if state == State.CALL:
         if NO.search(clean):
             return Turn(State.DECLINED, (t["call_no"],))

@@ -194,6 +194,8 @@ services:
       DB_USER: cf_whatsapp
       DB_PASSWORD: ${CF_WHATSAPP_DB_PASSWORD:?run scripts/make_env.py first}
       CARGOFLOW_MASTER_KEY: ${CARGOFLOW_MASTER_KEY:-}
+      AD_AGENT_API_KEY: ${AD_AGENT_API_KEY:-}
+      OUTREACH_AGENT_API_KEY: ${OUTREACH_AGENT_API_KEY:-}
       REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8004:8004"
