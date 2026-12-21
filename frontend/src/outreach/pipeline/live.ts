@@ -308,6 +308,8 @@ export interface ImportResult {
   valid: number
   duplicates: number
   opted_out: number
+  /** Research import only: it is still running in the background. */
+  more?: boolean
   invalid: {
     row: number | string
     organisation: string | null

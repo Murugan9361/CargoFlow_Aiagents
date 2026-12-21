@@ -69,6 +69,9 @@ class Runner:
         # "Draft all emails" runs in the background (the gateway gives a request 15 seconds); this is its state.
         self.draft_job: dict[str, Any] = {"state": "idle"}
         self._draft_task: asyncio.Task[None] | None = None
+        # The research import, which carries on after its request was answered, and what it has done so far.
+        self.import_task: asyncio.Task[dict[str, Any]] | None = None
+        self.import_progress: dict[str, Any] = {}
         # Mailbox messages that are not about an outreach email: left unread and skipped for this process.
         self._foreign_uids: set[bytes] = set()
 

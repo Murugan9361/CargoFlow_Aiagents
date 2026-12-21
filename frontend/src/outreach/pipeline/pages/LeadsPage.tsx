@@ -59,7 +59,8 @@ export function LeadsPage() {
   const withEmail = chosen.filter((l) => l.email && !l.suppressed)
   const summary = (r: ImportResult) =>
     `${r.imported} imported (${r.valid} valid, ${r.duplicates} duplicate, ${r.opted_out} opted-out), ` +
-    `${r.already_known} already known, ${r.invalid.length} invalid.`
+    `${r.already_known} already known, ${r.invalid.length} invalid.` +
+    (r.more ? ' Still importing in the background.' : '')
   const names = (n: number) => `${n} lead${n === 1 ? '' : 's'}`
 
   async function upload(f: File) {

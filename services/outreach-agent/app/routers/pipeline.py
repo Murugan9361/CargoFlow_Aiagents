@@ -30,7 +30,7 @@ def list_leads(session: SessionDep) -> list[dict[str, Any]]:
 
 
 class ImportIn(s.Action):
-    limit: int = Field(50, ge=1, le=100)
+    limit: int = Field(1000, ge=1, le=1000)
     days: int = Field(90, ge=1, le=366)
 
 

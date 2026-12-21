@@ -365,7 +365,7 @@ async def run_import(runner: Runner, actor: str, args: dict[str, Any]) -> tuple[
     msg = (
         f"Imported {r['imported']} new ({r['valid']} valid, {r['duplicates']} duplicates, {r['opted_out']} opted out, "
         f"{len(r['invalid'])} invalid); {r['already_known']} already known."
-    )
+    ) + (" Still importing in the background." if r["more"] else "")
     return True, msg, open_in("leads", r["lead_ids"])
 
 

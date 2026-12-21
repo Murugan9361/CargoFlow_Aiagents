@@ -32,6 +32,9 @@ from app.services.common import (
 from app.services.runner import Runner
 
 WAITING = (E.DRAFT, E.PENDING_APPROVAL)
+# The gateway gives a request 15 seconds. After this long the import answers and carries on in the background.
+IMPORT_WAIT_SECONDS = 6.0
+IMPORT_BATCH = 5
 NOT_APPROVED = "Not approved on the Research page yet"
 TARGETS = {"handoff": "Handoff Agent", "whatsapp": "WhatsApp Agent"}
 
@@ -80,8 +83,19 @@ def _summary(results: list[dict[str, Any]], invalid: list[dict[str, Any]]) -> di
     }
 
 
-async def import_research(runner: Runner, actor: str, limit: int = 50, days: int = 90) -> dict[str, Any]:
-    """Pulls up to `limit` companies Outreach does not have yet, newest first, through the intake check."""
+async def import_research(runner: Runner, actor: str, limit: int = 1000, days: int = 90) -> dict[str, Any]:
+    """Imports up to `limit` research companies Outreach does not have yet. Returns the result, or if it takes
+    longer than a web request may, what is done so far with `more` true. One import runs at a time: asking
+    again while it runs reports on the same one."""
+    if runner.import_task is None or runner.import_task.done():
+        runner.import_progress = _summary([], []) | {"more": True}
+        runner.import_task = asyncio.create_task(_import_research(runner, actor, limit, days))
+    task = runner.import_task
+    await asyncio.wait({task}, timeout=IMPORT_WAIT_SECONDS)
+    return task.result() if task.done() else runner.import_progress
+
+
+async def _import_research(runner: Runner, actor: str, limit: int, days: int) -> dict[str, Any]:
 
     def stored() -> set[int]:
         with Session(runner.engine) as session:
@@ -93,28 +107,32 @@ async def import_research(runner: Runner, actor: str, limit: int = 50, days: int
         recent, waiting, skipped = await runner.research.new_results(known, limit, date.today() - timedelta(days=days))
     except Exception as exc:  # noqa: BLE001 - the page shows the reason
         raise Conflict(f"The Research Agent could not be reached ({type(exc).__name__})") from None
-    rows = []
     invalid = [
         {"row": f"research #{w['id']}", "organisation": w.get("company"), "reason": NOT_APPROVED} for w in waiting
     ]
-    for item in recent:
+
+    async def read(item: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any] | None, str]:
         ref = f"research #{item['id']}"
         try:
             company = await runner.research.company(int(item["id"]))
-            if intake.awaiting_approval(company):
-                invalid.append({"row": ref, "organisation": item.get("company"),
-                                "reason": NOT_APPROVED})  # fmt: skip
+        except CompanyNotFound:
+            return ref, item, None, "Not in the Research Agent any more"
+        except Exception as exc:  # noqa: BLE001
+            return ref, item, None, f"Could not be read ({type(exc).__name__})"
+        return ref, item, company, NOT_APPROVED if intake.awaiting_approval(company) else ""
+
+    results: list[dict[str, Any]] = []
+    for start in range(0, len(recent), IMPORT_BATCH):
+        batch = recent[start : start + IMPORT_BATCH]
+        rows = []
+        for ref, item, company, problem in await asyncio.gather(*(read(i) for i in batch)):
+            if company is None or problem:
+                invalid.append({"row": ref, "organisation": item.get("company"), "reason": problem})
                 continue
             rows.append((ref, intake.from_research_company(company), company))
-        except CompanyNotFound:
-            invalid.append(
-                {"row": ref, "organisation": item.get("company"), "reason": "Not in the Research Agent any more"}
-            )
-        except Exception as exc:  # noqa: BLE001
-            invalid.append(
-                {"row": ref, "organisation": item.get("company"), "reason": f"Could not be read ({type(exc).__name__})"}
-            )
-    summary = _summary(await _intake(runner, rows, actor), invalid)
+        results += await _intake(runner, rows, actor)
+        runner.import_progress = _summary(results, invalid) | {"more": True}
+    summary = _summary(results, invalid) | {"more": False}
     summary["already_known"] += skipped
     with Session(runner.engine) as session:
         log(session, None, actor, "leads.imported", source="research_agent", found=len(recent),

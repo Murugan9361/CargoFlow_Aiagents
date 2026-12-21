@@ -115,6 +115,29 @@ async def test_import_reaches_older_companies_past_the_known_ones(engine, kit, s
                     research=ResearchClient("http://research.test", httpx.MockTransport(api)))  # fmt: skip
     summary = await operations.import_research(runner, "tester", limit=50)
     assert (summary["imported"], summary["already_known"], summary["invalid"]) == (39, 110, [])
+    assert summary["more"] is False
+
+
+async def test_long_import_answers_in_time_and_finishes_in_background(engine, kit, session: Session, monkeypatch) -> None:
+    rows = [{"id": i, "company": f"Company {i}", "result": "Enriched"} for i in range(1, 9)]
+
+    def api(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/results":
+            return httpx.Response(200, json={"items": rows, "total": len(rows)})
+        i = int(request.url.path.rsplit("/", 1)[1])
+        person = {"name": "Asha", "email": f"a{i}@c{i}.example", "email_verified": True}
+        return httpx.Response(200, json={"id": i, "name": f"Company {i}", "source": "vibe", "decision_makers": [person]})
+
+    monkeypatch.setattr(operations, "IMPORT_WAIT_SECONDS", 0)
+    runner = Runner(SETTINGS, engine=engine, kit=kit,
+                    research=ResearchClient("http://research.test", httpx.MockTransport(api)))  # fmt: skip
+    first = await operations.import_research(runner, "tester")
+    task = runner.import_task
+    await operations.import_research(runner, "tester")
+    assert first["more"] is True and runner.import_task is task  # asking again joins the running import
+    done = await task
+    assert (done["imported"], done["more"]) == (8, False)
+    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 8
 
 
 async def test_pass_is_retried_and_still_writes_the_draft(engine, kit, session: Session, monkeypatch) -> None:
