@@ -1,0 +1,91 @@
+{
+  "domain_id": "customer_support",
+  "status": "sample for review; Tamil and Hindi need native review",
+  "products": {
+    "Help desk": {
+      "english": {
+        "headline": "Stuck? There's a desk for that.",
+        "primary_text": "One friendly place for every question. Bring yours to our help desk.",
+        "cta": "Ask away"
+      },
+      "tamil": {
+        "headline": "சிக்கலா? அதற்கென ஒரு மேசை!",
+        "primary_text": "உங்கள் கேள்விகளுக்கு ஒரே நட்பான இடம். எங்கள் உதவி மையத்தில் கேளுங்கள்.",
+        "cta": "கேளுங்கள்"
+      },
+      "hindi": {
+        "headline": "अटक गए? उसके लिए एक डेस्क है।",
+        "primary_text": "हर सवाल के लिए एक दोस्ताना ठिकाना। अपना सवाल हमारे हेल्प डेस्क पर लाइए।",
+        "cta": "पूछिए"
+      }
+    },
+    "Ticket management": {
+      "english": {
+        "headline": "Who's got this one?",
+        "primary_text": "Give every request an owner and a next step. Let us show you how.",
+        "cta": "Sort it out"
+      },
+      "tamil": {
+        "headline": "இது யார் பொறுப்பு?",
+        "primary_text": "ஒவ்வொரு கோரிக்கைக்கும் ஒரு பொறுப்பாளர், ஒரு அடுத்த படி. எப்படி என்று காட்டுகிறோம்.",
+        "cta": "பேசுவோம்"
+      },
+      "hindi": {
+        "headline": "ये किसके ज़िम्मे है?",
+        "primary_text": "हर अनुरोध को एक ज़िम्मेदार और अगला कदम दीजिए। तरीका हम दिखाएँगे।",
+        "cta": "बात करें"
+      }
+    },
+    "Live chat": {
+      "english": {
+        "headline": "Don't leave them on \"typing…\"",
+        "primary_text": "Meet customers while the question is still warm. Ask us about live chat for your site.",
+        "cta": "Start chatting"
+      },
+      "tamil": {
+        "headline": "காத்திருக்க வைக்காதீர்!",
+        "primary_text": "கேள்வி சூடாக இருக்கும்போதே பேசுங்கள். நேரடி அரட்டை பற்றி எங்களிடம் கேளுங்கள்.",
+        "cta": "அரட்டை"
+      },
+      "hindi": {
+        "headline": "उन्हें \"टाइपिंग…\" पर न छोड़ें",
+        "primary_text": "सवाल ताज़ा हो तभी ग्राहक से जुड़ें। लाइव चैट के लिए हमसे पूछें।",
+        "cta": "चैट करें"
+      }
+    },
+    "After-sales service": {
+      "english": {
+        "headline": "The sale ends. The hello doesn't.",
+        "primary_text": "What happens after checkout is what people remember. Shape your after-sales care with us.",
+        "cta": "Stay close"
+      },
+      "tamil": {
+        "headline": "விற்பனை முடிவு, உறவின் தொடக்கம்",
+        "primary_text": "வாங்கிய பின் கிடைக்கும் கவனிப்பே மனதில் நிற்கும். எங்களுடன் திட்டமிடுங்கள்.",
+        "cta": "இணைந்திருங்கள்"
+      },
+      "hindi": {
+        "headline": "बिक्री पूरी, रिश्ता जारी।",
+        "primary_text": "खरीद के बाद मिली देखभाल ही याद रहती है। हमारे साथ इसे सँवारें।",
+        "cta": "जुड़े रहें"
+      }
+    },
+    "Knowledge base": {
+      "english": {
+        "headline": "Write it once. Let them find it.",
+        "primary_text": "Turn repeat questions into pages customers can open themselves. Build a knowledge base with us.",
+        "cta": "Start writing"
+      },
+      "tamil": {
+        "headline": "ஒருமுறை எழுதுங்கள், போதும்!",
+        "primary_text": "திரும்ப வரும் கேள்விகளை உதவிப் பக்கங்களாக்குங்கள். எங்களுடன் அமையுங்கள்.",
+        "cta": "தொடங்குவோம்"
+      },
+      "hindi": {
+        "headline": "एक बार लिखें, वे खुद ढूँढ लें।",
+        "primary_text": "बार-बार के सवालों को मदद के पन्ने बनाइए। हमारे साथ नॉलेज बेस बनाएँ।",
+        "cta": "शुरू करें"
+      }
+    }
+  }
+}

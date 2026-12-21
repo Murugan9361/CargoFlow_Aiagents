@@ -1,0 +1,189 @@
+/* Ad Studio: poster and text on the left, chat on the right. */
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+.studio-chat {
+  display: grid;
+  gap: var(--space-12);
+  position: sticky;
+  top: var(--space-16);
+}
+/* What the chat has understood, filled in as the answers arrive. */
+.studio-brief {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.studio-brief dd {
+  margin: 0;
+}
+.studio-steps {
+  display: grid;
+  gap: var(--space-8);
+}
+.studio-steps li {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+}
+.studio-approval {
+  display: grid;
+  gap: var(--space-8);
+  border-radius: var(--radius-8);
+  padding: var(--space-12);
+  background: var(--color-bg);
+}
+.studio-approval {
+  display: grid;
+  flex-shrink: 0;
+  gap: var(--space-8);
+  border-radius: var(--radius-12);
+  padding: var(--space-12);
+  background: var(--color-bg);
+  border: var(--border);
+}
+.studio-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+}
+.studio-picks .input,
+.studio-send .input {
+  min-width: 0;
+  width: 100%;
+}
+.studio-log {
+  display: grid;
+  gap: var(--space-8);
+  align-content: start;
+  min-height: 30vh;
+  max-height: 50vh;
+  overflow: auto;
+}
+.studio-line {
+  border-radius: var(--radius-8);
+  padding: var(--space-8) var(--space-12);
+  background: var(--color-bg);
+}
+.studio-line.you {
+  background: var(--color-teal-bg);
+}
+.studio-send {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-8);
+}
+.studio-poster {
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+.studio-copy {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.studio-payload {
+  overflow: auto;
+  font-size: var(--text-12);
+}
+@media (max-width: 900px) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-chat {
+    position: static;
+    order: -1;
+  }
+}
+.studio-enter {
+  animation: studio-enter 0.5s ease both;
+}
+@keyframes studio-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-enter {
+    animation: none;
+  }
+}
+
+/* The Ad Agent working area: a row of small menu boxes on top, the chosen screen below. */
+.ad-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  align-content: start;
+  min-width: 0;
+}
+.ad-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+.ad-steps button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-teal) 88%, black),
+    color-mix(in srgb, var(--color-teal) 66%, black)
+  );
+  color: #fff;
+  box-shadow: 0 2px 6px rgb(6 47 51 / 25%);
+  text-align: center;
+  line-height: 1.15;
+  font-size: 10.5px;
+  font-weight: var(--weight-semibold);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
+}
+.ad-steps button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+  box-shadow: 0 6px 12px rgb(6 47 51 / 28%);
+}
+.ad-steps button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-teal) 45%, black);
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 0 0 4px var(--color-teal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-steps button {
+    transition: none;
+  }
+}
+.ad-panel-title {
+  margin: 0;
+  font-size: 18px;
+}
+.ad-steps .pill {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  font-size: 8px;
+  line-height: 1.5;
+}

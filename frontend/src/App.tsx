@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { useSession } from './auth/session'
 import { AppShell } from './components/AppShell'
 import { AdAgent } from './pages/AdAgent'
+import { AdStudio } from './pages/AdStudio'
 import { AgentDashboard } from './pages/AgentDashboard'
 import { Agents } from './pages/Agents'
 import { Flow } from './pages/Flow'
@@ -33,6 +34,7 @@ export function App() {
         <Route path="/agents" element={<Agents />} />
         <Route path="/agents/research" element={<Research />} />
         <Route path="/agents/ad" element={<AdAgent />} />
+        <Route path="/agents/ad/studio" element={<AdStudio />} />
         <Route path="/agents/:id" element={<AgentDashboard />} />
         <Route path="/approvals" element={<Approvals />} />
         <Route path="/handoffs" element={<Handoffs />} />
