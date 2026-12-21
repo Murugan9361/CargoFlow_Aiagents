@@ -1,0 +1,51 @@
+{
+  "_note": "What CargoFlow (a CRM) says to each sector. The draft writer and the WhatsApp first message use only this and the lead's own fields. Edit the wording here, not in code.",
+  "School": {
+    "problem": "Schools often receive parent enquiries through calls, forms and walk-ins, and some are lost during admission season.",
+    "offer": "CargoFlow keeps every parent enquiry in one inbox and sends reminders before admission deadlines, so no family is missed.",
+    "ask": "Would you be open to a short demo this week?",
+    "subject": "Parent enquiries at {organisation}",
+    "brochure_name": "CargoFlow_Schools_Brochure.pdf",
+    "questions": [
+      "How do parent enquiries reach your office today?",
+      "About how many admission enquiries do you receive each year?",
+      "Would a short call with our team help once your questions are answered?"
+    ]
+  },
+  "College": {
+    "problem": "Colleges often lose prospective students when enquiries are spread across calls, web forms and emails, and follow-up is slow.",
+    "offer": "CargoFlow tracks every enquiry through to enrolment and sends automatic follow-ups, so your admissions team always knows who to contact next.",
+    "ask": "Would a short demo next week suit you?",
+    "subject": "Student enquiries at {organisation}",
+    "brochure_name": "CargoFlow_Colleges_Brochure.pdf",
+    "questions": [
+      "Which admission portal or system do you use today?",
+      "About how many student enquiries do you receive each year?",
+      "Would a short call with our team help once your questions are answered?"
+    ]
+  },
+  "IT": {
+    "problem": "Sales teams often lose leads when follow-up depends on memory or scattered spreadsheets.",
+    "offer": "CargoFlow gives your team one pipeline view, follows up automatically, and hands warm leads to sales with a short brief, so nothing sits untouched.",
+    "ask": "Would you be open to a 15-minute demo this week?",
+    "subject": "One pipeline for {organisation}",
+    "brochure_name": "CargoFlow_IT_Brochure.pdf",
+    "questions": [
+      "How many people on your team follow up on leads today?",
+      "What makes keeping up with follow-ups hard right now?",
+      "Would a 15-minute call be useful, or would you prefer more details here first?"
+    ]
+  },
+  "Other": {
+    "problem": "Teams often lose enquiries when they arrive through calls, forms and emails and no one owns the follow-up.",
+    "offer": "CargoFlow keeps every enquiry in one place, follows up automatically, and tells your team who to contact next.",
+    "ask": "Would you be open to a short demo this week?",
+    "subject": "Enquiry follow-up at {organisation}",
+    "brochure_name": "CargoFlow_Brochure.pdf",
+    "questions": [
+      "How do enquiries reach your team today?",
+      "Where does follow-up most often slip?",
+      "Would a short call with our team help once your questions are answered?"
+    ]
+  }
+}
