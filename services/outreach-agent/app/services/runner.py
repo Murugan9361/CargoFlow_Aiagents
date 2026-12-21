@@ -38,6 +38,8 @@ from app.services.common import (
 )
 
 log_ = logging.getLogger(__name__)
+# Waits before trying a lead passed by another agent again: the kit itself does not retry it.
+PASS_RETRY_SECONDS = (1.0, 5.0)
 
 
 class Runner:
@@ -102,16 +104,19 @@ class Runner:
 
     async def receive(self, data: intake.ProspectIn, raw: dict[str, Any] | None = None, actor: str = "research_agent",
                       draft: bool = True) -> tuple[int, bool]:  # fmt: skip
-        """Stores the prospect and, if it is valid and new, writes its initial draft."""
+        """Stores the prospect and, if it is valid and has no email yet, writes its initial draft.
 
-        def store() -> tuple[int, bool, str]:
+        "No email yet" rather than "new": a retry after a failed draft must still write it.
+        """
+
+        def store() -> tuple[int, bool, bool]:
             with Session(self.engine) as session:
                 prospect, created = intake.receive(session, data, raw=raw, actor=actor)
                 session.commit()
-                return prospect.id, created, prospect.intake_status
+                return prospect.id, created, prospect.intake_status == m.IntakeStatus.VALID and not prospect.emails
 
-        prospect_id, created, status = await asyncio.to_thread(store)
-        if created and draft and status == m.IntakeStatus.VALID:
+        prospect_id, created, needs_draft = await asyncio.to_thread(store)
+        if draft and needs_draft:
             await self.draft(prospect_id)  # a draft only: a person approves its sector batch before it is sent
         return prospect_id, created
 
@@ -122,12 +127,25 @@ class Runner:
         except CompanyNotFound:
             log_.info("research company not found; skipped", extra={"company_id": company_id})
             return
-        # Anything else (Research Agent down) raises, and the bus retries the event.
+        # Anything else (Research Agent down) raises, and the event is retried.
+        if intake.awaiting_approval(company):
+            log_.info("research company not approved yet; skipped", extra={"company_id": company_id})
+            return
         data = intake.from_research_company(company)
         await self.receive(data, raw=company)
 
     async def on_pass(self, payload: dict[str, Any], correlation_id: str | None) -> None:
         """A lead passed to Outreach through the agent kit (research -> outreach connection)."""
+        for wait in PASS_RETRY_SECONDS:
+            try:
+                return await self._take_pass(payload)
+            except Exception as exc:  # noqa: BLE001 - such as a database deadlock or the Research Agent restarting
+                log_.warning("pass failed; trying again", extra={"lead_id": payload.get("lead_id"),
+                                                                 "error": type(exc).__name__})  # fmt: skip
+                await asyncio.sleep(wait)
+        await self._take_pass(payload)
+
+    async def _take_pass(self, payload: dict[str, Any]) -> None:
         body = payload.get("payload") or {}
         company_id = body.get("company_id") or body.get("research_company_id")
         if company_id:

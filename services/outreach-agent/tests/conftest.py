@@ -86,6 +86,7 @@ def company(**contact: Any) -> dict[str, Any]:
         "city": "Chennai",
         "domain": "marinafreight.example",
         "source": "web",
+        "review_status": "approved",
         "enrichment": {
             "city": "Chennai",
             "branches": 3,

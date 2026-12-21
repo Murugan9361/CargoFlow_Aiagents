@@ -43,6 +43,20 @@ def _exact_words(name: str) -> list[str]:
     return sorted(w for w in name.split() if w != "and" and (len(w) <= 3 or any(c.isdigit() for c in w)))
 
 
+def normalize_address(value: str | None) -> str | None:
+    """None for an address too short to point at one building, such as only a locality and a city."""
+    words = normalize_name(value or "").split()
+    return " ".join(words) if len(words) >= 4 else None
+
+
+def _similar(a: str, b: str) -> bool:
+    """For two names at one address: an office block holds many companies, so the names must agree too."""
+    fewer, more = sorted((set(a.split()), set(b.split())), key=len)
+    if len(fewer) >= 2 and fewer <= more:
+        return True
+    return _exact_words(a) == _exact_words(b) and SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.85
+
+
 @dataclass(frozen=True)
 class Match:
     company_id: int
@@ -56,8 +70,11 @@ class DedupeIndex:
     phones: dict[str, list[tuple[int, str | None]]] = field(default_factory=dict)
     names: dict[str, list[tuple[str, int, str | None]]] = field(default_factory=dict)
 
+    addresses: dict[str, list[tuple[str, int, str | None]]] = field(default_factory=dict)
+
     def add(
-        self, company_id: int, name: str, city: str | None, domain: str | None, gst: str | None, phone: str | None
+        self, company_id: int, name: str, city: str | None, domain: str | None, gst: str | None, phone: str | None,
+        address: str | None = None,
     ) -> None:
         gst = normalize_gst(gst)
         if d := normalize_domain(domain):
@@ -68,9 +85,12 @@ class DedupeIndex:
             self.phones.setdefault(p, []).append((company_id, gst))
         if n := normalize_name(name):
             self.names.setdefault((city or "").casefold(), []).append((n, company_id, gst))
+            if a := normalize_address(address):
+                self.addresses.setdefault(a, []).append((n, company_id, gst))
 
     def find(
-        self, name: str, city: str | None, domain: str | None, gst: str | None, phone: str | None
+        self, name: str, city: str | None, domain: str | None, gst: str | None, phone: str | None,
+        address: str | None = None,
     ) -> Match | None:
         gst = normalize_gst(gst)
         for value, index, label in (
@@ -86,6 +106,9 @@ class DedupeIndex:
         wanted = normalize_name(name)
         if not wanted:
             return None
+        for known, company_id, known_gst in self.addresses.get(normalize_address(address) or "", []):
+            if not (gst and known_gst and gst != known_gst) and _similar(known, wanted):
+                return Match(company_id, "address")
         matcher = SequenceMatcher(autojunk=False)
         matcher.set_seq2(wanted)
         for known, company_id, known_gst in self.names.get((city or "").casefold(), []):

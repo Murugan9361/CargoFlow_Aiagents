@@ -5,6 +5,9 @@ from typing import Any
 
 import httpx
 
+# Results the Research Agent itself allows to be sent on. Duplicates and out-of-profile companies are not leads.
+USABLE = ("Enriched", "Needs review")
+
 
 class CompanyNotFound(Exception):
     pass
@@ -25,15 +28,36 @@ class ResearchClient:
         response.raise_for_status()
         return response.json()
 
-    async def recent(self, limit: int = 50, since: date | None = None) -> list[dict[str, Any]]:
-        """The newest companies the Research Agent found (GET /recent): id, company, city, business_type."""
-        params: dict[str, Any] = {"limit": limit}
-        if since is not None:
-            params["from"] = since.isoformat()
+    async def new_results(
+        self, known: set[int], limit: int, since: date
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+        """The newest usable results (GET /results) that are not in `known`: (at most `limit` to import, real
+        companies still waiting for approval, how many known ones were passed over). Pages back through the
+        list, so older companies are reached too."""
+        found: list[dict[str, Any]] = []
+        waiting: list[dict[str, Any]] = []
+        skipped, page, size = 0, 1, 100
         async with httpx.AsyncClient(
             base_url=self._base_url, timeout=10.0, transport=self._transport
         ) as client:
-            response = await client.get("/recent", params=params)
-        response.raise_for_status()
-        rows = response.json()
-        return [r for r in rows if isinstance(r, dict) and r.get("id")]
+            while True:
+                params: dict[str, Any] = {"from": since.isoformat(), "page": page, "page_size": size}
+                response = await client.get("/results", params=params)
+                response.raise_for_status()
+                body = response.json()
+                for row in body["items"]:
+                    if row["result"] not in USABLE:
+                        continue
+                    if row["id"] in known:
+                        skipped += 1
+                        continue
+                    # Only real companies carry evidence; they need a person's approval first.
+                    if row.get("evidence") is not None and row.get("review_status") != "approved":
+                        waiting.append(row)
+                        continue
+                    found.append(row)
+                    if len(found) == limit:
+                        return found, waiting, skipped
+                if not body["items"] or page * size >= body["total"]:
+                    return found, waiting, skipped
+                page += 1

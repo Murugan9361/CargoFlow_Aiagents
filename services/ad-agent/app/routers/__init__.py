@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Literal
 
 from anthropic import AnthropicError
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -30,7 +30,9 @@ def categories() -> list[Category]:
 
 
 @router.post("/drafts", response_model=DraftOut, status_code=201)
-async def create_draft(body: DraftCreate, session: Session = Depends(get_session)) -> m.AdDraft:
+async def create_draft(
+    body: DraftCreate, session: Session = Depends(get_session), x_company_id: str = Header("default")
+) -> m.AdDraft:
     category = load_catalog().get(body.category_id)
     if category is None:
         raise HTTPException(404, "Unknown category")
@@ -44,7 +46,7 @@ async def create_draft(body: DraftCreate, session: Session = Depends(get_session
 
     def save() -> m.AdDraft:
         draft = m.AdDraft(
-            category_id=category.id, product=body.product, copy_source=source, content=copy.model_dump()
+            company_id=x_company_id, category_id=category.id, product=body.product, copy_source=source, content=copy.model_dump()
         )
         session.add(draft)
         session.commit()
@@ -55,11 +57,14 @@ async def create_draft(body: DraftCreate, session: Session = Depends(get_session
 
 
 @router.get("/drafts", response_model=list[DraftOut])
-def list_drafts(session: Session = Depends(get_session)) -> list[m.AdDraft]:
-    return list(session.scalars(select(m.AdDraft).order_by(m.AdDraft.id.desc())))
+def list_drafts(session: Session = Depends(get_session), x_company_id: str = Header("default")) -> list[m.AdDraft]:
+    return list(session.scalars(select(m.AdDraft).where(m.AdDraft.company_id == x_company_id).order_by(m.AdDraft.id.desc())))
 
 
-def _decide(session: Session, draft_id: int, status: Literal["approved", "rejected"]) -> m.AdDraft:
+def _decide(session: Session, draft_id: int, status: Literal["approved", "rejected"], company: str) -> m.AdDraft:
+    found = session.get(m.AdDraft, draft_id)
+    if found is None or found.company_id != company:
+        raise HTTPException(404, "Unknown draft")
     # Conditional update, so two people deciding at once cannot both succeed.
     result = session.execute(
         update(m.AdDraft).where(m.AdDraft.id == draft_id, m.AdDraft.status == "draft").values(status=status)
@@ -74,10 +79,10 @@ def _decide(session: Session, draft_id: int, status: Literal["approved", "reject
 
 
 @router.post("/drafts/{draft_id}/approve", response_model=DraftOut)
-def approve(draft_id: int, session: Session = Depends(get_session)) -> m.AdDraft:
-    return _decide(session, draft_id, "approved")
+def approve(draft_id: int, session: Session = Depends(get_session), x_company_id: str = Header("default")) -> m.AdDraft:
+    return _decide(session, draft_id, "approved", x_company_id)
 
 
 @router.post("/drafts/{draft_id}/reject", response_model=DraftOut)
-def reject(draft_id: int, session: Session = Depends(get_session)) -> m.AdDraft:
-    return _decide(session, draft_id, "rejected")
+def reject(draft_id: int, session: Session = Depends(get_session), x_company_id: str = Header("default")) -> m.AdDraft:
+    return _decide(session, draft_id, "rejected", x_company_id)

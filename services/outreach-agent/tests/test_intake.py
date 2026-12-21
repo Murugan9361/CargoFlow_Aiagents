@@ -1,7 +1,11 @@
 """Research Agent intake, validation, duplicate detection and sector batching."""
 
+from typing import Any
+
+import httpx
 from app import models as m
-from app.services import intake
+from app.adapters.research import ResearchClient
+from app.services import intake, operations, pipeline
 from app.services.runner import Runner
 from cargoflow_shared.events.models import Event, EventType
 from conftest import SETTINGS, add_prospect, company, prospect_in, research_returning
@@ -46,6 +50,89 @@ async def test_research_company_without_email_is_parked_for_review(engine, kit, 
     assert "business email is missing" in prospect.validation_errors
     assert prospect.contact_name is None  # nothing invented
     assert prospect.emails == []
+
+
+def web_company(**kw: Any) -> dict[str, Any]:
+    """A real company as the Research Agent returns it: no decision makers, public contacts in `evidence`."""
+    fields = {
+        "email": {"value": "info@cityhospital.example", "status": "verified", "source_url": "https://cityhospital.example"},
+        "phone": {"value": "+91 44 4000 1234", "status": "unverified", "source_url": None},
+    }  # fmt: skip
+    return {"id": 7, "name": "City Hospital", "city": "Chennai", "domain": "cityhospital.example", "phone": None,
+            "source": "web", "review_status": "approved", "evidence": {"fields": fields},
+            "enrichment": {"city": "Chennai", "business_type": "hospitals", "website": None},
+            "decision_makers": [], "buying_signals": []} | kw  # fmt: skip
+
+
+READY = Event(type=EventType.ACCOUNT_READY, source="research-agent", payload={"company_id": 7})
+PASS = {"lead_id": "R-7", "payload": {"company_id": 7, "company": "City Hospital"}}
+
+
+async def test_real_company_uses_its_published_contacts(engine, kit, session: Session) -> None:
+    runner = Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(web_company()))
+    await runner.on_pass(PASS, None)
+    p = session.scalar(select(m.Prospect))
+    assert p is not None and p.intake_status == "valid"
+    assert (p.email, p.phone, p.sector) == ("info@cityhospital.example", "+91 44 4000 1234", "Healthcare")
+    assert p.contact_name is None and len(p.emails) == 1
+    assert pipeline.research(p)["verified_email"] is True
+
+
+async def test_real_company_waits_for_approval_then_arrives(engine, kit, session: Session) -> None:
+    waiting = research_returning(web_company(review_status=None))
+    runner = Runner(SETTINGS, engine=engine, kit=kit, research=waiting)
+    await runner.on_account_ready(READY)
+    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 0
+    runner.research = research_returning(web_company())
+    await runner.on_pass(PASS, None)
+    assert session.scalar(select(func.count()).select_from(m.Email)) == 1
+
+
+async def test_import_skips_real_companies_not_approved(engine, kit, session: Session) -> None:
+    runner = Runner(SETTINGS, engine=engine, kit=kit)
+
+    row = {"id": 7, "company": "City Hospital", "result": "Enriched", "evidence": {}, "review_status": None}
+    runner.research = research_returning({"items": [row], "total": 1})
+    summary = await operations.import_research(runner, "tester")
+    assert summary["imported"] == 0 and "Not approved" in summary["invalid"][0]["reason"]
+
+
+async def test_import_reaches_older_companies_past_the_known_ones(engine, kit, session: Session) -> None:
+    rows = [{"id": i, "company": f"Company {i}", "result": "Enriched"} for i in range(150, 0, -1)]
+    rows[120]["result"] = "Duplicate"  # id 30: not a lead
+
+    def api(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/results":
+            page = int(request.url.params["page"])
+            return httpx.Response(200, json={"items": rows[(page - 1) * 100 : page * 100], "total": len(rows)})
+        i = int(request.url.path.rsplit("/", 1)[1])
+        person = {"name": "Asha", "email": f"a{i}@c{i}.example", "email_verified": True}
+        return httpx.Response(200, json={"id": i, "name": f"Company {i}", "source": "vibe", "decision_makers": [person]})
+
+    for i in range(41, 151):  # the newest 110 are already here
+        add_prospect(session, prospect_id=None, research_company_id=i, email=f"a{i}@c{i}.example")
+    runner = Runner(SETTINGS, engine=engine, kit=kit,
+                    research=ResearchClient("http://research.test", httpx.MockTransport(api)))  # fmt: skip
+    summary = await operations.import_research(runner, "tester", limit=50)
+    assert (summary["imported"], summary["already_known"], summary["invalid"]) == (39, 110, [])
+
+
+async def test_pass_is_retried_and_still_writes_the_draft(engine, kit, session: Session, monkeypatch) -> None:
+    monkeypatch.setattr("app.services.runner.PASS_RETRY_SECONDS", (0, 0))
+    runner = Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(web_company()))
+    draft, calls = runner.draft, []
+
+    async def fails_once(prospect_id: int) -> int | None:
+        calls.append(prospect_id)
+        if len(calls) == 1:
+            raise RuntimeError("deadlock")
+        return await draft(prospect_id)
+
+    monkeypatch.setattr(runner, "draft", fails_once)
+    await runner.on_pass(PASS, None)
+    assert len(calls) == 2
+    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 1
+    assert session.scalar(select(func.count()).select_from(m.Email)) == 1
 
 
 def test_validation_flags_missing_and_invalid_fields(session: Session) -> None:

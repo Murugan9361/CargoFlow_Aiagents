@@ -70,6 +70,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?run scripts/make_env.py first}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?run scripts/make_env.py first}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/make_env.py first}
+      APPROVER_EMAIL: ${APPROVER_EMAIL:-}
+      APPROVER_PASSWORD: ${APPROVER_PASSWORD:-}
       REDIS_URL: redis://redis:6379/0
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env},http://127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}
     ports:
@@ -85,6 +87,21 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  # One-off: loads OpenStreetMap data for the Research Agent. Only runs from scripts/import_osm.sh.
+  osm-import:
+    profiles: [tools]
+    build:
+      context: ..
+      dockerfile: services/research-agent/Dockerfile.osm
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: cargoflow_research
+      DB_USER: cf_research
+      DB_PASSWORD: ${CF_RESEARCH_DB_PASSWORD:?run scripts/make_env.py first}
+    volumes:
+      - ${OSM_DATA_DIR:-~/.cargoflow-data/osm}:/data:ro
 
   research-agent:
     build:
@@ -105,15 +122,34 @@ services:
       WEB_MAX_SITES_PER_RUN: ${WEB_MAX_SITES_PER_RUN:-60}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      OPENAI_ENABLED: ${OPENAI_ENABLED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_DAILY_TOKEN_LIMIT: ${OPENAI_DAILY_TOKEN_LIMIT:-50000}
       WEB_ALLOWED_CITIES: ${WEB_ALLOWED_CITIES:-Chennai}
       WEB_MAX_COMPANIES_PER_RUN: ${WEB_MAX_COMPANIES_PER_RUN:-10}
       WEB_MAX_SEARCHES_PER_RUN: ${WEB_MAX_SEARCHES_PER_RUN:-10}
       WEB_MAX_AI_CALLS_PER_RUN: ${WEB_MAX_AI_CALLS_PER_RUN:-20}
       WEB_DAILY_SEARCH_LIMIT: ${WEB_DAILY_SEARCH_LIMIT:-40}
       WEB_DAILY_AI_LIMIT: ${WEB_DAILY_AI_LIMIT:-40}
+      OSM_ENABLED: ${OSM_ENABLED:-true}
+      SEARXNG_ENABLED: ${SEARXNG_ENABLED:-true}
+      WIKIDATA_ENABLED: ${WIKIDATA_ENABLED:-true}
+      RESEARCH_API_URL: ${RESEARCH_API_URL:-}
+      RESEARCH_API_KEY: ${RESEARCH_API_KEY:-}
+      WEBSITES_ENABLED: ${WEBSITES_ENABLED:-true}
+      OVERPASS_URL: ${OVERPASS_URL:-}
+      WEB_DAILY_OSM_LIMIT: ${WEB_DAILY_OSM_LIMIT:-100}
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_BUSINESS_TOKEN: ${GOOGLE_BUSINESS_TOKEN:-}
+      FACEBOOK_PAGE_TOKEN: ${FACEBOOK_PAGE_TOKEN:-}
+      INSTAGRAM_TOKEN: ${INSTAGRAM_TOKEN:-}
+      LINKEDIN_TOKEN: ${LINKEDIN_TOKEN:-}
+      YOUTUBE_TOKEN: ${YOUTUBE_TOKEN:-}
+      PINTEREST_TOKEN: ${PINTEREST_TOKEN:-}
+      X_TOKEN: ${X_TOKEN:-}
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:
@@ -143,6 +179,10 @@ services:
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"  # OpenAI calls hang on IPv6 here; IPv4 answers at once
+    volumes:
+      - studio-photos:/srv/photos
     ports:
       - "127.0.0.1:8002:8002"
     depends_on:
@@ -391,3 +431,4 @@ services:
 volumes:
   mysql-data:
   redis-data:
+  studio-photos:

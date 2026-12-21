@@ -15,6 +15,7 @@ class AdDraft(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     category_id: Mapped[str] = mapped_column(String(64), index=True)
     product: Mapped[str | None] = mapped_column(String(128))  # None = whole-category ad
+    company_id: Mapped[str] = mapped_column(String(64), default="default", server_default="default")
     status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
     copy_source: Mapped[str] = mapped_column(String(8))
     content: Mapped[dict[str, Any]] = mapped_column(JSON)

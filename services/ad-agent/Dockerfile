@@ -11,6 +11,8 @@ COPY services/ad-agent/migrations ./migrations
 COPY services/ad-agent/app ./app
 COPY services/ad-agent/prompts ./prompts
 RUN useradd --system --no-create-home cargoflow
+# AI-made product pictures; a volume keeps them across rebuilds.
+RUN mkdir /srv/photos && chown cargoflow /srv/photos
 USER cargoflow
 EXPOSE 8002
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8002 --no-access-log"]

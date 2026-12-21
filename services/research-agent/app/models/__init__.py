@@ -1,8 +1,8 @@
-"""The eight tables this service owns, all in cargoflow_research."""
+"""The tables this service owns, all in cargoflow_research."""
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, Double, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +27,12 @@ class ResearchRun(Base):
     status: Mapped[str] = mapped_column(String(20), default="running")
     adapter_mode: Mapped[str] = mapped_column(String(10))
     alert: Mapped[str | None] = mapped_column(Text)
+    # What was asked for: kind, city, area, radius, count. NULL for the logistics search and old runs.
+    query: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # The step a search is on, or stopped on. NULL for the logistics search and runs from before 0009.
+    stage: Mapped[str | None] = mapped_column(String(16))
+    # What became of everything the search found. NULL for runs from before 0010.
+    report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     started_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(TS)
 
@@ -120,4 +126,45 @@ class ResearchResult(Base):
     status: Mapped[str] = mapped_column(String(32), index=True)
     fit: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     published_at: Mapped[datetime | None] = mapped_column(TS)
+    # NULL until a person decides: "approved" or "rejected". Only approved results reach Outreach.
+    review_status: Mapped[str | None] = mapped_column(String(16))
+    reviewed_by: Mapped[str | None] = mapped_column(String(100))
+    reviewed_at: Mapped[datetime | None] = mapped_column(TS)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+# Our own copy of OpenStreetMap (ODbL), loaded by app.osm_import and rebuilt from the download at will.
+class OsmPlace(Base):
+    __tablename__ = "osm_places"
+    __table_args__ = (Index("ix_osm_places_position", "lat", "lon"), TABLE_ARGS)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ref: Mapped[str] = mapped_column(String(32))  # "node/123"
+    name: Mapped[str] = mapped_column(String(255))
+    lat: Mapped[float] = mapped_column(Double)
+    lon: Mapped[float] = mapped_column(Double)
+    tags: Mapped[str] = mapped_column(String(255))  # ";amenity=college;building=yes;"
+    website: Mapped[str | None] = mapped_column(String(255))
+    email: Mapped[str | None] = mapped_column(String(255))
+    phone: Mapped[str | None] = mapped_column(String(64))
+    address: Mapped[str | None] = mapped_column(String(500))
+
+
+class OsmLocality(Base):
+    """A city, town or area by each of its names."""
+
+    __tablename__ = "osm_localities"
+    __table_args__ = (Index("ix_osm_localities_name", "name"), TABLE_ARGS)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    rank: Mapped[int] = mapped_column(Integer)  # 1 city, 2 town, then smaller
+    lat: Mapped[float] = mapped_column(Double)
+    lon: Mapped[float] = mapped_column(Double)
+
+
+class OsmImport(Base):
+    __tablename__ = "osm_imports"
+    __table_args__ = TABLE_ARGS
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    region: Mapped[str] = mapped_column(String(64))
+    data_date: Mapped[date] = mapped_column(Date)
+    places: Mapped[int] = mapped_column(Integer)

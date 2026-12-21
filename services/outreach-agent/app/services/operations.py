@@ -32,6 +32,7 @@ from app.services.common import (
 from app.services.runner import Runner
 
 WAITING = (E.DRAFT, E.PENDING_APPROVAL)
+NOT_APPROVED = "Not approved on the Research page yet"
 TARGETS = {"handoff": "Handoff Agent", "whatsapp": "WhatsApp Agent"}
 
 
@@ -80,16 +81,30 @@ def _summary(results: list[dict[str, Any]], invalid: list[dict[str, Any]]) -> di
 
 
 async def import_research(runner: Runner, actor: str, limit: int = 50, days: int = 90) -> dict[str, Any]:
-    """Pulls the newest companies from the Research Agent and runs each through the intake check."""
+    """Pulls up to `limit` companies Outreach does not have yet, newest first, through the intake check."""
+
+    def stored() -> set[int]:
+        with Session(runner.engine) as session:
+            ids = select(m.Prospect.research_company_id).where(m.Prospect.research_company_id.is_not(None))
+            return set(session.scalars(ids))
+
+    known = await asyncio.to_thread(stored)
     try:
-        recent = await runner.research.recent(limit, date.today() - timedelta(days=days))
+        recent, waiting, skipped = await runner.research.new_results(known, limit, date.today() - timedelta(days=days))
     except Exception as exc:  # noqa: BLE001 - the page shows the reason
         raise Conflict(f"The Research Agent could not be reached ({type(exc).__name__})") from None
-    rows, invalid = [], []
+    rows = []
+    invalid = [
+        {"row": f"research #{w['id']}", "organisation": w.get("company"), "reason": NOT_APPROVED} for w in waiting
+    ]
     for item in recent:
         ref = f"research #{item['id']}"
         try:
             company = await runner.research.company(int(item["id"]))
+            if intake.awaiting_approval(company):
+                invalid.append({"row": ref, "organisation": item.get("company"),
+                                "reason": NOT_APPROVED})  # fmt: skip
+                continue
             rows.append((ref, intake.from_research_company(company), company))
         except CompanyNotFound:
             invalid.append(
@@ -100,6 +115,7 @@ async def import_research(runner: Runner, actor: str, limit: int = 50, days: int
                 {"row": ref, "organisation": item.get("company"), "reason": f"Could not be read ({type(exc).__name__})"}
             )
     summary = _summary(await _intake(runner, rows, actor), invalid)
+    summary["already_known"] += skipped
     with Session(runner.engine) as session:
         log(session, None, actor, "leads.imported", source="research_agent", found=len(recent),
             imported=summary["imported"], invalid=len(summary["invalid"]))  # fmt: skip

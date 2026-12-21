@@ -113,8 +113,9 @@ def identify_sector(given: str | None, *texts: str | None) -> tuple[str, str]:
         for sector in SECTORS:
             if sector.lower() == key:
                 return sector, "research"
-        if key in _ALIASES:
-            return _ALIASES[key], "research"
+        for word in (key, key.removesuffix("s")):  # real searches use plurals, such as "hospitals"
+            if word in _ALIASES:
+                return _ALIASES[word], "research"
         return given.strip()[:64].title(), "research"
     blob = " ".join(t for t in texts if t)
     for sector, pattern in _KEYWORDS:
@@ -130,8 +131,21 @@ def domain_of(website: str | None) -> str | None:
     return host.lower().removeprefix("www.") or None
 
 
+def published_field(company: dict[str, Any], name: str) -> dict[str, Any]:
+    """A field the Research Agent read from a real company's website or listing: value, status and source_url."""
+    return ((company.get("evidence") or {}).get("fields") or {}).get(name) or {}
+
+
+def awaiting_approval(company: dict[str, Any]) -> bool:
+    """Real companies (source "web") may be contacted only after a person approved them on the Research page."""
+    return company.get("source") == "web" and company.get("review_status") != "approved"
+
+
 def from_research_company(company: dict[str, Any]) -> ProspectIn:
-    """Maps GET /companies/{id} of the Research Agent. Only fields it really returned are used."""
+    """Maps GET /companies/{id} of the Research Agent. Only fields it really returned are used.
+
+    Development data has decision makers. A real company has none: its public email and phone are in `evidence`.
+    """
     enrichment = company.get("enrichment") or {}
     people = [p for p in company.get("decision_makers") or [] if p.get("email")]
     # A verified address first; otherwise the first one with any address (flagged during validation).
@@ -152,8 +166,8 @@ def from_research_company(company: dict[str, Any]) -> ProspectIn:
         company_name=company.get("name") or "",
         contact_name=person.get("name"),
         contact_role=person.get("role"),
-        email=person.get("email"),
-        phone=person.get("phone") or company.get("phone"),
+        email=person.get("email") or published_field(company, "email").get("value"),
+        phone=person.get("phone") or company.get("phone") or published_field(company, "phone").get("value"),
         website=enrichment.get("website") or company.get("domain"),
         sector=business_type,
         location=enrichment.get("city") or company.get("city"),

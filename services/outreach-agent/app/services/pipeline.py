@@ -148,6 +148,9 @@ def research(p: m.Prospect) -> dict[str, Any]:
     if p.lead_source.startswith("research_agent"):
         people = raw.get("decision_makers") or []
         verified = any(d.get("email_verified") and (d.get("email") or "").lower() == p.email for d in people)
+        published = intake.published_field(raw, "email")  # a real company: checked against its own website
+        if published.get("status") == "verified" and (published.get("value") or "").lower() == p.email:
+            verified = True
         return {
             "source": f"Research Agent ({raw.get('source') or p.lead_source.partition(':')[2] or 'unknown'})",
             "verified_email": verified,

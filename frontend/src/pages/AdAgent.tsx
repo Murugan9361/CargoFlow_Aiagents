@@ -1,36 +1,44 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
+import { useState } from "react";
+import { Link } from "react-router";
 import {
   useCategories,
   useDecideDraft,
   useDrafts,
   useGenerateDraft,
+  useMockMode,
   type AdCategory,
   type AdDraft,
   type Decision,
-} from '../api/ads'
-import { finishedAd } from '../assets/finishedAds'
-import { PageHead } from '../components/PageHead'
-import { Segmented } from '../components/Segmented'
-import { Empty, ErrorState, Loading } from '../components/States'
+} from "../api/ads";
+import { finishedAd } from "../assets/finishedAds";
+import { PageHead } from "../components/PageHead";
+import { Segmented } from "../components/Segmented";
+import { Empty, ErrorState, Loading } from "../components/States";
+import { AdWorkspace } from "../components/studio/AdWorkspace";
+import { StudioPreview } from "../components/studio/StudioPreview";
 
-type Language = 'english' | 'tamil' | 'hindi'
-const LANG_CODES = { english: 'en', tamil: 'ta', hindi: 'hi' } as const
+type Language = "english" | "tamil" | "hindi";
+const LANG_CODES = { english: "en", tamil: "ta", hindi: "hi" } as const;
 const LANGUAGES = [
-  { value: 'english', label: 'English' },
-  { value: 'tamil', label: 'Tamil' },
-  { value: 'hindi', label: 'Hindi' },
-] as const
+  { value: "english", label: "English" },
+  { value: "tamil", label: "Tamil" },
+  { value: "hindi", label: "Hindi" },
+] as const;
 
-const DIRECTIONS = { import: 'Import: ', export: 'Export: ', both: 'Import & Export: ' }
+const DIRECTIONS = {
+  import: "Import: ",
+  export: "Export: ",
+  both: "Import & Export: ",
+};
 /** Company-wide ads have no "whole category" choice: you pick one of the ad styles. */
-const firstChoice = (c: AdCategory | undefined) => (c?.direction === 'both' ? (c.products[0] ?? '') : '')
+const firstChoice = (c: AdCategory | undefined) =>
+  c?.direction === "both" ? (c.products[0] ?? "") : "";
 
 const STATUS = {
-  draft: ['tone-warn', 'Waiting for approval'],
-  approved: ['tone-ok', 'Approved'],
-  rejected: ['tone-bad', 'Rejected'],
-} as const
+  draft: ["tone-warn", "Waiting for approval"],
+  approved: ["tone-ok", "Approved"],
+  rejected: ["tone-bad", "Rejected"],
+} as const;
 
 export function AdPreview({
   draft,
@@ -38,23 +46,23 @@ export function AdPreview({
   onDecide,
   busy,
 }: {
-  draft: AdDraft
-  language: Language
-  onDecide: (decision: Decision) => void
-  busy: boolean
+  draft: AdDraft;
+  language: Language;
+  onDecide: (decision: Decision) => void;
+  busy: boolean;
 }) {
-  const copy = draft.content[language]
-  const lang = LANG_CODES[language]
-  const languageName = LANGUAGES.find((l) => l.value === language)?.label
-  const [tone, status] = STATUS[draft.status]
-  const finished = finishedAd(draft.category_id, draft.product, language)
+  const copy = draft.content[language];
+  const lang = LANG_CODES[language];
+  const languageName = LANGUAGES.find((l) => l.value === language)?.label;
+  const [tone, status] = STATUS[draft.status];
+  const finished = finishedAd(draft.category_id, draft.product, language);
   return (
     <div className="stack">
       {finished ? (
         <img
           className="adcard adcard-finished"
           src={finished}
-          alt={`Finished ${languageName} ad for ${draft.product ?? 'the whole category'}`}
+          alt={`Finished ${languageName} ad for ${draft.product ?? "the whole category"}`}
         />
       ) : (
         <div className="adcard">
@@ -74,24 +82,27 @@ export function AdPreview({
           </div>
         </div>
       )}
-      {!finished && draft.copy_source === 'mock' && (
-        <p className="small mut">Sample text from a template. Claude writes it once an API key is added.</p>
+      {!finished && draft.copy_source === "mock" && (
+        <p className="small mut">
+          Sample text from a template. Claude writes it once an API key is
+          added.
+        </p>
       )}
       <div className="agentbar">
         <span className={`st ${tone}`}>{status}</span>
-        {draft.status === 'draft' && (
+        {draft.status === "draft" && (
           <>
             <button
               className="btn end"
               disabled={busy}
-              onClick={() => onDecide({ id: draft.id, action: 'approve' })}
+              onClick={() => onDecide({ id: draft.id, action: "approve" })}
             >
               Approve
             </button>
             <button
               className="ghost"
               disabled={busy}
-              onClick={() => onDecide({ id: draft.id, action: 'reject' })}
+              onClick={() => onDecide({ id: draft.id, action: "reject" })}
             >
               Reject
             </button>
@@ -99,30 +110,47 @@ export function AdPreview({
         )}
       </div>
     </div>
-  )
+  );
 }
 
-function Workspace({ categories, drafts }: { categories: AdCategory[]; drafts: AdDraft[] }) {
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? '')
-  const [product, setProduct] = useState(firstChoice(categories[0]))
-  const [language, setLanguage] = useState<Language>('english')
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-  const generate = useGenerateDraft()
-  const decide = useDecideDraft()
+function Workspace({
+  categories,
+  drafts,
+}: {
+  categories: AdCategory[];
+  drafts: AdDraft[];
+}) {
+  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+  const [product, setProduct] = useState(firstChoice(categories[0]));
+  const [language, setLanguage] = useState<Language>("english");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const generate = useGenerateDraft();
+  const decide = useDecideDraft();
+  const mock = useMockMode();
 
-  const category = categories.find((c) => c.id === categoryId)
-  if (!category) return <Empty>No product categories have been added yet.</Empty>
+  // A new ad, from the button or the chat, takes over the preview.
+  const newest = drafts[0]?.id;
+  const [seen, setSeen] = useState(newest);
+  if (newest !== seen) {
+    setSeen(newest);
+    setSelectedId(null);
+  }
 
-  const selected = drafts.find((d) => d.id === selectedId) ?? drafts[0]
-  const error = generate.error ?? decide.error
+  const category = categories.find((c) => c.id === categoryId);
+  if (!category)
+    return <Empty>No product categories have been added yet.</Empty>;
+
+  const selected = drafts.find((d) => d.id === selectedId) ?? drafts[0];
+  const error = generate.error ?? decide.error;
   const create = () => {
-    decide.reset()
+    decide.reset();
     generate.mutate(
       { category_id: category.id, product: product || null },
       { onSuccess: (draft) => setSelectedId(draft.id) },
-    )
-  }
-  const nameOf = (d: AdDraft) => categories.find((c) => c.id === d.category_id)?.name ?? d.category_id
+    );
+  };
+  const nameOf = (d: AdDraft) =>
+    categories.find((c) => c.id === d.category_id)?.name ?? d.category_id;
 
   return (
     <>
@@ -141,8 +169,12 @@ function Workspace({ categories, drafts }: { categories: AdCategory[]; drafts: A
                 className="input"
                 value={categoryId}
                 onChange={(e) => {
-                  setCategoryId(e.target.value)
-                  setProduct(firstChoice(categories.find((c) => c.id === e.target.value)))
+                  setCategoryId(e.target.value);
+                  setProduct(
+                    firstChoice(
+                      categories.find((c) => c.id === e.target.value),
+                    ),
+                  );
                 }}
               >
                 {categories.map((c) => (
@@ -154,32 +186,57 @@ function Workspace({ categories, drafts }: { categories: AdCategory[]; drafts: A
               </select>
             </label>
             <label className="field">
-              {category.direction === 'both' ? 'Ad style' : 'Ad for'}
-              <select className="input" value={product} onChange={(e) => setProduct(e.target.value)}>
-                {category.direction !== 'both' && <option value="">Whole category</option>}
+              {category.direction === "both" ? "Ad style" : "Ad for"}
+              <select
+                className="input"
+                value={product}
+                onChange={(e) => setProduct(e.target.value)}
+              >
+                {category.direction !== "both" && (
+                  <option value="">Whole category</option>
+                )}
                 {category.products.map((p) => (
                   <option key={p}>{p}</option>
                 ))}
               </select>
             </label>
-            <button className="btn" disabled={generate.isPending} onClick={create}>
-              {generate.isPending ? 'Writing the ad…' : 'Generate ad'}
+            <button
+              className="btn"
+              disabled={generate.isPending}
+              onClick={create}
+            >
+              {generate.isPending ? "Writing the ad…" : "Generate ad"}
             </button>
           </div>
-          <p className="small mut">Ads are saved as drafts. Nothing is published from this page.</p>
+          <p className="small mut">
+            Ads are saved as drafts. Nothing is published from this page.
+          </p>
         </section>
         {selected ? (
           <div className="grid2">
             <section className="card">
               <h3>Preview</h3>
               <div className="stack">
-                <Segmented label="Language" options={LANGUAGES} value={language} onChange={setLanguage} />
-                <AdPreview
-                  draft={selected}
-                  language={language}
-                  onDecide={decide.mutate}
-                  busy={decide.isPending}
+                <Segmented
+                  label="Language"
+                  options={LANGUAGES}
+                  value={language}
+                  onChange={setLanguage}
                 />
+                {mock ? (
+                  <AdPreview
+                    draft={selected}
+                    language={language}
+                    onDecide={decide.mutate}
+                    busy={decide.isPending}
+                  />
+                ) : (
+                  <StudioPreview
+                    key={selected.id}
+                    draft={selected}
+                    language={language}
+                  />
+                )}
               </div>
             </section>
             <section className="card">
@@ -189,13 +246,17 @@ function Workspace({ categories, drafts }: { categories: AdCategory[]; drafts: A
                   <button
                     key={d.id}
                     type="button"
-                    className={`ghost adrow${d.id === selected.id ? ' on' : ''}`}
+                    className={`ghost adrow${d.id === selected.id ? " on" : ""}`}
                     aria-pressed={d.id === selected.id}
                     onClick={() => setSelectedId(d.id)}
                   >
                     <b>{d.product ?? nameOf(d)}</b>
-                    <small className="mut">{d.product ? nameOf(d) : 'Whole category'}</small>
-                    <span className={`st ${STATUS[d.status][0]}`}>{STATUS[d.status][1]}</span>
+                    <small className="mut">
+                      {d.product ? nameOf(d) : "Whole category"}
+                    </small>
+                    <span className={`st ${STATUS[d.status][0]}`}>
+                      {STATUS[d.status][1]}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -206,26 +267,54 @@ function Workspace({ categories, drafts }: { categories: AdCategory[]; drafts: A
         )}
       </div>
     </>
-  )
+  );
 }
 
+/** With the gateway: the two-panel workspace. Mock login has no studio service, so it keeps the classic page. */
 export function AdAgent() {
-  const categories = useCategories()
-  const drafts = useDrafts()
-  const failed = categories.isError ? categories : drafts.isError ? drafts : null
+  const mock = useMockMode();
+  if (mock) return <ClassicAdAgent />;
   return (
     <>
       <Link className="back" to="/agents">
         ← All agents
       </Link>
-      <PageHead title="Ad Agent" subtitle="Writes English, Tamil and Hindi ads for each product category." />
+      <PageHead
+        title="Ad Agent"
+        subtitle="Ask for an ad in the chat, watch it on the left, approve it in the chat."
+      />
+      <AdWorkspace />
+    </>
+  );
+}
+
+function ClassicAdAgent() {
+  const categories = useCategories();
+  const drafts = useDrafts();
+  const failed = categories.isError
+    ? categories
+    : drafts.isError
+      ? drafts
+      : null;
+  return (
+    <>
+      <Link className="back" to="/agents">
+        ← All agents
+      </Link>
+      <PageHead
+        title="Ad Agent"
+        subtitle="Writes English, Tamil and Hindi ads for each product category."
+      />
       {failed ? (
-        <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
+        <ErrorState
+          error={failed.error}
+          onRetry={() => void failed.refetch()}
+        />
       ) : !categories.data || !drafts.data ? (
         <Loading />
       ) : (
         <Workspace categories={categories.data} drafts={drafts.data} />
       )}
     </>
-  )
+  );
 }

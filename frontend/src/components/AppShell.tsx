@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router'
+import { useMockMode } from '../api/ads'
 import { AGENTS } from '../api/agents'
 import { useAgentsHealth } from '../api/queries'
 import { clearSession, useSession } from '../auth/session'
@@ -55,8 +56,12 @@ export function AppShell() {
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [now, setNow] = useState(() => new Date())
   const { pathname } = useLocation()
-  const chatAgent = useMatch('/agents/:id')?.params.id
-  const chatWith = AGENTS.find((a) => a.id === chatAgent)?.id
+  const matched = useMatch('/agents/:id')?.params.id
+  // Signed in, the Ad Agent page fills the chat column itself, so it can ask about the ad it is building.
+  const mockAds = useMockMode()
+  // The Research page places its own chat on the left, so the shell does not add one.
+  const chatWith = AGENTS.find((a) => a.id === matched && a.id !== 'research')?.id
+  const ownChat = chatWith === 'ad' && !mockAds
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -155,7 +160,7 @@ export function AppShell() {
           <Outlet />
         </ErrorBoundary>
       </main>
-      {chatWith && (
+      {chatWith && !ownChat && (
         <ErrorBoundary label="The chat" resetKey={chatWith}>
           <ChatPanel key={chatWith} agent={chatWith} />
         </ErrorBoundary>

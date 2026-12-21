@@ -1,0 +1,186 @@
+{
+  "concepts": {
+    "emotional": {
+      "headline": "Fall for {product}.",
+      "short_headline": "Meet {product}",
+      "primary_text": "Some things deserve a second look. Say hello to {product}, and message us.",
+      "short_primary_text": "Say hello to {product}.",
+      "cta": "WhatsApp us"
+    },
+    "practical": {
+      "headline": "{product}, sorted.",
+      "short_headline": "{product}, sorted",
+      "primary_text": "Looking for {product}? Tell us what you need and we will take it from there.",
+      "short_primary_text": "Tell us what you need in {product}.",
+      "cta": "WhatsApp us"
+    },
+    "urgent": {
+      "headline": "Ready for {product}?",
+      "short_headline": "Ready? Start now",
+      "primary_text": "Your next step with {product} is one message away. Write to us today.",
+      "short_primary_text": "One message to start with {product}.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "poster_types": {
+    "product": "Product",
+    "offer": "Offer",
+    "launch": "New launch",
+    "festival": "Season's greetings",
+    "testimonial": "Customer story",
+    "feature": "Feature",
+    "event": "Event",
+    "hiring": "We are hiring",
+    "tips": "Tips",
+    "video_teaser": "Video teaser"
+  },
+  "seasons": {
+    "pongal": "Happy Pongal",
+    "diwali": "Happy Diwali",
+    "christmas": "Merry Christmas",
+    "monsoon": "Monsoon",
+    "year_end": "Year-end"
+  },
+  "ui": {
+    "title": "Ad Studio",
+    "subtitle": "Ask for an ad, check it, approve it, then post it.",
+    "chat_title": "Ask for an ad",
+    "placeholder": "For example: a Diwali poster for laptops",
+    "send": "Send",
+    "domain": "Domain",
+    "poster_type": "Poster type",
+    "any": "Choose…",
+    "to_be_added": "to be added",
+    "language": "Language",
+    "size": "Size",
+    "pause": "Pause animation",
+    "play": "Play animation",
+    "download": "Download image",
+    "versions": "Version history",
+    "status": "Status",
+    "approve": "Approve",
+    "reject": "Reject",
+    "edit": "Edit",
+    "reason": "Reason",
+    "save": "Save new version",
+    "mark_reviewed": "Mark as reviewed",
+    "needs_review": "Needs native review",
+    "reviewed": "Reviewed",
+    "post_now": "Post now",
+    "schedule": "Schedule",
+    "platforms": "Free platforms",
+    "post": "Post",
+    "log": "Post log",
+    "mock_label": "template text (mock mode)",
+    "live_label": "written by AI",
+    "no_ads": "No ads yet. Ask for one in the chat.",
+    "alternates": "Other concepts",
+    "draft": "Draft",
+    "pending_second": "Waiting for second approver",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "superseded": "Replaced by a newer version",
+    "dry_run": "Logged only (dry run)",
+    "scheduled": "Scheduled",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "regulated": "Regulated domain: two approvers needed",
+    "headline": "Headline",
+    "primary_text": "Main text",
+    "cta": "Button",
+    "approved_by": "Approved by",
+    "saved_ads": "Ads",
+    "classic": "Old ad page",
+    "dry_run_note": "Dry run: nothing is posted anywhere."
+  },
+  "reply": {
+    "created": "Your ad draft is ready.",
+    "updated": "I made a new version.",
+    "ask_domain": "Which domain is this for?",
+    "ask_product": "Which product should the ad be about?",
+    "ask_type": "What kind of poster do you want?",
+    "ask_season": "Which season is it for?",
+    "to_be_added": "{name} has no products yet: it is marked \"to be added\".",
+    "need_testimonial": "A testimonial ad needs the customer's written approval in the product file first.",
+    "unsafe": "Every concept failed the claim safety check, so nothing was saved.",
+    "failed": "I could not write the ad. Please try again."
+  },
+  "words": {
+    "shorter": [
+      "shorter",
+      "short"
+    ],
+    "urgent": [
+      "urgent"
+    ],
+    "picture": [
+      "picture",
+      "image",
+      "design"
+    ],
+    "only": [
+      "only"
+    ],
+    "types": {
+      "product": [
+        "product"
+      ],
+      "offer": [
+        "offer",
+        "discount",
+        "sale"
+      ],
+      "launch": [
+        "launch"
+      ],
+      "festival": [
+        "festival",
+        "season",
+        "greeting"
+      ],
+      "testimonial": [
+        "testimonial"
+      ],
+      "feature": [
+        "feature"
+      ],
+      "event": [
+        "event",
+        "webinar"
+      ],
+      "hiring": [
+        "hiring",
+        "job"
+      ],
+      "tips": [
+        "tips",
+        "tip"
+      ],
+      "video_teaser": [
+        "video",
+        "teaser",
+        "reel"
+      ]
+    },
+    "seasons": {
+      "pongal": [
+        "pongal"
+      ],
+      "diwali": [
+        "diwali",
+        "deepavali"
+      ],
+      "christmas": [
+        "christmas"
+      ],
+      "monsoon": [
+        "monsoon"
+      ],
+      "year_end": [
+        "year-end",
+        "year end",
+        "new year"
+      ]
+    }
+  }
+}

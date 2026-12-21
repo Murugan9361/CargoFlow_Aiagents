@@ -28,6 +28,18 @@ NOT_COMPANY_SITES = frozenset({
     "naukri.com", "indeed.com", "glassdoor.com", "glassdoor.co.in", "ambitionbox.com", "shine.com",
     "google.com", "google.co.in", "bing.com", "goodfirms.co", "clutch.co", "volza.com", "seair.co.in",
     "dnb.com", "apollo.io", "zoominfo.com", "rocketreach.co", "lusha.com", "crunchbase.com",
+    # Listing sites for colleges, hospitals, hotels and restaurants.
+    "collegedunia.com", "shiksha.com", "careers360.com", "collegedekho.com", "getmyuni.com", "practo.com",
+    "lybrate.com", "credihealth.com", "booking.com", "tripadvisor.com", "tripadvisor.in", "makemytrip.com",
+    "goibibo.com", "agoda.com", "zomato.com", "swiggy.com",
+    "collegesearch.in", "targetstudy.com", "collegebatch.com", "edudwar.com", "indiacom.com", "grotal.com",
+    "magicbricks.com", "99acres.com", "housing.com", "trivago.in", "trivago.com", "mouthshut.com", "yelp.com",
+    "kompass.com", "themanifest.com", "designrush.com", "mapsofindia.com", "indiatimes.com", "britannica.com",
+    "merriam-webster.com", "cambridge.org", "wikidata.org", "indiacollegeshub.com", "cghshospitals.com",
+    "pmjayhospitals.com", "builtinchennai.in", "tamilagam.in",
+    "logisticscompaniesdirectory.com", "cargolinked.com", "fundoodata.com", "easyleadz.com", "signalhire.com",
+    "tradekey.com", "alibaba.com", "made-in-china.com", "ensun.io", "nicelocal.in", "threebestrated.in",
+    "sitejabber.com", "f6s.com", "urbanpro.com",
 })
 BLOCKED_SUFFIXES = (".gov.in", ".nic.in", ".gov", ".edu", ".ac.in")
 
@@ -78,8 +90,13 @@ def _page_with(site: Site, phrase: str) -> Page | None:
     return next((p for p in site.pages if _contains(p.text, phrase)), None)
 
 
-def is_company_domain(domain: str | None) -> bool:
-    if not domain or "." not in domain or domain.endswith(BLOCKED_SUFFIXES):
+# Web addresses only a government body or a recognised Indian institution can register.
+OFFICIAL_SUFFIXES = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".res.in")
+
+
+def is_company_domain(domain: str | None, *, any_organisation: bool = False) -> bool:
+    """With any_organisation, college and government domains count too: they can be leads themselves."""
+    if not domain or "." not in domain or (not any_organisation and domain.endswith(BLOCKED_SUFFIXES)):
         return False
     return not any(domain == d or domain.endswith("." + d) for d in NOT_COMPANY_SITES)
 
@@ -157,13 +174,15 @@ class Company:
     address_source: str | None
     emails: list[tuple[str, str]]  # (address, page it is on)
     phones: list[tuple[str, str]]  # (+91 number, page it is on)
+    location_required: bool = True  # False when the owner gave websites and no city
+    searched_for: str | None = None  # the category of a general search
 
     def status(self) -> str:
-        if self.city_source and self.type_verified and (self.emails or self.phones):
+        if (self.city_source or not self.location_required) and self.type_verified and (self.emails or self.phones):
             return ENRICHED
         return NEEDS_REVIEW
 
-    def evidence(self, city: str) -> dict[str, Any]:
+    def evidence(self, city: str | None) -> dict[str, Any]:
         def field(value: str | None, source: str | None, verified: bool = True, **extra: Any) -> dict[str, Any]:
             if not value:
                 return {"status": NOT_FOUND, "value": None, "source_url": None}
@@ -174,6 +193,7 @@ class Company:
         return {
             "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "searched_city": city,
+            **({"searched_for": self.searched_for} if self.searched_for else {}),
             "fields": {
                 "company_name": field(self.name, self.name_source),
                 "website": field(self.website, self.website),

@@ -885,8 +885,8 @@ p {
     margin-bottom: var(--space-16);
 }
 
-/* research agent: mock / real */
-.modebar {
+/* research agent: state of the live API */
+.apinote {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -897,15 +897,6 @@ p {
     border-radius: var(--radius-10);
     padding: var(--space-10) var(--space-14);
     margin-bottom: var(--space-16);
-}
-.modebar.web {
-    border-left-color: var(--color-teal);
-}
-.modebar .pill {
-    font-weight: var(--weight-bold);
-}
-.modebar .seg {
-    margin-left: auto;
 }
 .runbox {
     display: flex;
@@ -1322,4 +1313,577 @@ p {
   max-height: 160px;
   overflow: auto;
   margin: 6px 0;
+}
+
+/* research page: chat and results side by side */
+.research {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--space-56) * 7);
+    gap: var(--space-16);
+    align-items: start;
+}
+/* The results are on the left, the chat on the right. */
+.research-chat {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-12));
+}
+.research .chat {
+    grid-column: auto;
+    grid-row: auto;
+    position: static;
+    /* Short enough that the message box is on screen without scrolling. */
+    height: calc(100vh - var(--header-height) - var(--space-56) * 3);
+    margin: 0;
+    border: var(--border);
+    border-radius: var(--radius-12);
+}
+.research-results {
+    min-width: 0;
+}
+.research-results .kpis {
+    grid-template-columns: repeat(auto-fit, minmax(var(--field-min), 1fr));
+}
+.research-results .grid2 {
+    grid-template-columns: repeat(auto-fit, minmax(var(--card-min), 1fr));
+}
+.chatexample {
+    text-align: left;
+}
+.resulthead {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-12);
+    margin-bottom: var(--space-8);
+}
+.resulthead h3 {
+    margin: 0 auto 0 0;
+}
+.results td {
+    vertical-align: top;
+    /* Long emails and web addresses must not push the Decision column out of the card. */
+    overflow-wrap: anywhere;
+}
+.decide button {
+    white-space: nowrap;
+}
+/* A name breaks between words, not inside one. */
+.results td b {
+    overflow-wrap: break-word;
+}
+.contactline {
+    display: block;
+}
+.resultsearch {
+    width: 100%;
+}
+.research-results .seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+.why ul,
+.history {
+    margin: var(--space-6) 0 0;
+    padding-left: var(--space-16);
+}
+.why {
+    font-size: var(--font-12);
+}
+.history li {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: var(--space-8);
+}
+.pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-12);
+    margin-top: var(--space-12);
+}
+.results .pill {
+    white-space: nowrap;
+}
+.decide {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-6);
+}
+.progress {
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+    border-radius: var(--radius-10);
+    padding: var(--space-10) var(--space-14);
+    margin-bottom: var(--space-16);
+}
+@media (max-width: 1200px) {
+    .research {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    /* Stacked: the chat comes first, so it is there without scrolling past the results. */
+    .research-chat {
+        position: static;
+        order: -1;
+    }
+    .research .chat {
+        height: 75vh;
+    }
+}
+/* On a phone each result is a card, so the decision buttons are never off the screen. */
+@media (max-width: 760px) {
+    .results,
+    .results tbody,
+    .results tr,
+    .results td {
+        display: block;
+        width: 100%;
+        min-width: 0;
+    }
+    .results thead {
+        display: none;
+    }
+    .results tr {
+        border-bottom: var(--border);
+        padding: var(--space-8) 0;
+    }
+    .results td {
+        border: 0;
+    }
+}
+/* A kind, a city and the button do not fit side by side on a phone. */
+.research-results .runbox {
+    flex-wrap: wrap;
+}
+.research-results .runbox .input {
+    min-width: 0;
+    flex: 1;
+}
+
+/* Research: the five steps of a search, and the questions that need an answer. */
+.research-results .runsteps {
+    margin-bottom: var(--space-14);
+    flex-shrink: 0;
+}
+.runtabs {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-10);
+}
+.runsteps p {
+    margin: var(--space-8) 0 0;
+}
+/* The same card as the dashboard figures on the other agents' pages: white, rounded, teal on top. */
+.runstep {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    min-height: 5.25rem;
+    padding: var(--space-6);
+    background: var(--color-card);
+    border: var(--border);
+    border-top: var(--border-accent) solid var(--color-line);
+    border-radius: var(--radius-12);
+    color: var(--color-ink);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+.runstep:hover {
+    border-color: var(--color-teal);
+}
+/* The one whose dashboard is shown below. */
+.runstep.on {
+    border-color: var(--color-teal);
+    box-shadow: 0 0 0 2px var(--color-teal);
+}
+.runstep b {
+    flex: 1;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+}
+.runicon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: var(--radius-8);
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+}
+.runicon svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.runstep small {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    font-size: var(--text-12);
+    font-weight: var(--weight-semibold);
+    color: var(--color-mute);
+}
+.runstep-active {
+    background: var(--color-side);
+    border-color: var(--color-side);
+    border-top-color: var(--color-teal);
+    color: var(--color-on-side);
+}
+.runstep-active .runicon {
+    background: var(--color-teal);
+    color: var(--color-on-teal);
+}
+.runstep-active small {
+    color: var(--color-on-side);
+}
+.runstep-done {
+    border-top-color: var(--color-teal);
+}
+.runstep-done small {
+    color: var(--color-ok-text);
+}
+.runstep-done small::before {
+    content: '✓';
+}
+.runstep-failed {
+    border-color: var(--color-red);
+}
+.runstep-failed .runicon {
+    background: var(--color-red);
+    color: var(--color-card);
+}
+.runstep-failed small {
+    color: var(--color-red-text);
+}
+.runstep-failed small::before {
+    content: '✕';
+}
+.runspin {
+    width: var(--space-10);
+    height: var(--space-10);
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: runspin 0.8s linear infinite;
+}
+@keyframes runspin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .runspin {
+        animation: none;
+    }
+}
+.runform summary {
+    cursor: pointer;
+    font-size: var(--text-13);
+    color: var(--color-mute);
+}
+.runform .runbox {
+    margin-top: var(--space-8);
+}
+.chatsuggest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    padding: var(--space-8) var(--space-16) 0;
+}
+.approvals {
+    max-width: 100%;
+    flex-shrink: 0;
+}
+.approvals > .chip {
+    margin-top: var(--space-8);
+}
+.confirm {
+    min-width: 9rem;
+}
+.confirmall {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+
+/* Research: one output, and one question. A long list scrolls inside its card, under its heading. */
+.output {
+    display: flex;
+    flex-direction: column;
+    max-height: 32rem;
+    min-height: 0;
+}
+.output h3 {
+    margin: 0 0 var(--space-6);
+}
+.outputsum {
+    margin: 0 0 var(--space-8);
+    padding-bottom: var(--space-8);
+    border-bottom: var(--border);
+    font-size: var(--text-14);
+}
+.outputbody {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: var(--space-8);
+    font-size: var(--text-14);
+    overflow-wrap: anywhere;
+}
+.output ol {
+    padding-left: var(--space-18);
+    margin: 0;
+}
+.output li {
+    padding-bottom: var(--space-10);
+    margin-bottom: var(--space-10);
+    border-bottom: var(--border);
+}
+.output li:last-child {
+    border-bottom: 0;
+}
+.leadhead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+.leadsources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-12);
+}
+/* The title and tabs sit above the results only, so the chat starts at the top beside them. */
+.research {
+    grid-template-areas:
+        'head chat'
+        'results chat';
+    grid-template-rows: auto 1fr;
+    row-gap: 0;
+}
+.research-head {
+    grid-area: head;
+    min-width: 0;
+}
+.research-results {
+    grid-area: results;
+}
+.research-chat {
+    grid-area: chat;
+}
+.research-head .pagehead {
+    margin-bottom: var(--space-10);
+}
+.researchpage .chathead .chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+.viewtabs {
+    display: flex;
+    gap: var(--space-4);
+    margin-bottom: var(--space-12);
+    padding: var(--space-4);
+    border-radius: var(--radius-10);
+    background: var(--color-side);
+}
+.viewtabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-6);
+    padding: var(--space-4) var(--space-12);
+    border: 0;
+    border-radius: var(--radius-8);
+    background: transparent;
+    color: var(--color-on-side);
+    font: inherit;
+    font-size: var(--text-12);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.viewtabs button:hover {
+    background: var(--color-side-hover);
+}
+.viewtabs button.on {
+    background: var(--color-teal);
+    color: var(--color-on-teal);
+}
+.viewtabs :focus-visible {
+    outline-color: var(--color-on-side);
+    outline-offset: 0;
+}
+.viewtabs svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.output h4 {
+    margin: var(--space-4) 0 var(--space-8);
+    font-size: var(--text-14);
+}
+.searchlink {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-teal-text);
+    font: inherit;
+    font-weight: var(--weight-semibold);
+    text-align: left;
+    cursor: pointer;
+}
+/* On a desktop the page is exactly as tall as the window: only the results and the chat scroll. */
+@media (min-width: 1201px) {
+    .researchpage {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - var(--header-height) - var(--space-24) - var(--space-12));
+        min-height: 32rem;
+        margin-bottom: calc(var(--space-12) - var(--space-40));
+    }
+    .researchpage .research {
+        flex: 1;
+        min-height: 0;
+        align-items: stretch;
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+    .researchpage .research-results,
+    .researchpage .research-chat {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        position: static;
+    }
+    /* The dashboard takes the height that is left, and scrolls inside it. */
+    .researchpage .output {
+        flex: 1;
+        max-height: none;
+    }
+    .researchpage .research .chat {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+    }
+}
+/* Stacked: the chat tab keeps the chat above its results. The other tabs show their content first. */
+@media (max-width: 1200px) {
+    .research.view-chat {
+        grid-template-areas: 'head' 'chat' 'results';
+        grid-template-rows: none;
+    }
+    .research.view-dashboard,
+    .research.view-history {
+        grid-template-areas: 'head' 'results' 'chat';
+        grid-template-rows: none;
+    }
+    .research-chat {
+        margin-bottom: var(--space-16);
+    }
+}
+@media (max-width: 620px) {
+    .viewtabs button {
+        flex: auto;
+        padding: var(--space-6) var(--space-4);
+    }
+}
+/* A small laptop: the chat leaves less room, so tighter cards keep their landscape shape. */
+@media (min-width: 1201px) and (max-width: 1360px) {
+    .runtabs {
+        gap: var(--space-8);
+    }
+    .runstep {
+        padding: var(--space-6) var(--space-4);
+    }
+    .runstep b {
+        font-size: 0.625rem;
+    }
+}
+@media (max-width: 760px) {
+    .runtabs {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-6);
+    }
+    .runstep {
+        min-height: 0;
+        flex-direction: row;
+        padding: var(--space-6) var(--space-10);
+        text-align: left;
+        gap: var(--space-8);
+    }
+}
+.approvebuttons {
+    display: flex;
+    gap: var(--space-8);
+}
+.output h3 small {
+    font-weight: normal;
+}
+.output h4 {
+    margin: var(--space-14) 0 var(--space-8);
+}
+.tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--space-8);
+    margin: 0 0 var(--space-12);
+}
+.tiles > div {
+    border: var(--border);
+    border-top: var(--border-accent) solid var(--color-teal);
+    border-radius: var(--radius-10);
+    padding: var(--space-6) var(--space-10);
+}
+.tiles dt {
+    font-size: var(--text-12);
+    color: var(--color-mute);
+}
+.tiles dd {
+    margin: 0;
+    font-size: var(--text-20);
+    font-weight: var(--weight-bold);
+}
+.dashapproval:not(:empty) {
+    border: var(--border);
+    border-radius: var(--radius-10);
+    background: var(--color-teal-bg);
+    padding: var(--space-10) var(--space-12);
+    margin-bottom: var(--space-12);
+}
+.dashapproval p {
+    margin: 0 0 var(--space-6);
+}
+.dash .leadsources {
+    flex-direction: column;
+    gap: var(--space-4);
+}
+.dash td {
+    font-size: var(--text-13);
+}
+.dash .srclink {
+    white-space: nowrap;
+}
+.dash .ghost {
+    display: block;
+    margin-top: var(--space-6);
+}
+@media (max-width: 760px) {
+    .dash td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--text-12);
+        color: var(--color-mute);
+    }
 }
