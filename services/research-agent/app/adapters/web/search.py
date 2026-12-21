@@ -4,8 +4,11 @@ Returns result URLs and nothing else, on purpose. Titles and snippets are not ev
 company exists. Everything CargoFlow saves is read from the company's own website afterwards.
 """
 import asyncio
+import hashlib
+import json
 import time
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 import httpx
 
@@ -15,6 +18,7 @@ from app.adapters import ProviderAccessError, QuotaExhausted
 
 # SearXNG asks public search engines on our behalf. Searching slowly makes them less likely to block us.
 SECONDS_BETWEEN_SEARCHES = 6.0
+CACHE_SECONDS = 6 * 3600
 
 
 class SearXNGSearch:
@@ -24,14 +28,25 @@ class SearXNGSearch:
         client: httpx.AsyncClient | None = None,
         pause: float = SECONDS_BETWEEN_SEARCHES,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        redis: Any = None,
     ) -> None:
         if not base_url:
             raise ProviderAccessError("SEARXNG_URL is not set")
         self._url = base_url.rstrip("/") + "/search"
         self._client = client or httpx.AsyncClient(timeout=30.0, trust_env=False)
         self._pause, self._sleep, self._last = pause, sleep, None
+        self._redis = redis
 
     async def search(self, query: str, page: int) -> list[str]:
+        key = "cargoflow:research-agent:searxng:" + hashlib.sha256(f"{page}:{query}".encode()).hexdigest()
+        if self._redis is not None and (cached := await self._redis.get(key)):
+            return json.loads(cached)
+        urls = await self._ask(query, page)
+        if self._redis is not None and urls:
+            await self._redis.set(key, json.dumps(urls), ex=CACHE_SECONDS)
+        return urls
+
+    async def _ask(self, query: str, page: int) -> list[str]:
         if self._last is not None:
             await self._sleep(max(0.0, self._last + self._pause - time.monotonic()))
         self._last = time.monotonic()

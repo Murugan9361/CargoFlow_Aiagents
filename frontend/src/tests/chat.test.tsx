@@ -114,7 +114,7 @@ describe('ChatPanel actions', () => {
       target: { value: 'research tech companies' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    expect(await screen.findByText(/Run 7 started\. The page on the left was refreshed/)).toBeTruthy()
+    expect(await screen.findByText(/Run 7 started\. The page was refreshed/)).toBeTruthy()
     expect(spy).toHaveBeenCalledWith({ queryKey: ['research'] })
     vi.unstubAllGlobals()
   })

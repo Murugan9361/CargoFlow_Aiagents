@@ -139,7 +139,8 @@ def load_index(session: Session, adapter_mode: str) -> dedupe.DedupeIndex:
         .order_by(m.CompanyFound.id)
     ).scalars()
     for c in rows:
-        index.add(c.id, c.name, c.city, c.domain, c.gst_number, c.phone)
+        address = (((c.extra or {}).get("fields") or {}).get("address") or {}).get("value")
+        index.add(c.id, c.name, c.city, c.domain, c.gst_number, c.phone, address)
     return index
 
 
