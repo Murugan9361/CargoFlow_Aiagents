@@ -27,6 +27,7 @@ class Progress(BaseModel):
     language: str
     state: str
     sources: list[str]
+    created_at: datetime  # when the lead arrived
     updated_at: datetime
     # received, analysed, contacted, greeted, followed up, passed on
     steps: list[Step]
@@ -97,7 +98,8 @@ def _one(conv: m.Conversation, messages: list, event: m.OutboxEvent | None) -> P
 
     return Progress(
         id=conv.id, phone=conv.phone, name=conv.name, language=conv.language, state=conv.state,
-        sources=lead.get("sources") or [s for s in [lead.get("source")] if s], updated_at=conv.updated_at,
+        sources=lead.get("sources") or [s for s in [lead.get("source")] if s], created_at=conv.created_at,
+        updated_at=conv.updated_at,
         steps=["done", analysed, contacted, greeted, followed, passed],
         destination=destination, note=note, label=label,
         need=conv.answers.get("requirement") or conv.answers.get("product_interest"),

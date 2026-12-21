@@ -1504,3 +1504,276 @@ p {
 .lp-pass textarea {
     flex-basis: 100%;
 }
+
+/* WhatsApp workspace: a menu on top, one screen at a time, no page scrolling */
+.wa-app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-12);
+    height: calc(100vh - var(--header-height) - 120px);
+    min-height: 460px;
+}
+.wa-menu {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: var(--space-6);
+    padding: var(--space-10);
+    border-radius: var(--radius-12);
+    background: var(--color-side);
+    overflow: auto;
+}
+.wa-menu button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    border: 0;
+    border-radius: var(--radius-8);
+    padding: var(--space-8) var(--space-10);
+    background: transparent;
+    color: var(--color-side-text);
+    text-align: left;
+}
+.wa-menu button > span {
+    position: relative;
+}
+.wa-menu button.on {
+    color: var(--color-on-teal);
+    font-weight: var(--weight-semibold);
+}
+.wa-menu .wa-pick {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-8);
+    background: var(--color-teal);
+}
+.wa-main {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+.wa-view {
+    height: 100%;
+}
+.wa-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: var(--space-10);
+    margin-bottom: var(--space-12);
+}
+.wa-tiles button {
+    text-align: left;
+    border: var(--border);
+    border-top: 3px solid var(--color-teal);
+    border-radius: var(--radius-12);
+    background: var(--color-card);
+    padding: var(--space-12);
+}
+.wa-tiles b {
+    display: block;
+    font-size: var(--text-22);
+}
+.wa-bar {
+    display: grid;
+    grid-template-columns: 102px minmax(48px, 1fr) 24px;
+    align-items: center;
+    gap: var(--space-10);
+    margin: var(--space-10) 0;
+}
+.wa-bar div {
+    height: 12px;
+    border-radius: 99px;
+    background: var(--color-bg);
+    overflow: hidden;
+}
+.wa-bar i {
+    display: block;
+    height: 100%;
+    background: var(--color-teal);
+}
+.wa-bar.bad i {
+    background: var(--color-red);
+}
+.wa-split {
+    display: grid;
+    grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+    gap: var(--space-12);
+    height: 100%;
+}
+.wa-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-height: 0;
+}
+.wa-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+}
+.wa-list li button {
+    width: 100%;
+    margin-bottom: var(--space-6);
+    padding: var(--space-8) var(--space-10);
+    border: var(--border);
+    border-radius: var(--radius-8);
+    background: var(--color-card);
+    text-align: left;
+}
+.wa-list li button.on {
+    border-color: var(--color-teal);
+    background: var(--color-teal-bg);
+}
+.wa-detail {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+}
+.wa-detail .lp-lead {
+    margin: 0 0 var(--space-12);
+    background: var(--color-card);
+}
+@media (max-width: 900px) {
+    .wa-app,
+    .wa-split {
+        grid-template-columns: 1fr;
+        height: auto;
+    }
+}
+.wa-chat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+}
+.wa-msg {
+    max-width: 80%;
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-12);
+    background: var(--color-bg);
+    white-space: pre-line;
+    align-self: flex-end;
+}
+.wa-msg.in {
+    align-self: flex-start;
+    background: var(--color-teal-bg);
+}
+
+/* A narrow lead card shows the six stages in two rows instead of cutting them off */
+.wa-detail {
+    container-type: inline-size;
+}
+@container (max-width: 480px) {
+    .lp-steps {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .lp-step::before {
+        display: none;
+    }
+    .lp-outputs {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* On this page only, keep the chat panel inside the window so nothing scrolls */
+.app:has(.wa-app) .chat {
+    max-height: calc(100vh - var(--header-height) - 28px);
+}
+
+/* Live chat: messages fill the middle and scroll on their own; the input stays at the bottom */
+.wa-thread {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+}
+.wa-thread .wa-chat {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+}
+.wa-msg small {
+    display: block;
+    opacity: 0.7;
+}
+.wa-thread form {
+    display: flex;
+    gap: var(--space-8);
+}
+.wa-thread form .input {
+    flex: 1;
+    min-width: 0;
+}
+.wa-who {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+}
+.wa-who [aria-pressed='true'] {
+    border-color: var(--color-teal);
+    background: var(--color-teal-bg);
+}
+.wa-auto {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+}
+
+
+/* The menu is a bar along the top */
+.wa-menu button {
+    white-space: nowrap;
+}
+.wa-days {
+    min-height: 0;
+    overflow: auto;
+}
+.wa-days h4 {
+    position: sticky;
+    top: 0;
+    margin: 0;
+    padding: var(--space-6) 0;
+    background: var(--color-bg);
+    font-size: var(--text-13);
+}
+.wa-list .wa-days ul {
+    overflow: visible;
+}
+
+/* Two rows of numbers on the dashboard, kept short so the charts stay on screen */
+.wa-tiles {
+    margin-bottom: var(--space-8);
+}
+.wa-tiles button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-12);
+}
+.wa-sub {
+    margin: 0 0 var(--space-6);
+    font-size: var(--text-13);
+}
+
+/* Tighter charts on short windows, so the dashboard still fits */
+@media (max-height: 760px) {
+    .wa-view .grid2 .card {
+        padding: var(--space-10) var(--space-12);
+    }
+    .wa-view .grid2 h3 {
+        margin: 0 0 var(--space-6);
+    }
+    .wa-view .wa-bar {
+        margin: 0;
+        line-height: 1.3;
+    }
+}

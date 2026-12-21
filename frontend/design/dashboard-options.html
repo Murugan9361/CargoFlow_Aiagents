@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp Agent: dashboard designs</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; font: 13px/1.35 "Segoe UI", system-ui, sans-serif; background: #f4f8fb; color: #172b4d; }
+  header { background: #102a43; color: #fff; padding: 8px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header b { font-size: 15px; margin-right: 8px; }
+  header button { border: 1px solid #3a5573; background: none; color: #fff; padding: 6px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  header button.on { background: #16a6a1; border-color: #16a6a1; }
+  .about { padding: 6px 16px; color: #64748b; }
+  .design { flex: 1; min-height: 0; display: none; gap: 10px; padding: 0 16px 12px; }
+  .design.on { display: flex; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; flex: 1; }
+  .box { background: #fff; border: 1px solid #dce4ec; border-radius: 10px; padding: 10px; overflow: auto; min-height: 0; }
+  .box h4 { font-size: 13px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .kpi { background: #fff; border: 1px solid #dce4ec; border-top: 3px solid #16a6a1; border-radius: 10px; padding: 6px 10px; }
+  .kpi b { font-size: 20px; display: block; } .kpi small, .mut { color: #64748b; }
+  table { width: 100%; border-collapse: collapse; } td, th { text-align: left; padding: 5px 4px; border-bottom: 1px solid #eef2f6; }
+  th { color: #64748b; font-size: 11px; }
+  .pill { font-size: 11px; font-weight: 600; border-radius: 99px; padding: 1px 8px; background: #e3f5f4; color: #0b7773; white-space: nowrap; }
+  .pill.a { background: #fef5e3; color: #92500a; } .pill.g { background: #eceff3; color: #64748b; }
+  .btn { border: 1px solid #dce4ec; background: #fff; border-radius: 7px; padding: 4px 9px; font: inherit; }
+  .btn.p { background: #16a6a1; border-color: #16a6a1; color: #fff; }
+  .dots i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #16a6a1; margin-right: 3px; }
+  .dots i.n { background: #f59e0b; } .dots i.t { background: #dce4ec; }
+  .chat { width: 250px; flex: none; display: flex; flex-direction: column; }
+  .bubble { background: #f4f8fb; border-radius: 8px; padding: 8px; margin-bottom: 6px; }
+  .bubble.me { background: #e3f5f4; margin-left: 30px; }
+  .input { margin-top: auto; border: 1px solid #dce4ec; border-radius: 8px; padding: 8px; color: #64748b; }
+  .tabs { display: flex; gap: 4px; border-bottom: 2px solid #dce4ec; }
+  .tabs span { padding: 6px 14px; border-radius: 8px 8px 0 0; }
+  .tabs span.on { background: #16a6a1; color: #fff; }
+  .rail { width: 56px; flex: none; background: #015873; border-radius: 10px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 0; font-size: 10px; text-align: center; }
+  .item { border: 1px solid #eef2f6; border-radius: 8px; padding: 7px; margin-bottom: 6px; }
+  .item.on { border-color: #16a6a1; background: #f0fbfa; }
+  .board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; flex: 1; min-height: 0; }
+  .lane { background: #eaf0f6; border-radius: 10px; padding: 7px; overflow: auto; }
+  .lane h4 { font-size: 12px; margin-bottom: 6px; }
+  .tile { background: #fff; border-radius: 8px; padding: 7px; margin-bottom: 6px; border-left: 3px solid #16a6a1; }
+</style>
+<header>
+  <b>Dashboard designs</b>
+  <button class="on" data-d="1">A · Tabs</button>
+  <button data-d="2">B · Command centre</button>
+  <button data-d="3">C · Inbox</button>
+  <button data-d="4">D · Pipeline board</button>
+</header>
+<p class="about"></p>
+
+<div class="design on" id="v1">
+  <div class="col">
+    <div class="kpis"></div>
+    <div class="tabs"><span class="on">Leads</span><span>Today</span><span>Lead inputs</span><span>FAQs &amp; message</span><span>Reports</span></div>
+    <div class="box" style="flex:1"><table class="leads"></table></div>
+  </div>
+  <div class="box chat"></div>
+</div>
+
+<div class="design" id="v2">
+  <div class="col">
+    <div class="kpis"></div>
+    <div style="display:grid;grid-template-columns:1.5fr 1fr;grid-template-rows:1fr 1fr;gap:10px;flex:1;min-height:0">
+      <div class="box"><h4>Lead progress <span class="mut">64</span></h4><table class="leads"></table></div>
+      <div class="box"><h4>Morning briefing</h4><div class="brief"></div></div>
+      <div class="box"><h4>Messages sent per day</h4><svg viewBox="0 0 300 90" width="100%" height="80%" preserveAspectRatio="none"><polyline fill="none" stroke="#16a6a1" stroke-width="2.5" points="0,80 50,62 100,70 150,40 200,48 250,20 300,30"/></svg></div>
+      <div class="box"><h4>Win back quiet leads <span class="mut">18</span></h4><div class="quiet"></div></div>
+    </div>
+  </div>
+  <div class="box chat"></div>
+</div>
+
+<div class="design" id="v3">
+  <div class="rail"><span>💬<br>Inbox</span><span>☀️<br>Today</span><span>📥<br>Inputs</span><span>📊<br>Reports</span><span>⚙️<br>FAQs</span></div>
+  <div class="box" style="width:240px;flex:none"><h4>Leads <span class="mut">64</span></h4><div class="list"></div></div>
+  <div class="col">
+    <div class="box" style="flex:1">
+      <h4 style="font-size:16px">Asha Sample <span class="pill">Sent to Calling</span></h4>
+      <p class="mut">Ad Agent · 919000000001</p>
+      <p style="margin:12px 0" class="dots"><i></i><i></i><i></i><i></i><i></i><i></i> &nbsp;6 of 6 stages done</p>
+      <table><tr><th>Needs</th><th>Budget</th><th>Timeline</th><th>Consent</th></tr><tr><td>Garments</td><td>3 lakh</td><td>This week</td><td>Yes</td></tr></table>
+      <p class="bubble" style="margin-top:10px"><b>AI summary:</b> Wants to ship garments to Dubai this week.<br><b>Next step:</b> Call today.</p>
+      <div class="bubble">Hi Asha, what would you like to ship?</div><div class="bubble me">Garments to Dubai. Please call me.</div>
+    </div>
+    <div><button class="btn p">Open in WhatsApp</button> <button class="btn">Pass to Calling</button> <button class="btn">Pass to Handoff</button></div>
+  </div>
+  <div class="box chat"></div>
+</div>
+
+<div class="design" id="v4">
+  <div class="col">
+    <div class="kpis"></div>
+    <div class="board"></div>
+  </div>
+  <div class="box chat"></div>
+</div>
+
+<script>
+  const ABOUT = {
+    1: 'One section at a time, switched by tabs. Simplest and uncluttered.',
+    2: 'Numbers, leads, briefing, chart and win-back all on one screen. Each panel scrolls by itself.',
+    3: 'Pick a lead on the left and see everything about them beside it, like an email app.',
+    4: 'Leads as cards in columns by stage. Shows at a glance where they are stuck.',
+  };
+  const LEADS = [
+    ['Asha Sample', 6, 'Sent to Calling', ''], ['Ravi Sample', 6, 'Sent to Handoff', ''], ['Priya Sample', 4, 'Waiting', 'a'],
+    ['Kumar Sample', 4, 'Waiting', 'a'], ['Meena Sample', 3, 'Sending', 'a'], ['Nila Sample', 2, 'No consent', 'g'],
+    ['Arul Sample', 6, 'Sent to Calling', ''], ['Divya Sample', 4, 'Waiting', 'a'], ['Vimal Sample', 5, 'Follow-up', 'a'],
+    ['Sara Sample', 1, 'New', 'g'], ['John Sample', 6, 'Sent to Handoff', ''], ['Latha Sample', 3, 'Sending', 'a'],
+  ];
+  const dots = (n) => '<span class="dots">' + [0,1,2,3,4,5].map((i) => `<i class="${i < n ? '' : i === n ? 'n' : 't'}"></i>`).join('') + '</span>';
+  const pill = (l) => `<span class="pill ${l[3]}">${l[2]}</span>`;
+  const each = (sel, html) => document.querySelectorAll(sel).forEach((e) => (e.innerHTML = html));
+  each('.kpis', [['Leads', 64], ['Calls requested', 18], ['With a person', 12], ['Quiet', 18], ['Response rate', '81%']]
+    .map(([n, v]) => `<div class="kpi"><small>${n}</small><b>${v}</b></div>`).join(''));
+  each('.leads', '<tr><th>Lead</th><th>Stages</th><th>Status</th><th></th></tr>' + LEADS.map((l) =>
+    `<tr><td>${l[0]}</td><td>${dots(l[1])}</td><td>${pill(l)}</td><td><button class="btn">Open</button></td></tr>`).join(''));
+  each('.chat', '<h4>Chat with WhatsApp Agent</h4><div class="bubble me">Who should I contact first?</div><div class="bubble">Asha Sample: wants to start this week.</div><div class="bubble">Suggested: What does Asha need?</div><div class="input">Message the agent…</div>');
+  each('.brief', LEADS.slice(0, 5).map((l, i) => `<div class="item">${i + 1}. <b>${l[0]}</b> <span class="mut">· high interest</span></div>`).join(''));
+  each('.quiet', LEADS.slice(2, 6).map((l) => `<div class="item">${l[0]} <button class="btn">Write message</button></div>`).join(''));
+  each('.list', LEADS.map((l, i) => `<div class="item ${i ? '' : 'on'}"><b>${l[0]}</b><br>${dots(l[1])} ${pill(l)}</div>`).join(''));
+  each('.board', ['Input received', 'Analysed', 'Greeting sent', 'Follow-up', 'Calling / Handoff'].map((name, c) => {
+    const here = LEADS.filter((l) => Math.min(4, Math.max(0, l[1] - 2)) === c);
+    return `<div class="lane"><h4>${name} (${here.length})</h4>${here.map((l) => `<div class="tile"><b>${l[0]}</b><br>${pill(l)}</div>`).join('')}</div>`;
+  }).join(''));
+
+  const show = (d) => {
+    document.querySelectorAll('header button').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+    document.querySelectorAll('.design').forEach((v) => v.classList.toggle('on', v.id === 'v' + d));
+    document.querySelector('.about').textContent = ABOUT[d] + ' All data here is made up.';
+  };
+  document.querySelectorAll('header button').forEach((b) => (b.onclick = () => show(b.dataset.d)));
+  show(location.hash.slice(1) || '1');
+</script>
+</html>

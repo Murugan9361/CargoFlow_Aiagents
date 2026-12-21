@@ -35,6 +35,7 @@ def add(client: TestClient, phone: str, consent: bool) -> None:
 
 def only(client: TestClient) -> dict:
     (row,) = client.get("/progress").json()
+    assert row["created_at"]  # the dashboard counts new leads by this
     return row
 
 

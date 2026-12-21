@@ -1,16 +1,16 @@
-/** Each lead's way through the WhatsApp Agent. The ticks come from stored data, not from clicks. */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+/** One lead's way through the WhatsApp Agent. The ticks come from stored data, not from clicks. */
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { gateway } from '../api/client'
 import { sourceName } from '../api/leadInputs'
-import { useLeadFilter } from '../api/leadFilter'
 import { WhatsAppLink } from './WhatsAppLink'
-import { ALL_LEADS, filterLeads, type WhatsAppConversation } from '../api/whatsapp'
+import type { WhatsAppConversation } from '../api/whatsapp'
 
 type Step = 'done' | 'now' | 'skipped' | 'todo'
 
 export interface Progress extends WhatsAppConversation {
   sources: string[]
+  created_at: string
   steps: Step[]
   destination: 'calling' | 'handoff' | null
   note: string | null
@@ -46,7 +46,6 @@ const OUTPUTS = [
   ['calling', 'Calling Agent'],
   ['handoff', 'Handoff Agent'],
 ] as const
-const PAGE = 5
 
 function tone(lead: Progress): string {
   if (['declined', 'opted_out', 'new'].includes(lead.state) && !lead.destination) return 'grey'
@@ -141,117 +140,68 @@ function MessageMyself({ lead }: { lead: Progress }) {
   )
 }
 
-export function LeadProgress() {
-  const [filter, set] = useLeadFilter()
-  const [shown, setShown] = useState(PAGE)
-  const query = useQuery({
-    queryKey: ['whatsapp-progress'],
-    refetchInterval: 5_000,
-    queryFn: () => gateway.pending<Progress[]>('/api/whatsapp/progress'),
-  })
-  const matching = filterLeads(query.data ?? [], filter) as Progress[]
-  const filtered = filter.status !== 'all' || filter.language !== 'any' || !!filter.search?.trim()
-
+/** Everything about one lead: stages, details, where it went and what you can do. */
+export function LeadCard({ lead }: { lead: Progress }) {
   return (
-    <section className="card" aria-label="Lead progress">
-      <h3>Lead progress{query.data ? ` (${matching.length})` : ''}</h3>
-      <div className="flowpick">
-        <input
-          className="input"
-          type="search"
-          aria-label="Find a lead"
-          placeholder="Find a lead by name or phone"
-          value={filter.search ?? ''}
-          onChange={(e) => {
-            setShown(PAGE)
-            set({ search: e.target.value })
-          }}
-        />
-        {filtered && (
-          <button type="button" className="chip" onClick={() => set(ALL_LEADS)}>
-            Show all leads
-          </button>
-        )}
+    <div className="lp-lead">
+      <div className="lp-head">
+        <div>
+          <b>{lead.name ?? lead.phone}</b>{' '}
+          <span className="small mut">· {lead.sources.map(sourceName).join(' + ') || 'Direct message'}</span>
+        </div>
+        <div className="lp-tags">
+          {lead.interest && <span className={`lp-pill ${lead.interest}`}>{HEAT[lead.interest]}</span>}
+          <span className={`lp-pill ${tone(lead)}`}>{lead.label}</span>
+        </div>
       </div>
-      {query.isError && <p className="small mut">The lead progress could not be loaded.</p>}
-      {query.data && matching.length === 0 && (
-        <p className="small mut">{filtered ? 'No leads match this filter.' : 'No leads yet.'}</p>
-      )}
-      <ul className="lp-list">
-        {matching.slice(0, shown).map((lead) => (
-          <li key={lead.id} className="lp-lead">
-            <div className="lp-head">
-              <div>
-                <b>{lead.name ?? lead.phone}</b>{' '}
-                <span className="small mut">
-                  · {lead.sources.map(sourceName).join(' + ') || 'Direct message'}
-                </span>
-              </div>
-              <div className="lp-tags">
-                {lead.interest && <span className={`lp-pill ${lead.interest}`}>{HEAT[lead.interest]}</span>}
-                <span className={`lp-pill ${tone(lead)}`}>{lead.label}</span>
-              </div>
-            </div>
-            <ol className="lp-steps">
-              {lead.steps.map((step, i) => (
-                <li
-                  key={STAGES[i]}
-                  className={`lp-step ${step}`}
-                  aria-label={`${STAGES[i]}: ${STEP_WORDS[step]}`}
-                >
-                  <span className="lp-dot" aria-hidden="true">
-                    {mark(step, i)}
-                  </span>
-                  {STAGES[i]}
-                </li>
-              ))}
-            </ol>
-            <dl className="lp-facts">
-              {[
-                ['Needs', lead.need ?? '—'],
-                ['Budget', lead.budget ?? '—'],
-                ['Timeline', lead.timeline ?? '—'],
-                ['WhatsApp consent', yesNo(lead.consent)],
-                ['Follow-up consent', yesNo(lead.followup_consent)],
-              ].map(([term, value]) => (
-                <div key={term}>
-                  <dt className="small mut">{term}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {(lead.summary || lead.next_step) && (
-              <div className="lp-ai small">
-                {lead.summary && (
-                  <p>
-                    <b>AI summary:</b> {lead.summary}
-                  </p>
-                )}
-                {lead.next_step && (
-                  <p>
-                    <b>Suggested next step:</b> {lead.next_step}
-                  </p>
-                )}
-              </div>
-            )}
-            <div className="lp-outputs">
-              {OUTPUTS.map(([key, title]) => (
-                <div key={key} className={`lp-out ${lead.destination === key ? 'on' : ''}`}>
-                  <b>{title}</b>
-                  <div className="small mut">{lead.destination === key ? lead.note : 'Not sent'}</div>
-                </div>
-              ))}
-            </div>
-            <MessageMyself lead={lead} />
-            <PassButtons lead={lead} />
+      <ol className="lp-steps">
+        {lead.steps.map((step, i) => (
+          <li key={STAGES[i]} className={`lp-step ${step}`} aria-label={`${STAGES[i]}: ${STEP_WORDS[step]}`}>
+            <span className="lp-dot" aria-hidden="true">
+              {mark(step, i)}
+            </span>
+            {STAGES[i]}
           </li>
         ))}
-      </ul>
-      {matching.length > shown && (
-        <button type="button" className="ghost" onClick={() => setShown(shown + PAGE)}>
-          Show more leads ({matching.length - shown} left)
-        </button>
+      </ol>
+      <dl className="lp-facts">
+        {[
+          ['Needs', lead.need ?? '—'],
+          ['Budget', lead.budget ?? '—'],
+          ['Timeline', lead.timeline ?? '—'],
+          ['WhatsApp consent', yesNo(lead.consent)],
+          ['Follow-up consent', yesNo(lead.followup_consent)],
+        ].map(([term, value]) => (
+          <div key={term}>
+            <dt className="small mut">{term}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {(lead.summary || lead.next_step) && (
+        <div className="lp-ai small">
+          {lead.summary && (
+            <p>
+              <b>AI summary:</b> {lead.summary}
+            </p>
+          )}
+          {lead.next_step && (
+            <p>
+              <b>Suggested next step:</b> {lead.next_step}
+            </p>
+          )}
+        </div>
       )}
-    </section>
+      <div className="lp-outputs">
+        {OUTPUTS.map(([key, title]) => (
+          <div key={key} className={`lp-out ${lead.destination === key ? 'on' : ''}`}>
+            <b>{title}</b>
+            <div className="small mut">{lead.destination === key ? lead.note : 'Not sent'}</div>
+          </div>
+        ))}
+      </div>
+      <MessageMyself lead={lead} />
+      <PassButtons lead={lead} />
+    </div>
   )
 }
