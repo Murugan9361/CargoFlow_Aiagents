@@ -1,0 +1,91 @@
+{
+  "id": "sample_freight",
+  "name": "Freight forwarder (sample)",
+  "company": {
+    "name": "Example Freight Co",
+    "tagline": "Cargo and customs support",
+    "sells": "Freight forwarding, customs clearance support and cargo handling for sea and air shipments.",
+    "icp": "Exporters and importers, customs house agents and logistics firms in South India that ship regularly.",
+    "regions": [
+      "Chennai",
+      "Tamil Nadu",
+      "South India"
+    ],
+    "languages": [
+      "English",
+      "Tamil"
+    ]
+  },
+  "knowledge_files": [],
+  "scorecard": [
+    {
+      "key": "business_fit",
+      "label": "Business fit",
+      "weight": 25,
+      "hint": "Does the company match the target customer?"
+    },
+    {
+      "key": "contact_role",
+      "label": "Contact role",
+      "weight": 15,
+      "hint": "Is the contact a decision maker or influencer?"
+    },
+    {
+      "key": "company_size",
+      "label": "Company size",
+      "weight": 15,
+      "hint": "Is the size in the range we serve?"
+    },
+    {
+      "key": "pain_need",
+      "label": "Pain / need",
+      "weight": 20,
+      "hint": "Did they describe a problem we solve?"
+    },
+    {
+      "key": "timeline",
+      "label": "Timeline",
+      "weight": 15,
+      "hint": "Do they plan to act soon?"
+    },
+    {
+      "key": "budget_fit",
+      "label": "Budget fit",
+      "weight": 10,
+      "hint": "Does their budget signal fit? Never ask for a number."
+    }
+  ],
+  "owner_rules": [
+    {
+      "when": "lead is in Chennai or anywhere in Tamil Nadu",
+      "owner": "Chennai team"
+    },
+    {
+      "when": "any other region",
+      "owner": "Sales team (round robin)"
+    }
+  ],
+  "sample_leads": [
+    {
+      "company": "Sample Textile Exports",
+      "contact": "Asha R",
+      "role": "Logistics Manager",
+      "city": "Tiruppur",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Spices Trading",
+      "contact": "Kumar S",
+      "role": "Director",
+      "city": "Kochi",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Auto Parts Ltd",
+      "contact": "Meena P",
+      "role": "Import Head",
+      "city": "Chennai",
+      "note": "fictional sample lead"
+    }
+  ]
+}

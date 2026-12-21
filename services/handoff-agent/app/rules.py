@@ -146,6 +146,7 @@ def build_brief(data: dict[str, Any]) -> dict[str, Any]:
         "pains_in_their_words": pains or [NOT_GIVEN],
         "recording_link": _text(data.get("recording_link")),
         "next_step": _text(data.get("next_step")),
+        "language": _text(data.get("language")),
         "pricing": "Not discussed by the agent. The salesperson handles pricing.",
     }
 

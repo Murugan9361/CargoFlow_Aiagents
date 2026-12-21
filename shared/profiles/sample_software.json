@@ -1,0 +1,89 @@
+{
+  "id": "sample_software",
+  "name": "B2B software company (sample)",
+  "company": {
+    "name": "Example Software",
+    "tagline": "Run operations without the spreadsheets",
+    "sells": "A cloud tool that helps operations teams plan work, track tasks and report progress in one place.",
+    "icp": "Operations and delivery heads at companies with 50 to 500 staff that still run work on spreadsheets and chat.",
+    "regions": [
+      "India",
+      "Middle East"
+    ],
+    "languages": [
+      "English"
+    ]
+  },
+  "knowledge_files": [],
+  "scorecard": [
+    {
+      "key": "business_fit",
+      "label": "Business fit",
+      "weight": 20,
+      "hint": "Does the company match the target customer?"
+    },
+    {
+      "key": "contact_role",
+      "label": "Contact role",
+      "weight": 15,
+      "hint": "Is the contact a decision maker or influencer?"
+    },
+    {
+      "key": "company_size",
+      "label": "Company size",
+      "weight": 10,
+      "hint": "Is the size in the range we serve?"
+    },
+    {
+      "key": "pain_need",
+      "label": "Pain / need",
+      "weight": 25,
+      "hint": "Did they describe a problem we solve?"
+    },
+    {
+      "key": "timeline",
+      "label": "Timeline",
+      "weight": 10,
+      "hint": "Do they plan to act soon?"
+    },
+    {
+      "key": "budget_fit",
+      "label": "Budget fit",
+      "weight": 20,
+      "hint": "Does their budget signal fit? Never ask for a number."
+    }
+  ],
+  "owner_rules": [
+    {
+      "when": "company has more than 200 staff",
+      "owner": "Enterprise sales"
+    },
+    {
+      "when": "any other company",
+      "owner": "Sales team (round robin)"
+    }
+  ],
+  "sample_leads": [
+    {
+      "company": "Sample Clinics Group",
+      "contact": "Ravi K",
+      "role": "Operations Head",
+      "city": "Bengaluru",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Retail Chain",
+      "contact": "Nisha T",
+      "role": "COO",
+      "city": "Mumbai",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Services Ltd",
+      "contact": "Omar H",
+      "role": "Delivery Director",
+      "city": "Dubai",
+      "note": "fictional sample lead"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ describe('agent flow config', () => {
         'outreach>whatsapp',
         'whatsapp>calling',
         'calling>qualifier',
+        'calling>nurture',
         'qualifier>handoff',
         'qualifier>nurture',
         'nurture>qualifier',
@@ -24,7 +25,7 @@ describe('agent flow config', () => {
     expect(escalation.sort()).toEqual(
       ['calling>handoff', 'nurture>handoff', 'outreach>handoff', 'whatsapp>handoff'].sort(),
     )
-    expect(pairs).toHaveLength(14)
+    expect(pairs).toHaveLength(15)
   })
   it('only connects nodes that exist', () => {
     const ids = new Set(FLOW.nodes.map((n) => n.id))

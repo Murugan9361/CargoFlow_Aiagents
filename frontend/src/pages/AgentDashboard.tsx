@@ -7,7 +7,11 @@ import { WorkItems } from '../components/WorkItems'
 import { Kpi } from '../components/Kpi'
 import { PageHead } from '../components/PageHead'
 import { Empty, ErrorState, Loading } from '../components/States'
+import { AgentWorkspace, WORKSPACES } from '../components/workspaces'
+import { CallingWorkspace } from '../components/CallingWorkspace'
+import { FlowWorkspace } from '../components/FlowWorkspace'
 import { WhatsAppWorkspace } from '../components/WhatsAppWorkspace'
+import { useWorkspace } from '../api/workspace'
 import { chart, color } from '../design/tokens'
 
 const tick = { fontSize: chart.fontSize, fill: color.mute }
@@ -21,6 +25,7 @@ export function AgentDashboard() {
   const agent = AGENTS.find((a) => a.id === id)
   const query = useAgentDashboard(id ?? '', !!agent)
   const health = useAgentsHealth()
+  const flow = useWorkspace(id ?? '')
   if (!agent) return <Navigate to="/agents" replace />
 
   const h = health.data?.agents.find((x) => x.service === agent.service)
@@ -41,6 +46,48 @@ export function AgentDashboard() {
           <span className={`st ${tone}`}>{status}</span>
         </div>
         <WhatsAppWorkspace reports={<Reports data={d} />} drafts={<WorkItems agent={agent.id} />} />
+      </>
+    )
+
+  const ws = flow.data
+  if (ws?.configured && agent.id === 'calling')
+    return (
+      <>
+        <div className="agentbar">
+          <b>{agent.name}</b>
+          <span className={`st ${tone}`}>{status}</span>
+        </div>
+        <CallingWorkspace data={ws} />
+      </>
+    )
+  if (ws?.configured && WORKSPACES[agent.id])
+    return (
+      <>
+        <div className="agentbar">
+          <b>{agent.name}</b>
+          <span className={`st ${tone}`}>{status}</span>
+        </div>
+        <AgentWorkspace agent={agent.id} data={ws} tabs={WORKSPACES[agent.id](ws)} />
+      </>
+    )
+  if (ws?.configured)
+    return (
+      <>
+        <Link className="back" to="/agents">
+          ← All agents
+        </Link>
+        <PageHead title={`${ws.number ?? ''} · ${ws.title ?? agent.name}`} subtitle={ws.subtitle ?? ''} />
+        <div className="agentbar">
+          <span className={`st ${tone}`}>{status}</span>
+          <span className="small mut">{h?.latency_ms != null ? `Health check ${Math.round(h.latency_ms)} ms` : ''}</span>
+        </div>
+        <FlowWorkspace data={ws} />
+        {ws.work.total > 0 && (
+          <details className="card">
+            <summary>Made in chat ({ws.work.draft} waiting for approval)</summary>
+            <WorkItems agent={agent.id} />
+          </details>
+        )}
       </>
     )
 

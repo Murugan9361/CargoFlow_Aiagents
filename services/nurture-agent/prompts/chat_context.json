@@ -8,11 +8,11 @@
     "apollo_email"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
-      "user": "Lead replied: we start shipping to Singapore next month",
+      "user": "Lead replied: we are ready to look at this next month",
       "assistant": "Passing the reply to the Qualifier to re-score."
     }
   ]

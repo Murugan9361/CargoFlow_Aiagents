@@ -11,6 +11,7 @@ from cargoflow_shared.logging import CorrelationIdMiddleware, configure_logging
 
 from app.config import SERVICE_NAME
 from app.kit import kit
+from app.routers import router
 
 _engine: Engine | None = None
 
@@ -35,4 +36,5 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title=f"CargoFlow {SERVICE_NAME}", version="0.1.0", lifespan=lifespan)
 app.add_middleware(CorrelationIdMiddleware)
 app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready}))
+app.include_router(router)
 install(kit, app)

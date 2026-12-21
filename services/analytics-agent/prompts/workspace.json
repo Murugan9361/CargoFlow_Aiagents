@@ -1,0 +1,47 @@
+{
+  "number": 10,
+  "title": "Analytics Agent",
+  "subtitle": "Reads every stage and posts the funnel to Slack each Monday",
+  "inputs": [
+    {
+      "name": "CRM / Lead Record",
+      "note": "Status • score • owner • timestamps",
+      "external": true
+    },
+    {
+      "name": "Agents 1 to 9",
+      "note": "Stage logs: leads, replies, calls, handoffs, drafts",
+      "external": true
+    }
+  ],
+  "steps": [
+    "Counts leads at every stage of the funnel",
+    "Tracks conversion and drop-off between stages",
+    "Checks handoff speed against the 15-minute rule",
+    "Shows which source and agent perform best",
+    "Posts the funnel to Slack every Monday"
+  ],
+  "outputs": [
+    {
+      "name": "Slack: weekly funnel",
+      "note": "Posted every Monday for the sales team",
+      "work_kind": "report"
+    },
+    {
+      "name": "Fix list",
+      "note": "Weak stages and slow handoffs highlighted",
+      "work_kind": "report"
+    }
+  ],
+  "rule": {
+    "title": "Read only",
+    "text": "Analytics reads data and reports; it never contacts leads."
+  },
+  "tools": [
+    "Scheduler",
+    "CRM reports",
+    "Slack",
+    "Conversation logs"
+  ],
+  "outcome": "one weekly view of the funnel • clear weak spots • better decisions"
+}

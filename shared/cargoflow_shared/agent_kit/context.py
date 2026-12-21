@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from cargoflow_shared.flow import FlowConfig, effective_mode
 from cargoflow_shared.paths import shared_file
+from cargoflow_shared.profile import BusinessProfile, active_profile
 
 FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
 
@@ -31,13 +32,25 @@ class ContextPatch(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
-def base_rules(agent_id: str | None = None) -> str:
-    """The locked rules. An agent with its own prompts/base_rules.<agent>.md gets that instead."""
+def base_rules(agent_id: str | None = None, profile: BusinessProfile | None = None) -> str:
+    """The locked rules, filled from the active Business Profile.
+
+    An agent with its own prompts/base_rules.<agent>.md gets that instead. Lines that start with
+    [india] are the India compliance rules: kept when the profile has them on, dropped when off.
+    """
+    profile = profile or active_profile()
     path = shared_file("prompts", "base_rules.md")
     if agent_id and (own := path.with_name(f"base_rules.{agent_id}.md")).is_file():
         path = own
-    text = path.read_text("utf-8")
-    return re.sub(r"<!--.*?-->\n?", "", text, flags=re.S).strip()
+    text = re.sub(r"<!--.*?-->\n?", "", path.read_text("utf-8"), flags=re.S)
+    kept = []
+    for line in text.splitlines():
+        if line.startswith("- [india] "):
+            if not profile.compliance.india:
+                continue
+            line = "- " + line[len("- [india] "):]
+        kept.append(line)
+    return profile.fill("\n".join(kept)).strip()
 
 
 def load_starter(prompt_dir: Path) -> ContextContent:
@@ -71,7 +84,10 @@ def render_system(
     flow: FlowConfig,
     edge_modes: dict[str, str] | None = None,
     actions: list[Any] | None = None,
+    profile: BusinessProfile | None = None,
 ) -> str:
+    profile = profile or active_profile()
+
     def edge_line(e: Any) -> str:
         target = flow.node(e.to)
         mode = (
@@ -88,10 +104,11 @@ def render_system(
     )
     system = content.system_prompt.replace("{{agent_name}}", agent_name)
     system = system.replace("{{allowed_next}}", next_text).replace("{{inputs_from}}", from_text)
-    sections = [system]
+    system = profile.fill(system)
+    sections = [system, profile.prompt_section()]
     if content.rules:
-        sections.append("## Rules for this agent\n" + "\n".join(f"- {r}" for r in content.rules))
-    sections.append("## Locked rules (every agent, not editable)\n" + base_rules(agent_id))
+        sections.append(profile.fill("## Rules for this agent\n" + "\n".join(f"- {r}" for r in content.rules)))
+    sections.append("## Locked rules (every agent, not editable)\n" + base_rules(agent_id, profile))
     if content.allowed_tools:
         sections.append("## Tools (listed for planning only: NOT connected, you cannot call them and must never invent their results)\n" + "\n".join(f"- {t}" for t in content.allowed_tools))
     if actions:
@@ -114,5 +131,5 @@ def render_system(
         shown = "\n\n".join(
             f"User: {e.get('user', '')}\nAgent: {e.get('assistant', '')}" for e in content.examples
         )
-        sections.append("## Examples\n" + shown)
+        sections.append(profile.fill("## Examples\n" + shown))
     return "\n\n".join(sections)

@@ -8,12 +8,12 @@
     "calendar"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
-      "user": "Call notes: lead asked for a call about monthly sea freight to Colombo",
-      "assistant": "Hello, I am CargoFlow's AI assistant. I have the business type, role and timeline. Size and budget fit are missing, so I will mark them unknown. Passing the notes to the Qualifier."
+      "user": "Call notes: lead asked for a call about getting started",
+      "assistant": "Hello, I am {{company_name}}'s AI assistant. I have the business fit, role and timeline from the call. Size and budget fit are missing, so I will mark them unknown. Passing the notes to the Qualifier."
     }
   ]
 }

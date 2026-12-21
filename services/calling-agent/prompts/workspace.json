@@ -1,0 +1,56 @@
+{
+  "number": 5,
+  "title": "Calling Agent",
+  "subtitle": "Follow-up call for leads who asked to talk, only with consent",
+  "inputs": [
+    {
+      "name": "WhatsApp Agent",
+      "note": "Lead said \"wants a call\" • consent flag • chat summary",
+      "agents": [
+        "whatsapp"
+      ]
+    },
+    {
+      "name": "Calendar",
+      "note": "Free slots • lead's preferred callback time",
+      "external": true
+    }
+  ],
+  "steps": [
+    "Checks calling permission before every dial",
+    "Calls in the business's languages using the voice tool",
+    "Confirms needs, budget, timeline and decision maker",
+    "Books or moves the callback slot in Calendar",
+    "Writes call summary and outcome to the CRM"
+  ],
+  "outputs": [
+    {
+      "name": "Qualifier Agent",
+      "note": "Call summary → lead gets scored",
+      "agent": "qualifier"
+    },
+    {
+      "name": "Handoff Agent (escalate)",
+      "note": "Price, demo, contract, person, upset or two unanswered questions",
+      "agent": "handoff",
+      "escalation": true
+    },
+    {
+      "name": "Nurture Agent",
+      "note": "No permission or no answer → do not call",
+      "agent": "nurture"
+    }
+  ],
+  "rule": {
+    "title": "Calling permission check",
+    "text": "Call only when the lead has consented or requested a callback.",
+    "alert": "No permission? → Nurture / do not call"
+  },
+  "tools": [
+    "Sarvam voice",
+    "Google Calendar",
+    "Event orchestration",
+    "CRM updates"
+  ],
+  "outcome": "consented calls only • booked callbacks • call summary on every lead"
+}

@@ -1,0 +1,44 @@
+{
+  "number": 9,
+  "title": "Closing Agent",
+  "subtitle": "Prepares the paperwork so the salesperson can close faster",
+  "inputs": [
+    {
+      "name": "Handoff Agent",
+      "note": "Qualified lead, chat summary and score",
+      "agents": [
+        "handoff"
+      ]
+    },
+    {
+      "name": "Salesperson",
+      "note": "Request for a proposal, quote or contract",
+      "external": true
+    }
+  ],
+  "steps": [
+    "Reads the lead's needs from the CRM and chats",
+    "Drafts the proposal or contract in Google Docs",
+    "Fills in lead details and agreed scope",
+    "Never sends anything to the lead itself",
+    "Leaves price and terms for the human to set"
+  ],
+  "outputs": [
+    {
+      "name": "Salesperson (human)",
+      "note": "Draft ready to review, edit and send for signature",
+      "work_kind": "proposal"
+    }
+  ],
+  "rule": {
+    "title": "Human approves",
+    "text": "The salesperson sets the price and gets the signature."
+  },
+  "tools": [
+    "Claude",
+    "Google Docs",
+    "CRM data",
+    "Approved templates"
+  ],
+  "outcome": "drafts in minutes • consistent documents • humans keep control of price"
+}

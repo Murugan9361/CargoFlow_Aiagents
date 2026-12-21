@@ -7,6 +7,7 @@ NORMAL = {
     "ad>whatsapp",
     "whatsapp>calling",
     "calling>qualifier",
+    "calling>nurture",
     "qualifier>handoff",
     "qualifier>nurture",
     "nurture>qualifier",
@@ -16,11 +17,11 @@ NORMAL = {
 ESCALATION = {"whatsapp>handoff", "calling>handoff", "outreach>handoff", "nurture>handoff"}
 
 
-def test_flow_matches_the_image_plus_the_four_approved_escalations() -> None:
+def test_flow_matches_the_diagrams_plus_the_four_approved_escalations() -> None:
     flow = load_flow()
     assert {e.key for e in flow.edges if e.kind == "normal"} == NORMAL
     assert {e.key for e in flow.edges if e.kind == "escalation"} == ESCALATION
-    assert len(flow.edges) == 14
+    assert len(flow.edges) == 15
 
 
 def test_analytics_has_no_outgoing_connection_and_closing_has_no_input() -> None:

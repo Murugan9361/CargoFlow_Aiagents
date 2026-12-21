@@ -4,10 +4,17 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from cargoflow_shared.agent_kit import AgentKit, AgentSpec, draft_action
+from cargoflow_shared.agent_kit import AgentKit, AgentSpec, call_permission_action, draft_action
 
 from app.config import SERVICE_NAME
 from app.db import Base
+
+class CallPermission(BaseModel):
+    lead_id: str | None = Field(default=None, description="Lead id if the user gave one.")
+    consent: bool | None = Field(default=None, description="True only if consent is on record. Leave unset if unknown.")
+    asked_for_call: bool | None = Field(default=None, description="True only if the lead asked for a call or callback.")
+    dnd: bool | None = Field(default=None, description="True if the lead is on the Do Not Disturb list.")
+
 
 class CallScript(BaseModel):
     lead_id: str | None = Field(default=None, description="Lead id if the user gave one.")
@@ -21,7 +28,10 @@ spec = AgentSpec(
     service=SERVICE_NAME,
     name="Calling Agent",
     prompt_dir=Path(__file__).resolve().parents[1] / "prompts",
-    actions=[draft_action(lambda: kit, name="save_call_script", kind="call_script", description="Save a call script as a draft for approval. No call is made.", params=CallScript, title=lambda a: "Call script", noun="Call script")],
+    actions=[
+        call_permission_action(lambda: kit, CallPermission),
+        draft_action(lambda: kit, name="save_call_script", kind="call_script", description="Save a call script as a draft for approval. No call is made.", params=CallScript, title=lambda a: "Call script", noun="Call script"),
+    ],
     tools=["sarvam_voice", "calendar"],
 )
 kit = AgentKit(spec, Base)

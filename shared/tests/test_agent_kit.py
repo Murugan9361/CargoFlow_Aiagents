@@ -392,7 +392,7 @@ def test_a_failed_publish_is_kept_and_retried_without_blocking_the_sender() -> N
 def test_starter_context_is_a_published_draft_to_review(research: Rig) -> None:
     c = research.client.get("/agent/context").json()
     assert c["starter_not_reviewed"] is True and c["published"]["version"] == 1
-    assert c["published"]["content"]["knowledge_files"] == ["cargoflow_kb.md"]
+    assert c["published"]["content"]["knowledge_files"] == ["example_kb.md"]
     assert "pricing_mode = handoff_only" in c["locked_rules"]
 
 
@@ -401,7 +401,7 @@ def test_prompt_lists_the_allowed_next_agents_from_the_flow_file() -> None:
     assert (
         "Handoff Agent (`handoff`): score 70+" in text and "Nurture Agent (`nurture`): score below 70" in text
     )
-    assert "Business type" in text or "business type (max 20)" in text
+    assert "Scorecard (total 100)" in text and "Business fit" in text
     assert "pricing_mode = handoff_only" in text and "answer only from the knowledge base" in text
     assert "Locked rules" in text
 
@@ -409,7 +409,7 @@ def test_prompt_lists_the_allowed_next_agents_from_the_flow_file() -> None:
 @pytest.mark.parametrize("agent", ["whatsapp", "calling"])
 def test_voice_and_whatsapp_prompts_carry_the_ai_disclosure_line(agent: str) -> None:
     text = Rig(agent).client.get("/agent/context/preview").json()["system"]
-    assert "Hello, I am CargoFlow's AI assistant." in text
+    assert "Hello, I am Example Software's AI assistant." in text
 
 
 @pytest.mark.parametrize(
@@ -432,7 +432,7 @@ def test_every_agent_has_a_complete_starter_context(agent: str) -> None:
     view = rig.client.get("/agent/context").json()
     text = rig.client.get("/agent/context/preview").json()["system"]
     assert view["starter_not_reviewed"] and view["published"]["content"]["starter"] is True
-    for needle in ("cargo", "handoff_only", "knowledge base", "Hand over to a human", "AI assistant", "{{"):
+    for needle in ("Business profile", "handoff_only", "knowledge base", "Hand over to a human", "AI assistant", "{{"):
         assert (needle in text) is (needle != "{{"), needle
 
 
@@ -563,12 +563,7 @@ def with_work_actions(agent: str) -> Rig:
         message: str
 
     class Score(BaseModel):
-        business_type: int
-        contact_role: int
-        size: int
-        pain: int
-        timeline: int
-        budget_fit: int
+        factors: dict[str, int]
 
     class Brief(BaseModel):
         summary: str
@@ -611,19 +606,19 @@ def test_a_draft_with_a_price_is_refused_and_not_saved() -> None:
 
 def test_the_score_total_and_route_are_worked_out_by_code_not_the_model() -> None:
     rig = with_work_actions("qualifier")
-    # The model claims 10 and a route to closing; the factors add up to 77 so the route must be handoff.
+    # The model claims 10 and a route to closing; the factors clamp to the scorecard maxima and add up to 71 so the route must be handoff.
     rig.replies.append({"summary": "Scored", "score": 10, "suggested_next": "closing", "action": {
         "name": "score_lead",
-        "args": {"business_type": 18, "contact_role": 20, "size": 12, "pain": 12, "timeline": 15, "budget_fit": 0},
+        "args": {"factors": {"business_fit": 22, "contact_role": 15, "company_size": 12, "pain_need": 16, "timeline": 15}},
     }})
     result = data(rig.say(rig.session(), "score it"), "result")
-    assert result["score"] == 77 and result["suggested_next"] == "handoff"
+    assert result["score"] == 71 and result["suggested_next"] == "handoff"
 
 
 def test_a_low_score_goes_to_the_long_nurture_track() -> None:
     rig = with_work_actions("qualifier")
     rig.replies.append({"summary": "Scored", "action": {"name": "score_lead", "args": {
-        "business_type": 5, "contact_role": 5, "size": 5, "pain": 5, "timeline": 5, "budget_fit": 0}}})
+        "factors": {"business_fit": 5, "contact_role": 5, "company_size": 5, "pain_need": 5, "timeline": 5}}}})
     result = data(rig.say(rig.session(), "score it"), "result")
     assert result["score"] == 25 and result["suggested_next"] == "nurture"
 

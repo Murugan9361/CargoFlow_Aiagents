@@ -229,6 +229,35 @@
       "kind": "normal"
     },
     {
+      "from": "calling",
+      "to": "nurture",
+      "label": "no permission or no answer",
+      "mode": "auto",
+      "points": [
+        [
+          810,
+          339
+        ],
+        [
+          810,
+          392
+        ],
+        [
+          200,
+          392
+        ],
+        [
+          200,
+          408
+        ]
+      ],
+      "at": [
+        230,
+        378
+      ],
+      "kind": "normal"
+    },
+    {
       "from": "qualifier",
       "to": "nurture",
       "label": "score below 70 (below 40: long nurture)",

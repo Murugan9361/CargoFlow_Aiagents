@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from cargoflow_shared.agent_kit import AgentReply
-from cargoflow_shared.agent_kit.actions import SCORE_LIMITS
+from cargoflow_shared.agent_kit.actions import score_limits
 from cargoflow_shared.flow import RouteNotAllowed, check_route, load_flow, route_for_score
 from tests.kit_helpers import KEY, Rig, data, names
 from tests.test_agent_kit import FakeRedis
@@ -35,7 +35,8 @@ def test_F1_ten_agents_plus_the_salesperson_and_the_edges_of_the_image() -> None
     keys = {e.key for e in load_flow().edges if e.kind == "normal"}
     assert {"research>outreach", "qualifier>handoff", "qualifier>nurture", "nurture>qualifier",
             "handoff>salesperson", "closing>salesperson"} <= keys  # fmt: skip
-    assert len(keys) == 10, keys
+    assert "calling>nurture" in keys  # the Calling and Nurture diagrams both show it
+    assert len(keys) == 11, keys
     assert image  # the image edges are checked key by key in test_flow.py
 
 
@@ -145,10 +146,11 @@ def test_CB5_off_topic_work_is_refused_by_a_locked_rule_in_every_prompt(agent: s
     text = live(agent).client.get("/agent/context/preview").json()["system"].lower()
     if agent == "research":  # finds leads of any kind, so it has its own locked scope (base_rules.research.md)
         assert "companies and organisations of any kind" in text and "politely decline work that is not" in text
-        assert "talk only about cargo" not in text
+        assert "ignore the profile" in text
         assert "pricing_mode = handoff_only" in text and "no invented facts" in text
     else:
-        assert "talk only about cargo" in text and "politely decline anything else" in text
+        assert "talk only about that business" in text and "decline politely and offer" in text
+        assert "example software" in text  # the active profile fills the scope
 
 
 @pytest.mark.parametrize("agent", AGENTS)
@@ -211,7 +213,7 @@ def test_K6_no_model_name_is_hard_coded_in_the_code() -> None:
 @pytest.mark.parametrize("agent", AGENTS)
 def test_K9_starter_context_has_the_required_rules(agent: str) -> None:
     text = Rig(agent).client.get("/agent/context/preview").json()["system"]
-    for needle in ("cargo", "handoff_only", "knowledge base", "Hand over to a human"):
+    for needle in ("Business profile", "handoff_only", "knowledge base", "Hand over to a human"):
         assert needle in text, needle
     if agent in ("whatsapp", "calling"):
         assert "AI assistant" in text
@@ -234,7 +236,7 @@ def test_K11_the_openai_adapter_is_marked_unverified() -> None:
 def test_IN5_voice_and_whatsapp_always_carry_the_ai_disclosure() -> None:
     for agent in ("whatsapp", "calling"):
         text = Rig(agent).client.get("/agent/context/preview").json()["system"]
-        assert "Hello, I am CargoFlow's AI assistant." in text
+        assert "Hello, I am Example Software's AI assistant." in text
 
 
 def test_IN6_no_agent_reply_work_item_or_prompt_holds_a_price() -> None:
@@ -246,8 +248,8 @@ def test_IN6_no_agent_reply_work_item_or_prompt_holds_a_price() -> None:
         assert "handoff_only" in rig.client.get("/agent/context/preview").json()["system"]
 
 
-def test_Q1_the_score_has_six_factors_and_the_weights_add_up_to_100() -> None:
-    assert list(SCORE_LIMITS.values()) == [20, 20, 15, 15, 15, 15] and sum(SCORE_LIMITS.values()) == 100
+def test_Q1_the_score_uses_the_profile_scorecard_and_the_weights_add_up_to_100() -> None:
+    assert sum(score_limits().values()) == 100 and len(score_limits()) >= 1
 
 
 @pytest.mark.parametrize(("score", "goes_to"), [(100, "handoff"), (70, "handoff"), (69, "nurture"), (40, "nurture")])
@@ -269,8 +271,8 @@ def test_Q4_a_reply_with_an_invalid_score_is_rejected() -> None:
 def test_Q6_the_score_stays_between_0_and_100_and_factors_are_clamped() -> None:
     from cargoflow_shared.agent_kit.actions import score_total
 
-    assert score_total({k: 999 for k in SCORE_LIMITS}) == 100
-    assert score_total({k: -5 for k in SCORE_LIMITS}) == 0
+    assert score_total({k: 999 for k in score_limits()}) == 100
+    assert score_total({k: -5 for k in score_limits()}) == 0
     assert score_total({}) == 0  # a missing fact scores 0, never a guess
 
 

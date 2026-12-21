@@ -9,12 +9,12 @@
     "web_company_search"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
       "user": "Find 10 colleges in Coimbatore",
-      "assistant": "I started a search for colleges in Coimbatore. Each row will show where every fact came from. Rows marked Needs review are missing a proof."
+      "assistant": "I started a search for colleges in Coimbatore. Each row will show where every fact came from. Rows marked Needs review are missing a proof. Results that do not match the request are dropped."
     }
   ]
 }

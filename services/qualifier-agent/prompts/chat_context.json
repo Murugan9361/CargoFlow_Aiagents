@@ -8,12 +8,12 @@
     "scorecard"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
-      "user": "Paste a conversation: importer of auto parts, owner, 4 containers a month, urgent, asks for a call",
-      "assistant": "Business type 18/20, contact role 20/20, size 12/15, pain 12/15, timeline 15/15, budget fit unknown 0/15. Total 77. Passing to Handoff."
+      "user": "Paste a conversation: owner of a mid-size company, asks for a call, wants to start this quarter",
+      "assistant": "Scored against the scorecard factor by factor, each out of its own maximum. Budget fit is not shown in the chat, so it is 0 and marked unknown. The total is above the hand-over threshold, so I am passing the lead to Handoff."
     }
   ]
 }

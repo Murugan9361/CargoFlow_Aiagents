@@ -1,0 +1,91 @@
+{
+  "id": "sample_garment_exporter",
+  "name": "Garment exporter (sample)",
+  "company": {
+    "name": "Example Knitwear Exports",
+    "tagline": "Knitwear made to your brand",
+    "sells": "Private-label knitwear and activewear manufacturing for overseas fashion brands and retailers.",
+    "icp": "Fashion brands, retailers and sourcing agents that buy knitwear in volume and want a reliable manufacturing partner.",
+    "regions": [
+      "Tiruppur",
+      "India",
+      "Europe",
+      "North America"
+    ],
+    "languages": [
+      "English"
+    ]
+  },
+  "knowledge_files": [],
+  "scorecard": [
+    {
+      "key": "business_fit",
+      "label": "Business fit",
+      "weight": 20,
+      "hint": "Does the company match the target customer?"
+    },
+    {
+      "key": "contact_role",
+      "label": "Contact role",
+      "weight": 25,
+      "hint": "Is the contact a decision maker or influencer?"
+    },
+    {
+      "key": "company_size",
+      "label": "Company size",
+      "weight": 10,
+      "hint": "Is the size in the range we serve?"
+    },
+    {
+      "key": "pain_need",
+      "label": "Pain / need",
+      "weight": 15,
+      "hint": "Did they describe a problem we solve?"
+    },
+    {
+      "key": "timeline",
+      "label": "Timeline",
+      "weight": 20,
+      "hint": "Do they plan to act soon?"
+    },
+    {
+      "key": "budget_fit",
+      "label": "Budget fit",
+      "weight": 10,
+      "hint": "Does their budget signal fit? Never ask for a number."
+    }
+  ],
+  "owner_rules": [
+    {
+      "when": "buyer is in Europe",
+      "owner": "Europe desk"
+    },
+    {
+      "when": "any other region",
+      "owner": "Export sales team"
+    }
+  ],
+  "sample_leads": [
+    {
+      "company": "Sample Fashion Label",
+      "contact": "Lena M",
+      "role": "Sourcing Manager",
+      "city": "Berlin",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Retail Group",
+      "contact": "Tom B",
+      "role": "Buying Director",
+      "city": "London",
+      "note": "fictional sample lead"
+    },
+    {
+      "company": "Sample Activewear Brand",
+      "contact": "Priya N",
+      "role": "Founder",
+      "city": "Toronto",
+      "note": "fictional sample lead"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 from cargoflow_shared.agent_kit.chat import ChatEngine
 from cargoflow_shared.agent_kit.actions import (
+    call_permission_action,
     draft_action,
     funnel_report_action,
     prepare_handoff_action,
@@ -11,7 +12,7 @@ from cargoflow_shared.agent_kit.router import build_router, install
 from cargoflow_shared.agent_kit.schemas import AgentReply, ResultCard
 
 __all__ = [
-    "Action", "ActionError", "AgentKit", "draft_action",
+    "Action", "ActionError", "AgentKit", "draft_action", "call_permission_action",
     "AgentReply", "funnel_report_action", "prepare_handoff_action", "score_lead_action",
     "AgentSpec",
     "ChatEngine",

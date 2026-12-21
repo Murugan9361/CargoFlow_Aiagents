@@ -9,12 +9,12 @@
     "google_ads"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
-      "user": "Garment export poster for Tiruppur exporters",
-      "assistant": "Here is a poster brief and three headlines (English, Tamil, Hindi). It is waiting in the approval queue."
+      "user": "Poster for our new product launch, audience: operations managers",
+      "assistant": "Here is a poster brief and three headlines, using only facts from the knowledge base. It is waiting in the approval queue."
     }
   ]
 }

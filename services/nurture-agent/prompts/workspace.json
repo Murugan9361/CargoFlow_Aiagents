@@ -1,0 +1,52 @@
+{
+  "number": 8,
+  "title": "Nurture Agent",
+  "subtitle": "Keeps warm and not-ready leads engaged until they are ready to talk",
+  "inputs": [
+    {
+      "name": "Qualifier Agent",
+      "note": "Score below {{hand_over_score}} (below {{nurture_score}} = long nurture)",
+      "agents": [
+        "qualifier"
+      ]
+    },
+    {
+      "name": "Calling Agent",
+      "note": "No permission to call, or call not answered",
+      "agents": [
+        "calling"
+      ]
+    }
+  ],
+  "steps": [
+    "Sends approved follow-ups on WhatsApp and email",
+    "Answers questions from approved product FAQs",
+    "Uses a slower rhythm for scores below {{nurture_score}}",
+    "Stops sending the moment the lead replies",
+    "Hands every reply to the Qualifier"
+  ],
+  "outputs": [
+    {
+      "name": "Qualifier Agent",
+      "note": "Lead replied → re-score on reply",
+      "agent": "qualifier"
+    },
+    {
+      "name": "Handoff Agent (escalate)",
+      "note": "Price, demo, contract, person, upset or two unanswered questions",
+      "agent": "handoff",
+      "escalation": true
+    }
+  ],
+  "rule": {
+    "title": "Consent first",
+    "text": "Message only leads who agreed to be contacted; respect opt-outs."
+  },
+  "tools": [
+    "WhatsApp",
+    "Apollo email",
+    "Approved product knowledge",
+    "Conversation logs"
+  ],
+  "outcome": "leads stay warm • replies re-scored fast • buying signals reach sales"
+}

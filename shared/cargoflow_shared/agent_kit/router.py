@@ -1,9 +1,10 @@
 """HTTP surface of the kit. The gateway exposes it as /api/<agent>/..."""
 
+import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from cargoflow_shared.agent_kit.chat import ChatEngine
 from cargoflow_shared.agent_kit.context import ContextPatch
-from cargoflow_shared.agent_kit.kit import AgentKit, KitError, iso
+from cargoflow_shared.agent_kit.kit import ActionError, AgentKit, KitError, iso
 from cargoflow_shared.flow import RouteNotAllowed
 from cargoflow_shared.llm.providers import ProviderError
 from cargoflow_shared.logging import redact
@@ -179,6 +180,10 @@ def build_router(kit: AgentKit) -> APIRouter:
     async def reject(handoff_id: str) -> dict[str, Any]:
         return await kit.decide(handoff_id, False, ACTOR)
 
+    @a.get("/workspace", tags=["handoff"])
+    async def workspace() -> dict[str, Any]:
+        return await kit.db(kit.workspace_view)
+
     @a.get("/flow", tags=["handoff"])
     async def flow_view() -> dict[str, Any]:
         return await kit.db(kit.edges_view)
@@ -318,6 +323,22 @@ def build_router(kit: AgentKit) -> APIRouter:
             return [kit.work_item_view(x) for x in q.all()]
 
         return await kit.db(go)
+
+    class WorkItemIn(BaseModel):
+        kind: str = Field(min_length=1, max_length=40)
+        title: str = Field(min_length=1, max_length=200)
+        content: dict[str, Any] = Field(default_factory=dict)
+        lead_id: str | None = Field(default=None, max_length=64)
+
+    @a.post("/work-items", status_code=201, tags=["work"])
+    async def create_item(body: WorkItemIn) -> dict[str, Any]:
+        """A person saves a draft by hand (a template, an objection answer...). It still needs approval."""
+        if body.kind not in kit.spec.manual_kinds:
+            raise HTTPException(422, f"This agent does not take '{body.kind}' items by hand.")
+        try:
+            return await asyncio.to_thread(kit.save_work_item, body.kind, body.title, body.content, lead_id=body.lead_id)
+        except ActionError as e:
+            raise HTTPException(422, str(e)) from e
 
     @a.post("/work-items/{item_id}/approve", tags=["work"])
     async def approve_item(item_id: int) -> dict[str, Any]:

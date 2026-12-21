@@ -31,7 +31,7 @@ describe('UI1 the left workflow matches the flow file (and so the image)', () =>
     }
     expect(FLOW.nodes).toHaveLength(11)
     expect(container.querySelectorAll('.fedge')).toHaveLength(FLOW.edges.length)
-    expect(FLOW.edges).toHaveLength(14)
+    expect(FLOW.edges).toHaveLength(15)
   })
   it('shows the labelled connections', () => {
     const { container } = mount()

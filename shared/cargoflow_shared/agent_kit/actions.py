@@ -34,39 +34,97 @@ def draft_action(
 Handler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
 
 
-# ---- Qualifier: the score is added up in code, the model only supplies the six factor points ------------
-
-SCORE_LIMITS = {"business_type": 20, "contact_role": 20, "size": 15, "pain": 15, "timeline": 15, "budget_fit": 15}
+# ---- Qualifier: the score is added up in code from the active Business Profile's scorecard ------------
 
 
-def score_total(factors: dict[str, int]) -> int:
-    """Sum of the six factors, each clamped to its own limit. 100 at most."""
-    return sum(max(0, min(int(factors.get(k, 0)), cap)) for k, cap in SCORE_LIMITS.items())
+def score_limits(profile: Any = None) -> dict[str, int]:
+    """Factor key -> maximum points, from the active profile's scorecard (the weights add up to 100)."""
+    from cargoflow_shared.profile import active_profile
+
+    return {f.key: f.weight for f in (profile or active_profile()).scorecard}
+
+
+def score_total(factors: dict[str, int], profile: Any = None) -> int:
+    """Sum of the scorecard factors, each clamped to its own maximum. A missing factor scores 0, never a guess."""
+    return sum(max(0, min(int(factors.get(k, 0) or 0), cap)) for k, cap in score_limits(profile).items())
+
+
+def route_target(total: int, profile: Any = None) -> str:
+    """Where a score goes: the profile's hand-over threshold or above to Handoff, anything lower to Nurture
+    (below the nurture threshold it is the same agent on the slow long track)."""
+    from cargoflow_shared.profile import active_profile
+
+    t = (profile or active_profile()).thresholds
+    return "handoff" if total >= t.hand_over else "nurture"
 
 
 def score_lead_action(get_kit: Callable[[], AgentKit], params: type[BaseModel]) -> Action:
-    from cargoflow_shared.flow import route_for_score
+    from cargoflow_shared.flow import load_flow
+    from cargoflow_shared.profile import active_profile
 
     async def handler(args: dict[str, Any]) -> dict[str, Any]:
-        factors = {k: args.get(k, 0) for k in SCORE_LIMITS}
-        total = score_total(factors)
-        edge = route_for_score(total)
+        profile = active_profile()
+        limits = score_limits(profile)
+        given = args.get("factors") or {k: args[k] for k in limits if k in args}
+        factors = {k: max(0, min(int(given.get(k, 0) or 0), cap)) for k, cap in limits.items()}
+        unknown = [k for k in limits if k not in given]
+        total = sum(factors.values())
+        target = route_target(total, profile)
+        edge = next((e for e in load_flow().outgoing("qualifier") if e.to == target), None)
         nxt = edge.to if edge else None
-        content = {"factors": factors, "total": total, "route": nxt, "notes": args.get("notes", "")}
+        track = "long_nurture" if nxt == "nurture" and total < profile.thresholds.nurture else None
+        content = {"factors": factors, "unknown": unknown, "total": total, "route": nxt, "track": track,
+                   "profile": profile.id, "notes": args.get("notes", "")}  # fmt: skip
         item = get_kit().save_work_item("score", f"Score {total}: {args.get('lead_id') or 'lead'}", content,
                                         lead_id=args.get("lead_id"), status="done")  # fmt: skip
-        track = " (long nurture track)" if total < 40 else ""
-        where = f"Route: {nxt}{track}." if nxt else "Not passed on."
+        where = f"Route: {nxt}{' (long nurture track)' if track else ''}." if nxt else "Not passed on."
         return {
             "item_id": item["id"],
-            "message": f"Score {total}/100. {where}",
+            "message": f"Score {total}/100 against the {profile.name} scorecard. {where}"
+            + (f" Not shown in the conversation (scored 0): {', '.join(unknown)}." if unknown else ""),
             "reply_update": {"score": total, "suggested_next": nxt, "payload": {"factors": factors}},
         }
 
     return Action(
         name="score_lead",
-        description="Score a lead with six factors. Give points only; the total and the route are worked out by the service. "
-        "Limits: " + ", ".join(f"{k} {v}" for k, v in SCORE_LIMITS.items()),
+        description="Score a lead against the Business profile's scorecard. Give `factors`: points per factor key, "
+        "each within its maximum; leave out a factor the conversation did not show. The total and the route are "
+        "worked out by the service.",
+        handler=handler, params=params, refreshes=["work-items"],
+    )  # fmt: skip
+
+
+# ---- Calling: the permission check runs in code before any dial ----------------------------------------
+
+
+def check_call_permission(consent: bool | None, asked_for_call: bool | None, dnd: bool | None, *, india: bool = True) -> tuple[bool, str]:
+    """(allowed, reason). Call only a lead who consented or asked for a callback, and never one on the DND list.
+
+    Unknown is never a yes: a missing consent flag blocks the call."""
+    if dnd:
+        return False, "the lead is on the Do Not Disturb list" if india else "the lead opted out of calls"
+    if asked_for_call or consent:
+        return True, "the lead asked for a call" if asked_for_call else "the lead has consented to calls"
+    return False, "no consent and no callback request on record (cold calls are not allowed)"
+
+
+def call_permission_action(get_kit: Callable[[], AgentKit], params: type[BaseModel]) -> Action:
+    from cargoflow_shared.profile import active_profile
+
+    async def handler(args: dict[str, Any]) -> dict[str, Any]:
+        ok, reason = check_call_permission(args.get("consent"), args.get("asked_for_call"), args.get("dnd"),
+                                           india=active_profile().compliance.india)  # fmt: skip
+        nxt = None if ok else "nurture"
+        item = get_kit().save_work_item("call_permission", f"{'Allowed' if ok else 'Blocked'}: {args.get('lead_id') or 'lead'}",
+                                        {**args, "allowed": ok, "reason": reason, "route": nxt}, lead_id=args.get("lead_id"), status="done")  # fmt: skip
+        msg = f"You may call: {reason}." if ok else f"Do not call: {reason}. Passing to Nurture."
+        return {"item_id": item["id"], "allowed": ok, "message": msg,
+                "reply_update": {"suggested_next": nxt}}  # fmt: skip
+
+    return Action(
+        name="check_call_permission",
+        description="Check, before any dial, whether the lead may be called. Pass only what is on record; "
+        "leave consent unset if unknown. The service decides.",
         handler=handler, params=params, refreshes=["work-items"],
     )  # fmt: skip
 

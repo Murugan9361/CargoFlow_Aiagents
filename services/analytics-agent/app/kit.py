@@ -20,5 +20,6 @@ spec = AgentSpec(
     prompt_dir=Path(__file__).resolve().parents[1] / "prompts",
     actions=[funnel_report_action(lambda: kit, FunnelReport)],
     tools=["crm_read", "slack"],
+    manual_kinds=("report", "fix"),
 )
 kit = AgentKit(spec, Base)

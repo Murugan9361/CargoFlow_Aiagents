@@ -1,0 +1,55 @@
+{
+  "number": 7,
+  "title": "Handoff Agent",
+  "subtitle": "Passes qualified or escalated leads to a human salesperson within 15 minutes",
+  "inputs": [
+    {
+      "name": "Qualifier Agent",
+      "note": "Score {{hand_over_score}}+ with chat and call summary",
+      "agents": [
+        "qualifier"
+      ]
+    },
+    {
+      "name": "Escalations",
+      "note": "From Calling, WhatsApp, Outreach and Nurture: price, demo, contract, person, upset, two unanswered",
+      "agents": [
+        "calling",
+        "whatsapp",
+        "outreach",
+        "nurture"
+      ],
+      "escalation": true
+    }
+  ],
+  "steps": [
+    "Packs lead details, chat summary and score",
+    "Assigns a salesperson in the CRM",
+    "Alerts the salesperson on Slack",
+    "Books the demo slot in Calendar",
+    "Pauses automation so a human takes over"
+  ],
+  "outputs": [
+    {
+      "name": "Salesperson (human)",
+      "note": "Notified within 15 minutes: demo, price, signature",
+      "work_kind": "handoff_brief"
+    },
+    {
+      "name": "Closing Agent",
+      "note": "Drafts documents for the salesperson",
+      "agent": "closing"
+    }
+  ],
+  "rule": {
+    "title": "15-minute rule",
+    "text": "Every handoff reaches a human within 15 minutes of the trigger."
+  },
+  "tools": [
+    "CRM",
+    "Slack",
+    "Google Calendar",
+    "Human takeover"
+  ],
+  "outcome": "fast human response • full context on every lead • no lost hot leads"
+}

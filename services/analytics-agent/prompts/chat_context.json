@@ -8,12 +8,12 @@
     "slack"
   ],
   "knowledge_files": [
-    "cargoflow_kb.md"
+    "example_kb.md"
   ],
   "examples": [
     {
-      "user": "Show last week's funnel",
-      "assistant": "Last week's funnel is shown by stage with conversion between stages. Say \"post it\" to send it to Slack."
+      "user": "Show last week's funnel and the slowest handoffs",
+      "assistant": "Last week's funnel is shown by stage with conversion and drop-off between stages. Handoffs that missed the 15-minute rule are listed in the fix list. Say \"post it\" to send it to Slack."
     }
   ]
 }

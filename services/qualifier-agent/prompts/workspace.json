@@ -1,0 +1,61 @@
+{
+  "number": 6,
+  "title": "Qualifier Agent",
+  "subtitle": "Scores every lead and decides who goes to sales and who keeps warming",
+  "inputs": [
+    {
+      "name": "Calling Agent",
+      "note": "Call summary and outcome",
+      "agents": [
+        "calling"
+      ]
+    },
+    {
+      "name": "Nurture Agent",
+      "note": "New reply from the lead → re-score on reply",
+      "agents": [
+        "nurture"
+      ]
+    },
+    {
+      "name": "CRM / Lead Record",
+      "note": "Chat history • status • previous score",
+      "external": true
+    }
+  ],
+  "steps": [
+    "Reads chat, call summary and CRM record",
+    "Scores each factor of the Business profile's scorecard",
+    "Writes the score and the reason to the CRM",
+    "Re-scores every time the lead replies",
+    "Routes by score threshold"
+  ],
+  "outputs": [
+    {
+      "name": "Handoff Agent",
+      "note": "Score {{hand_over_score}}+ → qualified lead goes to a salesperson",
+      "agent": "handoff"
+    },
+    {
+      "name": "Nurture Agent",
+      "note": "Score below {{hand_over_score}} → keep warming with follow-ups",
+      "agent": "nurture"
+    },
+    {
+      "name": "Long nurture",
+      "note": "Score below {{nurture_score}} → slow, low-frequency follow-up",
+      "agent": "nurture",
+      "track": "long_nurture"
+    }
+  ],
+  "rule": {
+    "title": "Routing rule",
+    "text": "{{hand_over_score}}+ = sales-ready • below {{hand_over_score}} = nurture • below {{nurture_score}} = long nurture."
+  },
+  "tools": [
+    "Claude",
+    "CRM scoring fields",
+    "Conversation logs"
+  ],
+  "outcome": "one consistent score • clear routing • no sales time wasted on cold leads"
+}

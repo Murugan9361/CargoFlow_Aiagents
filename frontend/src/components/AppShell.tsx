@@ -9,17 +9,38 @@ import { ChatPanel } from '../chat/ChatPanel'
 import { ErrorBoundary } from './ErrorBoundary'
 import { istDate, istGreeting } from '../lib/time'
 
-const NAV = [
-  { to: '/', icon: '▦', label: 'Dashboard' },
-  { to: '/leads', icon: '☰', label: 'Leads' },
-  { to: '/flow', icon: '⎇', label: 'Agent flow' },
-  { to: '/pipeline', icon: '⇄', label: 'Pipeline' },
-  { to: '/agents', icon: '◉', label: 'Agents' },
-  { to: '/approvals', icon: '✓', label: 'Approvals' },
-  { to: '/handoffs', icon: '➜', label: 'Handoff queue' },
-  { to: '/knowledge-base', icon: '▤', label: 'Knowledge base' },
-  { to: '/compliance', icon: '◆', label: 'Compliance' },
-  { to: '/settings', icon: '⚙︎', label: 'Settings' },
+/** The menu in named groups: each group heading says what the links under it are for. */
+const NAV_GROUPS = [
+  { name: 'Overview', items: [{ to: '/', icon: '▦', label: 'Dashboard' }] },
+  {
+    name: 'Sales',
+    items: [
+      { to: '/leads', icon: '☰', label: 'Leads' },
+      { to: '/pipeline', icon: '⇄', label: 'Pipeline' },
+      { to: '/handoffs', icon: '➜', label: 'Handoff queue' },
+    ],
+  },
+  {
+    name: 'Agents',
+    items: [
+      { to: '/flow', icon: '⎇', label: 'Agent flow' },
+      { to: '/agents', icon: '◉', label: 'Agents' },
+    ],
+  },
+  {
+    name: 'Review',
+    items: [
+      { to: '/approvals', icon: '✓', label: 'Approvals' },
+      { to: '/compliance', icon: '◆', label: 'Compliance' },
+    ],
+  },
+  {
+    name: 'Setup',
+    items: [
+      { to: '/knowledge-base', icon: '▤', label: 'Knowledge base' },
+      { to: '/settings', icon: '⚙︎', label: 'Settings' },
+    ],
+  },
 ]
 
 function initialTheme(): 'light' | 'dark' {
@@ -127,33 +148,40 @@ export function AppShell() {
         </button>
       </header>
       <nav className="side" aria-label="Main">
-        {NAV.map((item) =>
-          item.to === '/agents' ? (
-            <div key={item.to} style={{ display: 'contents' }}>
-              <div className="navrow">
-                <NavLink className="nav" to={item.to}>
+        {NAV_GROUPS.map((group) => (
+          <div key={group.name} className="navgroup" role="group" aria-labelledby={`nav-${group.name}`}>
+            <h2 id={`nav-${group.name}`} className="navhead">
+              {group.name}
+            </h2>
+            {group.items.map((item) =>
+              item.to === '/agents' ? (
+                <div key={item.to} style={{ display: 'contents' }}>
+                  <div className="navrow">
+                    <NavLink className="nav" to={item.to}>
+                      <span aria-hidden="true">{item.icon}</span>
+                      {item.label}
+                    </NavLink>
+                    <button
+                      className="caret"
+                      aria-expanded={agentsOpen}
+                      aria-controls="agent-list"
+                      aria-label={agentsOpen ? 'Hide agent list' : 'Show agent list'}
+                      onClick={() => setAgentsOpen(!agentsOpen)}
+                    >
+                      <span aria-hidden="true">{agentsOpen ? '▴' : '▾'}</span>
+                    </button>
+                  </div>
+                  {agentsOpen && <AgentLinks />}
+                </div>
+              ) : (
+                <NavLink key={item.to} className="nav" to={item.to} end={item.to === '/'}>
                   <span aria-hidden="true">{item.icon}</span>
                   {item.label}
                 </NavLink>
-                <button
-                  className="caret"
-                  aria-expanded={agentsOpen}
-                  aria-controls="agent-list"
-                  aria-label={agentsOpen ? 'Hide agent list' : 'Show agent list'}
-                  onClick={() => setAgentsOpen(!agentsOpen)}
-                >
-                  <span aria-hidden="true">{agentsOpen ? '▴' : '▾'}</span>
-                </button>
-              </div>
-              {agentsOpen && <AgentLinks />}
-            </div>
-          ) : (
-            <NavLink key={item.to} className="nav" to={item.to} end={item.to === '/'}>
-              <span aria-hidden="true">{item.icon}</span>
-              {item.label}
-            </NavLink>
-          ),
-        )}
+              ),
+            )}
+          </div>
+        ))}
       </nav>
       <main className="main">
         <ErrorBoundary label="This page" resetKey={pathname}>

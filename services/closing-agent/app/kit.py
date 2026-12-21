@@ -22,5 +22,6 @@ spec = AgentSpec(
     prompt_dir=Path(__file__).resolve().parents[1] / "prompts",
     actions=[draft_action(lambda: kit, name="save_proposal_draft", kind="proposal", description="Save a proposal outline as a draft for approval. It never contains prices.", params=ProposalDraft, title=lambda a: f"Proposal: {a['company']}", noun="Proposal")],
     tools=["google_docs"],
+    manual_kinds=("proposal", "template", "objection", "followup"),
 )
 kit = AgentKit(spec, Base)

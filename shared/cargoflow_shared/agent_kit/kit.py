@@ -83,6 +83,8 @@ class AgentSpec:
     # Runs after a pass has been saved to this agent's inbox: (payload of the pass, correlation id).
     detect_triggers: bool = True  # False only for the agent every hand-over ends at
     on_received: Callable[[dict[str, Any], str | None], Awaitable[None]] | None = None
+    # Work-item kinds a person may save by hand from the agent's page (POST /agent/work-items).
+    manual_kinds: tuple[str, ...] = ()
 
 
 class AgentKit:
@@ -575,6 +577,62 @@ class AgentKit:
         return self.work_item_view(row)
 
     # ---- handoff -----------------------------------------------------------------------------
+
+    def workspace_view(self, s: Session) -> dict[str, Any]:
+        """The agent's flow page: its fixed spec (prompts/workspace.json) with live counts from its own tables.
+
+        Inputs count the inbox by sender, outputs count the leads this agent passed on by target. A card that has
+        no data source (an outside tool or a person) shows no count rather than a made-up one.
+        """
+        import json as _json
+        from collections import Counter
+
+        from cargoflow_shared.profile import active_profile
+
+        profile = active_profile()
+        path = self.spec.prompt_dir / "workspace.json"
+        spec = _json.loads(profile.fill(path.read_text("utf-8"))) if path.is_file() else {}
+        m = self.m
+        inbox = Counter((r.from_agent, r.status) for r in s.query(m.InboxItem).all())
+        sent = Counter((r.to_target, r.status) for r in s.query(m.HandoffLog).all())
+        work = Counter((r.kind, r.status) for r in s.query(m.WorkItem).all())
+        tracks: Counter[str] = Counter()
+        for r in s.query(m.WorkItem).filter(m.WorkItem.kind == "score").limit(1000):
+            if isinstance(r.content, dict) and r.content.get("track"):
+                tracks[r.content["track"]] += 1
+
+        def in_card(c: dict[str, Any]) -> dict[str, Any]:
+            agents = c.get("agents") or []
+            if agents:
+                waiting = sum(inbox[(a, "waiting")] for a in agents)
+                done = sum(n for (a, st), n in inbox.items() if a in agents and st != "waiting")
+                return {**c, "waiting": waiting, "done": done}
+            return {**c, "waiting": None, "done": None}
+
+        def out_card(c: dict[str, Any]) -> dict[str, Any]:
+            if c.get("track"):
+                return {**c, "total": tracks[c["track"]], "pending": None}
+            if c.get("agent"):
+                rows = {st: n for (t, st), n in sent.items() if t == c["agent"]}
+                return {**c, "total": sum(rows.values()), "pending": rows.get("pending_approval", 0)}
+            if c.get("work_kind"):
+                rows = {st: n for (k, st), n in work.items() if k == c["work_kind"]}
+                return {**c, "total": sum(rows.values()), "pending": rows.get("draft", 0)}
+            return {**c, "total": None, "pending": None}
+
+        return {
+            "agent": self.spec.agent_id,
+            "name": self.spec.name,
+            "profile": {
+                "id": profile.id, "name": profile.name, "languages": profile.company.languages,
+                "scorecard": [{"key": f.key, "label": f.label, "weight": f.weight} for f in profile.scorecard],
+            },
+            **{k: spec.get(k) for k in ("number", "title", "subtitle", "steps", "rule", "tools", "outcome")},
+            "inputs": [in_card(c) for c in spec.get("inputs", [])],
+            "outputs": [out_card(c) for c in spec.get("outputs", [])],
+            "configured": bool(spec),
+            "work": {"draft": sum(n for (k, st), n in work.items() if st == "draft"), "total": sum(work.values())},
+        }
 
     def edges_view(self, s: Session) -> dict[str, Any]:
         modes = self.settings(s).edge_modes

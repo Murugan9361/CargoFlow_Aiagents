@@ -76,7 +76,7 @@ class AiTurn(BaseModel):
 def _knowledge(session: Session) -> str:
     rows = session.scalars(select(m.Faq).where(m.Faq.approved.is_(True)).order_by(m.Faq.id).limit(100)).all()
     faqs = "\n".join(f"Q: {r.question}\nA: {r.answer}" for r in rows)
-    base = knowledge_text(["cargoflow_kb.md"])
+    base = knowledge_text(["example_kb.md"])
     return f"{base}\n\n### Approved FAQs\n{faqs}" if faqs else base
 
 
