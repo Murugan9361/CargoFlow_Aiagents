@@ -1,6 +1,8 @@
 # Build context is the repo root (see infra/docker-compose.yml).
 FROM python:3.12.9-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# Default for this service; an environment variable from compose would override it.
+ENV REDIS_URL=redis://redis:6379/0
 WORKDIR /srv/app
 COPY services/whatsapp-agent/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

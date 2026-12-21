@@ -8,6 +8,7 @@ import { Agents } from './pages/Agents'
 import { Flow } from './pages/Flow'
 import { Dashboard } from './pages/Dashboard'
 import { LeadDetail } from './pages/LeadDetail'
+import { LeadInputDetail } from './pages/LeadInputDetail'
 import { Leads } from './pages/Leads'
 import { Login } from './pages/Login'
 import { OutreachAgent } from './outreach/OutreachAgent'
@@ -35,6 +36,7 @@ export function App() {
         <Route path="/agents" element={<Agents />} />
         <Route path="/agents/research" element={<Research />} />
         <Route path="/agents/ad" element={<AdAgent />} />
+        <Route path="/agents/whatsapp/leads/:leadId" element={<LeadInputDetail />} />
         <Route path="/agents/outreach" element={<OutreachAgent />} />
         <Route path="/agents/ad/studio" element={<AdStudio />} />
         <Route path="/agents/:id" element={<AgentDashboard />} />

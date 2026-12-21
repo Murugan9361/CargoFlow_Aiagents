@@ -52,7 +52,7 @@ export const gateway = {
       body: JSON.stringify(body),
     }),
   agentsHealth: () => request<AgentHealth[]>(path('/api/agents/health')),
-  send: <T>(method: 'POST' | 'PUT', p: string, body?: unknown, timeoutMs?: number) =>
+  send: <T>(method: 'POST' | 'PUT' | 'DELETE', p: string, body?: unknown, timeoutMs?: number) =>
     request<T>(
       p,
       {

@@ -68,6 +68,8 @@ export interface Lead {
 }
 
 export interface AgentDashboard {
+  /** True when the numbers come from the agent itself. Otherwise the page says they are samples. */
+  live?: boolean
   subtitle: string
   kpis: { label: string; value: string | number; note: string }[]
   trend: { title: string; points: { day: string; value: number }[] }

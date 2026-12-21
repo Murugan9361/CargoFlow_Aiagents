@@ -5,6 +5,7 @@ import { moveLead } from '../lib/kanban'
 import { ApiError, gateway, type AgentHealth } from './client'
 import { USE_MOCKS } from './config'
 import type { AgentDashboard, Dashboard, Lead, StageId } from './types'
+import { fetchWhatsAppDashboard, fetchWhatsAppStats } from './whatsapp'
 import { AGENTS } from './agents'
 
 export function useLeads() {
@@ -29,14 +30,32 @@ export function useDashboard() {
   })
 }
 
+export function useWhatsAppStats() {
+  const session = useSession()
+  const live = !(USE_MOCKS && session?.mode !== 'gateway')
+  const query = useQuery({
+    queryKey: ['whatsapp-stats'],
+    enabled: live,
+    refetchInterval: 15_000,
+    queryFn: fetchWhatsAppStats,
+  })
+  return { live, query }
+}
+
 export function useAgentDashboard(id: string, enabled: boolean) {
+  const session = useSession()
+  // The WhatsApp Agent has real numbers. A mock session (USE_MOCKS only) has no backend to ask.
+  const whatsapp = id === 'whatsapp' && !(USE_MOCKS && session?.mode !== 'gateway')
   return useQuery({
-    queryKey: ['agent-dashboard', id],
+    queryKey: ['agent-dashboard', id, whatsapp],
     enabled,
-    queryFn: () =>
-      USE_MOCKS
+    refetchInterval: whatsapp ? 15_000 : false,
+    queryFn: () => {
+      if (whatsapp) return fetchWhatsAppDashboard()
+      return USE_MOCKS
         ? mockApi.agentDashboard(id)
-        : gateway.pending<AgentDashboard>(`/api/agents/${encodeURIComponent(id)}/dashboard`),
+        : gateway.pending<AgentDashboard>(`/api/agents/${encodeURIComponent(id)}/dashboard`)
+    },
   })
 }
 

@@ -22,6 +22,8 @@ export interface AgentReply {
   lead_id: string | null
   score: number | null
   payload: Record<string, unknown>
+  /** Questions the agent suggests asking next, where it offers them. */
+  follow_ups?: string[]
 }
 
 export interface Handoff {
@@ -36,7 +38,16 @@ export type ChatEvent =
   | { event: 'started'; data: { mock: boolean; provider: string; model: string; context_version: number } }
   | { event: 'result'; data: AgentReply }
   | { event: 'handoff' | 'approval_required'; data: Handoff }
-  | { event: 'action'; data: { name: string; ok: boolean; message: string; refreshes: string[] } }
+  | {
+      event: 'action'
+      data: {
+        name: string
+        ok: boolean
+        message: string
+        refreshes: string[]
+        result?: { filter?: { status: string; language: string; search?: string } }
+      }
+    }
   | { event: 'route_rejected'; data: { message: string } }
   | { event: 'paused' | 'error'; data: { message: string } }
   | { event: 'done'; data: Record<string, never> }
