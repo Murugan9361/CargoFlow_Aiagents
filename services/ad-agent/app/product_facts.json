@@ -1,0 +1,8 @@
+{
+  "_note": "Only approved facts go here. Ads may state nothing that is not listed. prices: {product: text}; testimonials: [{product, quote, customer, written_approval: true}]; events/openings: {product: text}",
+  "brand": "CargoFlow",
+  "prices": {},
+  "testimonials": [],
+  "events": {},
+  "openings": {}
+}

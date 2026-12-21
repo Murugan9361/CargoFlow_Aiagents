@@ -5,12 +5,16 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
-from sqlalchemy import Select, func, select
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.adapters.web.localmap import data_date
 from app import cities
 from app import models as m
+from app.brief import SearchBrief
+from app.kit import kit
+from app.services import confidence, review
 from app.services.fit import Status
 from app.services.pipeline import credits_used
 from app.services.runner import IST, AgentOff, InvalidCity, NotConfigured, RunInProgress, Runner
@@ -71,6 +75,24 @@ def window(
 
 class RunIn(BaseModel):
     city: str | None = None
+    # Give `what` to search for any kind of organisation. Without it, this is the logistics search.
+    what: str | None = None
+    exclude: list[str] = []
+    websites: list[str] = []
+    limit: int | None = None
+    area: str | None = None
+    radius_km: float | None = None
+    require: list[str] = []
+
+    def brief(self) -> SearchBrief | None:
+        if self.what is None:
+            if self.exclude or self.websites or self.limit is not None or self.area or self.radius_km or self.require:
+                raise ValueError("Say what kind of organisation to look for ('what').")
+            return None
+        return SearchBrief(
+            what=self.what, exclude=self.exclude, websites=self.websites, limit=self.limit,
+            area=self.area, radius_km=self.radius_km, require=self.require,
+        )
 
 
 class RunOut(BaseModel):
@@ -79,13 +101,17 @@ class RunOut(BaseModel):
     status: str
     adapter_mode: str
     alert: str | None
+    # What was asked for, for the search history. None for the logistics search.
+    query: dict[str, Any] | None = None
+    # discover, websites, verify, dedupe or prepare: the step a running or failed search is on.
+    stage: str | None = None
     started_at: str
     finished_at: str | None
 
     @classmethod
     def of(cls, run: m.ResearchRun) -> "RunOut":
         return cls(id=run.id, trigger=run.trigger, status=run.status, adapter_mode=run.adapter_mode,
-                   alert=run.alert, started_at=iso(run.started_at) or "", finished_at=iso(run.finished_at))
+                   alert=run.alert, query=run.query, stage=run.stage, started_at=iso(run.started_at) or "", finished_at=iso(run.finished_at))
 
 
 class Progress(BaseModel):
@@ -123,12 +149,65 @@ class RecentRow(BaseModel):
     found_at: str
     # Real companies only: each field's verification status and the page it was read from.
     evidence: dict[str, Any] | None = None
+    # None until a person approves or rejects it. `handoff` is set once it has been sent to Outreach.
+    review_status: str | None = None
+    handoff: str | None = None
+    website: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    # Why it cannot be approved, or None if it can.
+    blocked_reason: str | None = None
+    address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    # 0 to 100 with the reason for every point. None for made-up data, which has no sources.
+    confidence: int | None = None
+    confidence_reasons: list[str] = []
+    # verified, partial, unverified or rejected, and why. None for made-up data.
+    verification: str | None = None
+    verification_reasons: list[str] = []
+    retrieved_at: str | None = None
+    sources: list[str] = []
+
+
+class ResultPage(BaseModel):
+    items: list[RecentRow]
+    total: int
+    page: int
+    page_size: int
+    # Approved and not yet with Outreach, across every page. At most 50 are sent at once.
+    approved_unsent: list[int]
+    # How many real results are at each verification level, across every page.
+    verification_counts: dict[str, int]
+
+
+class ReviewOut(BaseModel):
+    id: int
+    review_status: str | None
+    reviewed_by: str | None
+    reviewed_at: str | None
+    handoff: str | None
+
+
+class SendIn(BaseModel):
+    company_ids: list[int] = Field(min_length=1, max_length=50)
+
+
+class SendRow(BaseModel):
+    id: int
+    sent: bool
+    status: str | None = None
+    detail: str | None = None
 
 
 class ModeOut(BaseModel):
     mode: str
     # Names of settings that must be filled in before a real search can run. Never their values.
     missing: list[str]
+    # The free discovery sources that are switched on.
+    sources: list[str] = []
+    # Whether the external API has been given an address and key. Never their values.
+    api_configured: bool = False
 
 
 class CreditRow(BaseModel):
@@ -144,7 +223,13 @@ class AgentSettings(BaseModel):
 @router.post("/runs", response_model=RunOut, status_code=202)
 async def create_run(body: RunIn | None = None, runner: Runner = Depends(get_runner)) -> RunOut:
     try:
-        return RunOut.of(await runner.start("manual", city=body.city if body else None))
+        brief = body.brief() if body else None
+    except ValidationError as exc:
+        raise HTTPException(422, "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    try:
+        return RunOut.of(await runner.start("manual", city=body.city if body else None, brief=brief))
     except NotConfigured as exc:
         raise HTTPException(409, str(exc)) from None
     except InvalidCity as exc:
@@ -168,14 +253,71 @@ def list_runs(
     return [RunOut.of(r) for r in runs]
 
 
+class SavedSearch(RunOut):
+    # Organisations this search saved, not counting duplicates.
+    results: int
+
+
+class History(BaseModel):
+    searches: list[SavedSearch]
+    totals: dict[str, int]
+
+
+@router.get("/history", response_model=History)
+def history(session: Session = Depends(get_session)) -> History:
+    """Every real search and what is saved from them. Reads only: nothing is changed."""
+    runs = list(session.scalars(
+        select(m.ResearchRun).where(m.ResearchRun.adapter_mode == "web").order_by(m.ResearchRun.id.desc())
+    ))
+    saved = session.execute(
+        select(m.CompanyFound.id, m.CompanyFound.extra, m.ResearchResult.run_id, m.ResearchResult.review_status)
+        .join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
+        .where(m.ResearchResult.run_id.in_([r.id for r in runs]), m.ResearchResult.status != Status.DUPLICATE)
+    ).all()
+    per_run = Counter(run_id for _, _, run_id, _ in saved)
+    levels = Counter(confidence.level(extra, decision)[0] for _, extra, _, decision in saved)
+    sent = handoffs(session, [company_id for company_id, *_ in saved])
+    totals = {
+        "searches": len(runs),
+        "organisations": len(saved),
+        **{level: levels[level] for level in confidence.LEVELS},
+        "approved": sum(1 for *_, decision in saved if decision == review.APPROVED),
+        "sent": sum(1 for state in sent.values() if state != "rejected"),
+    }
+    searches = [SavedSearch(**RunOut.of(r).model_dump(), results=per_run[r.id]) for r in runs]
+    return History(searches=searches, totals=totals)
+
+
 @router.get("/mode", response_model=ModeOut)
-def read_mode(runner: Runner = Depends(get_runner)) -> ModeOut:
-    return ModeOut(mode=runner.settings.adapter_mode, missing=runner.settings.web.missing())
+def read_mode(runner: Runner = Depends(get_runner), session: Session = Depends(get_session)) -> ModeOut:
+    web = runner.settings.web
+    day = data_date(session)
+    copy = f"OpenStreetMap (local copy of {day:%d %b %Y})" if day else "OpenStreetMap"
+    on = [
+        (copy, web.osm_enabled),
+        ("Wikidata", web.osm_enabled and web.wikidata_enabled),
+        ("Web search", web.searxng_enabled and bool(web.searxng_url)),
+        ("Organisation websites", web.websites_enabled),
+    ]
+    return ModeOut(
+        mode=runner.settings.adapter_mode, missing=web.missing(), sources=[name for name, used in on if used],
+        api_configured=bool(web.research_api_url and web.research_api_key),
+    )
 
 
 @router.get("/cities", response_model=list[str])
 def list_cities(runner: Runner = Depends(get_runner)) -> list[str]:
     return sorted(runner.settings.web.allowed_cities or cities.load())
+
+
+@router.get("/runs/{run_id}/report")
+def run_report(run_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """What became of everything a search found. `recorded` is False for searches from before it was kept."""
+    run = session.get(m.ResearchRun, run_id)
+    if run is None:
+        raise HTTPException(404, "Run not found")
+    report = run.report or {}
+    return {"recorded": run.report is not None, "found": report.get("found", []), "known": report.get("known", [])}
 
 
 @router.get("/runs/{run_id}/progress", response_model=Progress)
@@ -262,7 +404,56 @@ def by_business_type(w: Window = Depends(window), session: Session = Depends(get
     ).all()
     counts = dict(rows)
     order = ["Forwarder", "CHA", "NVOCC", "3PL", "Courier"]
+    order += sorted(t for t in counts if t not in order)  # categories from general searches
     return [TypeCount(business_type=t, count=counts.get(t, 0)) for t in order]
+
+
+def _results(w: Window) -> Select[Any]:
+    return w.apply(
+        select(m.CompanyFound, m.ResearchResult.status, m.CompanyEnrichment.business_type)
+        .join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
+        .outerjoin(m.CompanyEnrichment, m.CompanyEnrichment.company_id == m.CompanyFound.id)
+    ).order_by(m.CompanyFound.found_at.desc(), m.CompanyFound.id.desc())
+
+
+def _rows(session: Session, stmt: Select[Any]) -> list[RecentRow]:
+    rows = session.execute(stmt).all()
+    ids = [c.id for c, *_ in rows]
+    results = {
+        r.company_id: r
+        for r in session.scalars(select(m.ResearchResult).where(m.ResearchResult.company_id.in_(ids)))
+    }
+    websites = dict(
+        session.execute(
+            select(m.CompanyEnrichment.company_id, m.CompanyEnrichment.website)
+            .where(m.CompanyEnrichment.company_id.in_(ids))
+        ).all()
+    )
+    sent = handoffs(session, ids)
+    out = []
+    for c, s, t in rows:
+        email, phone = review.contacts(session, c)
+        evidence = (c.extra or {}) if c.source == "web" else {}
+        value, reasons = confidence.score(evidence)
+        verification, why = (
+            confidence.level(evidence, results[c.id].review_status) if c.source == "web" else (None, [])
+        )
+        out.append(
+            RecentRow(
+                id=c.id, company=c.name, city=c.city, business_type=t, result=s, found_at=iso(c.found_at) or "",
+                evidence=c.extra if c.source == "web" else None,
+                review_status=results[c.id].review_status, handoff=sent.get(c.id),
+                website=websites.get(c.id) or c.domain, email=email, phone=phone,
+                blocked_reason=review.blocker(session, c, results[c.id]),
+                address=((evidence.get("fields") or {}).get("address") or {}).get("value"),
+                latitude=(evidence.get("coordinates") or {}).get("lat"),
+                longitude=(evidence.get("coordinates") or {}).get("lon"),
+                confidence=value, confidence_reasons=reasons,
+                verification=verification, verification_reasons=why, retrieved_at=evidence.get("checked_at"),
+                sources=review.sources(evidence),
+            )
+        )
+    return out
 
 
 @router.get("/recent", response_model=list[RecentRow])
@@ -271,20 +462,119 @@ def recent(
     limit: int = Query(20, ge=1, le=100),
     session: Session = Depends(get_session),
 ) -> list[RecentRow]:
-    rows = session.execute(
-        w.apply(
-            select(m.CompanyFound, m.ResearchResult.status, m.CompanyEnrichment.business_type)
-            .join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
-            .outerjoin(m.CompanyEnrichment, m.CompanyEnrichment.company_id == m.CompanyFound.id)
+    return _rows(session, _results(w).limit(limit))
+
+
+@router.get("/results", response_model=ResultPage)
+def results_page(
+    w: Window = Depends(window),
+    q: str = Query("", max_length=100),
+    review_filter: Literal["all", "open", "approved", "rejected"] = Query("all", alias="review"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    contact: Literal["any", "website", "phone"] = "any",
+    verification: Literal["all", "verified", "partial", "unverified", "rejected"] = "all",
+    run: int | None = Query(None, ge=1),
+    session: Session = Depends(get_session),
+) -> ResultPage:
+    stmt = _results(w)
+    if run is not None:
+        stmt = stmt.where(m.ResearchResult.run_id == run)
+    if contact == "website":
+        stmt = stmt.where(m.CompanyEnrichment.website.is_not(None))
+    elif contact == "phone":
+        stmt = stmt.where(m.CompanyFound.phone.is_not(None))
+    if text := q.strip():
+        columns = (m.CompanyFound.name, m.CompanyFound.city, m.CompanyFound.domain, m.CompanyEnrichment.business_type)
+        stmt = stmt.where(or_(*(column.icontains(text, autoescape=True) for column in columns)))
+    if review_filter == "open":
+        stmt = stmt.where(m.ResearchResult.review_status.is_(None), m.ResearchResult.status.in_(review.REVIEWABLE))
+    elif review_filter != "all":
+        stmt = stmt.where(m.ResearchResult.review_status == review_filter)
+
+    # The level is worked out from the stored evidence, so stored records are never rewritten.
+    columns = (m.CompanyFound.id, m.CompanyFound.source, m.CompanyFound.extra, m.ResearchResult.review_status)
+    levels = {
+        company_id: confidence.level(extra, decision)[0]
+        for company_id, source, extra, decision in session.execute(stmt.with_only_columns(*columns).order_by(None))
+        if source == "web"
+    }
+    counts = {level: sum(1 for found in levels.values() if found == level) for level in confidence.LEVELS}
+    if verification != "all":
+        stmt = stmt.where(m.CompanyFound.id.in_([i for i, found in levels.items() if found == verification]))
+    total = session.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
+
+    approved = list(
+        session.scalars(
+            w.apply(
+                select(m.CompanyFound.id)
+                .join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
+                .where(m.ResearchResult.review_status == review.APPROVED)
+            ).order_by(m.CompanyFound.id)
         )
-        .order_by(m.CompanyFound.found_at.desc(), m.CompanyFound.id.desc())
-        .limit(limit)
+    )
+    sent = handoffs(session, approved)
+    return ResultPage(
+        items=_rows(session, stmt.offset((page - 1) * page_size).limit(page_size)),
+        total=total, page=page, page_size=page_size, verification_counts=counts,
+        approved_unsent=[i for i in approved if sent.get(i) in (None, "rejected")][:50],
+    )
+
+
+def handoffs(session: Session, company_ids: list[int]) -> dict[int, str]:
+    """The state of each company's latest pass to Outreach."""
+    log = kit.m.HandoffLog
+    wanted = {review.lead_id(i): i for i in company_ids}
+    rows = session.execute(
+        select(log.lead_id, log.status)
+        .where(log.lead_id.in_(wanted), log.to_target == "outreach")
+        .order_by(log.created_at)
     ).all()
-    return [
-        RecentRow(id=c.id, company=c.name, city=c.city, business_type=t, result=s, found_at=iso(c.found_at) or "",
-                  evidence=c.extra if c.source == "web" else None)
-        for c, s, t in rows
-    ]
+    return {wanted[lead]: status for lead, status in rows}
+
+
+def _review_out(session: Session, company_id: int) -> ReviewOut:
+    _, result = review.find(session, company_id)
+    return ReviewOut(
+        id=company_id, review_status=result.review_status, reviewed_by=result.reviewed_by,
+        reviewed_at=iso(result.reviewed_at), handoff=handoffs(session, [company_id]).get(company_id),
+    )
+
+
+# The gateway does the authentication; the team records the signed-in person as "owner".
+ACTOR = "owner"
+
+
+async def _decide(company_id: int, decision: str) -> ReviewOut:
+    try:
+        await kit.decide_result(company_id, decision, ACTOR)
+    except review.ReviewError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    return await kit.db(lambda s: _review_out(s, company_id))
+
+
+@router.post("/results/{company_id}/approve", response_model=ReviewOut)
+async def approve_result(company_id: int) -> ReviewOut:
+    return await _decide(company_id, review.APPROVED)
+
+
+@router.post("/results/{company_id}/reject", response_model=ReviewOut)
+async def reject_result(company_id: int) -> ReviewOut:
+    return await _decide(company_id, review.REJECTED)
+
+
+@router.post("/outreach", response_model=list[SendRow])
+async def send_to_outreach(body: SendIn) -> list[SendRow]:
+    """Sends approved results to the Outreach inbox. Nothing is emailed or called."""
+    out = []
+    for company_id in dict.fromkeys(body.company_ids):
+        try:
+            sent = await kit.send_to_outreach(company_id, ACTOR)
+        except review.ReviewError as exc:
+            out.append(SendRow(id=company_id, sent=False, detail=str(exc)))
+            continue
+        out.append(SendRow(id=company_id, sent=sent["status"] in ("sent", "pending_delivery"), status=sent["status"]))
+    return out
 
 
 @router.get("/credits", response_model=list[CreditRow])
@@ -321,6 +611,8 @@ def company_detail(company_id: int, session: Session = Depends(get_session)) -> 
         "enrichment": e and {"city": e.city, "branches": e.branches, "staff_size": e.staff_size,
                              "business_type": e.business_type, "website": e.website},
         "result": result and result.status,
+        "review_status": result and result.review_status,
+        "handoff": handoffs(session, [company_id]).get(company_id),
         "fit": result and result.fit,
         "decision_makers": [
             {"name": d.name, "role": d.role, "phone": d.phone, "email": d.email,

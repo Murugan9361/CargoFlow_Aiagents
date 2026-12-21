@@ -1,6 +1,6 @@
 import { uid } from '../lib/id'
 import { LEAD_FILTER_KEY } from '../api/whatsapp'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AGENTS } from '../api/agents'
 import { formatIST } from '../lib/time'
@@ -58,7 +58,8 @@ function Card({ card }: { card: NonNullable<AgentReply['cards']>[number] }) {
   )
 }
 
-function Reply({ reply }: { reply: AgentReply }) {
+function Reply({ reply, plain }: { reply: AgentReply; plain?: boolean }) {
+  if (plain) return <p>{reply.summary}</p>
   return (
     <>
       <p>{reply.summary}</p>
@@ -74,7 +75,39 @@ function Reply({ reply }: { reply: AgentReply }) {
   )
 }
 
-export function ChatPanel({ agent }: { agent: string }) {
+export function ChatPanel({
+  agent,
+  hint,
+  examples = [],
+  keylessNote,
+  greeting,
+  answer,
+  suggestions = [],
+  onReset,
+  footer,
+  footerKey,
+  plain,
+}: {
+  agent: string
+  hint?: string
+  /** Messages offered as one-click starting points. They fill the box; nothing is sent. */
+  examples?: string[]
+  /** Replaces the server's note while no AI key is set. */
+  keylessNote?: string
+  /** The agent's opening message, in place of the hint. */
+  greeting?: string
+  /** Lets the page reply itself. null passes the message to the agent. */
+  answer?: (message: string, agentAsked: boolean) => Promise<string | null>
+  /** One-click answers to the last question. They are sent. */
+  suggestions?: string[]
+  onReset?: () => void
+  /** Shown at the end of the conversation, such as a question that needs a decision. */
+  footer?: ReactNode
+  /** Changing it scrolls the conversation to the footer. */
+  footerKey?: string
+  /** Only what is said and what went wrong: no scores, cards, raw replies or progress notes. */
+  plain?: boolean
+}) {
   const name = AGENTS.find((a) => a.id === agent)?.name ?? agent
   const queryClient = useQueryClient()
   const [lines, setLines] = useState<Line[]>([])
@@ -84,6 +117,7 @@ export function ChatPanel({ agent }: { agent: string }) {
   const sessionRef = useRef<string | null>(sessionStorage.getItem(storeKey(agent)))
   const leadRef = useRef<string>(newLead())
   const endRef = useRef<HTMLDivElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     void loadSettings(agent).then(setSettings)
@@ -112,17 +146,28 @@ export function ChatPanel({ agent }: { agent: string }) {
     endRef.current?.scrollIntoView?.({ block: 'end' })
   }, [lines])
 
+  useEffect(() => {
+    // Only the conversation scrolls, never the page under the reader.
+    if (footerKey && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight
+  }, [footerKey])
+
   const push = (line: Omit<Line, 'key' | 'at'>) =>
     setLines((all) => [...all, { ...line, key: uid(), at: new Date().toISOString() }])
 
-  async function submit(e?: FormEvent, suggested?: string) {
+  async function submit(e?: FormEvent, chosen?: string) {
     e?.preventDefault()
-    const message = (suggested ?? text).trim()
+    const message = (chosen ?? text).trim()
     if (!message || busy) return
     setText('')
     setBusy(true)
     push({ role: 'user', text: message })
     try {
+      const last = lines.filter((l) => l.role === 'agent').at(-1)
+      const own = await answer?.(message, !!last?.reply && last.text.includes('?'))
+      if (own != null) {
+        push({ role: 'agent', text: own })
+        return
+      }
       if (!sessionRef.current) {
         sessionRef.current = await createSession(agent, leadRef.current)
         sessionStorage.setItem(storeKey(agent), sessionRef.current)
@@ -142,9 +187,7 @@ export function ChatPanel({ agent }: { agent: string }) {
           push({
             role: 'note',
             tone: item.data.ok ? 'ok' : 'bad',
-            text: item.data.ok
-              ? `${item.data.message} The page on the left was refreshed.`
-              : item.data.message,
+            text: item.data.ok ? `${item.data.message} The page was refreshed.` : item.data.message,
           })
         } else if (item.event === 'handoff') {
           const h = item.data as Handoff
@@ -183,44 +226,66 @@ export function ChatPanel({ agent }: { agent: string }) {
     sessionRef.current = null
     leadRef.current = newLead()
     setLines([])
+    onReset?.()
   }
 
   const mock = !settings || settings.llm_mode === 'mock'
   // The AI proposes what to ask next with each answer; before the first one, the ready questions.
   const followUps = [...lines].reverse().find((line) => line.reply)?.reply?.follow_ups
-  const suggestions = SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
+  const quickAsks = SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
   return (
     <aside className="chat" aria-label={`Chat with ${name}`}>
       <div className="chathead">
         <div>
           <b>Chat with {name}</b>
           <small className={mock ? 'tone-text-warn' : 'tone-text-ok'}>
-            {settings ? settings.llm_mode_note : 'demo mode (mock login)'}
+            {!settings ? 'demo mode (mock login)' : (mock && keylessNote) || settings.llm_mode_note}
           </small>
         </div>
         <button type="button" className="chip" onClick={reset} disabled={busy}>
           New chat
         </button>
       </div>
-      <div className="chatlog" role="log" aria-live="polite">
-        {lines.length === 0 && (
+      <div className="chatlog" role="log" aria-live="polite" ref={logRef}>
+        {greeting && lines.length === 0 && (
+          <div className="chatline chatline-agent">
+            <p>{greeting}</p>
+          </div>
+        )}
+        {!greeting && lines.length === 0 && (
           <p className="mut chatempty">
-            Tell {name} what to do. It follows its own rules and passes the work to the next agent in the
-            flow.
+            {hint ??
+              `Tell ${name} what to do. It follows its own rules and passes the work to the next agent in the flow.`}
           </p>
         )}
-        {lines.map((line) => (
-          <div key={line.key} className={`chatline chatline-${line.role}${line.tone ? ` ${line.tone}` : ''}`}>
-            {line.role === 'agent' && line.reply ? <Reply reply={line.reply} /> : <p>{line.text}</p>}
-            {line.role !== 'note' && <time>{formatIST(line.at)}</time>}
-          </div>
-        ))}
+        {lines.length === 0 &&
+          examples.map((example) => (
+            <button key={example} type="button" className="chip chatexample" onClick={() => setText(example)}>
+              {example}
+            </button>
+          ))}
+        {lines
+          .filter((line) => !plain || line.role !== 'note' || line.tone === 'bad')
+          .map((line) => (
+            <div
+              key={line.key}
+              className={`chatline chatline-${line.role}${line.tone ? ` ${line.tone}` : ''}`}
+            >
+              {line.role === 'agent' && line.reply ? (
+                <Reply reply={line.reply} plain={plain} />
+              ) : (
+                <p>{line.text}</p>
+              )}
+              {line.role !== 'note' && <time>{formatIST(line.at)}</time>}
+            </div>
+          ))}
         {busy && <div className="chatline chatline-agent mut">Working…</div>}
+        {footer}
         <div ref={endRef} />
       </div>
-      {suggestions && (
+      {quickAsks && (
         <div className="chatsuggest" aria-label="Suggested questions">
-          {suggestions.map((question) => (
+          {quickAsks.map((question) => (
             <button
               key={question}
               type="button"
@@ -229,6 +294,21 @@ export function ChatPanel({ agent }: { agent: string }) {
               onClick={() => void submit(undefined, question)}
             >
               {question}
+            </button>
+          ))}
+        </div>
+      )}
+      {suggestions.length > 0 && (
+        <div className="chatsuggest" role="group" aria-label="Quick answers">
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="chip"
+              disabled={busy}
+              onClick={() => void submit(undefined, s)}
+            >
+              {s}
             </button>
           ))}
         </div>

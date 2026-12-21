@@ -1,14 +1,15 @@
-import type { Evidence, EvidenceField, Mode } from '../api/research'
+import type { Evidence, EvidenceField, Mode, VerificationLevel } from '../api/research'
 
-const RESULT_BADGES: Record<string, [className: string, label: string]> = {
-  Enriched: ['pill', '✓ Verified'],
-  'Needs review': ['pill warn', 'Needs review'],
-  Duplicate: ['pill off', 'Duplicate'],
+export const LEVELS: Record<VerificationLevel, [className: string, label: string]> = {
+  verified: ['pill', '✓ Verified'],
+  partial: ['pill warn', 'Partially verified'],
+  unverified: ['pill warn', 'Unverified'],
+  rejected: ['pill off', 'Rejected'],
 }
 
-export function VerificationBadge({ mode, result }: { mode: Mode; result: string }) {
+export function VerificationBadge({ mode, level }: { mode: Mode; level?: VerificationLevel | null }) {
   if (mode === 'mock') return <span className="pill warn">Mock, not real</span>
-  const [className, label] = RESULT_BADGES[result] ?? ['pill warn', 'Unverified']
+  const [className, label] = LEVELS[level ?? 'unverified']
   return <span className={className}>{label}</span>
 }
 
@@ -23,9 +24,9 @@ const FIELDS = [
 ] as const
 
 const STATUS_BADGES: Record<EvidenceField['status'], [className: string, label: string]> = {
-  verified: ['pill', 'Verified'],
-  unverified: ['pill warn', 'Unverified'],
-  not_found: ['pill off', 'Not found'],
+  verified: ['pill', 'Verified on own website'],
+  unverified: ['pill warn', 'Source-listed'],
+  not_found: ['pill off', 'Unavailable'],
 }
 
 /** Source addresses come from the web, so only ordinary web links are made clickable. */
@@ -47,7 +48,11 @@ export function EvidencePanel({ evidence }: { evidence: Evidence }) {
           value: null,
           source_url: null,
         }
-        const [className, status] = STATUS_BADGES[field.status] ?? STATUS_BADGES.unverified
+        // Mentioned with no page to point to is weaker than listed by a source.
+        const [className, status] =
+          field.status === 'unverified' && !field.source_url
+            ? ['pill warn', 'Unverified']
+            : (STATUS_BADGES[field.status] ?? STATUS_BADGES.unverified)
         const link = safeLink(field.source_url)
         return (
           <div key={key}>

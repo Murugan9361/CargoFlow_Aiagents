@@ -1,0 +1,81 @@
+{
+  "ad": {
+    "headline": 40,
+    "primary_text": 125,
+    "cta": 20
+  },
+  "retries": 2,
+  "sizes": {
+    "square": [
+      1080,
+      1080
+    ],
+    "portrait": [
+      1080,
+      1350
+    ],
+    "story": [
+      1080,
+      1920
+    ],
+    "landscape": [
+      1200,
+      627
+    ]
+  },
+  "platforms": {
+    "google_business": {
+      "name": "Google Business Profile",
+      "size": "landscape",
+      "max_text": 1500,
+      "token": "GOOGLE_BUSINESS_TOKEN"
+    },
+    "facebook": {
+      "name": "Facebook Page",
+      "size": "square",
+      "max_text": 5000,
+      "token": "FACEBOOK_PAGE_TOKEN"
+    },
+    "instagram_feed": {
+      "name": "Instagram feed",
+      "size": "square",
+      "max_text": 2200,
+      "token": "INSTAGRAM_TOKEN"
+    },
+    "instagram_story": {
+      "name": "Instagram story",
+      "size": "story",
+      "max_text": 2200,
+      "token": "INSTAGRAM_TOKEN",
+      "animated": true
+    },
+    "linkedin": {
+      "name": "LinkedIn Company Page",
+      "size": "landscape",
+      "max_text": 3000,
+      "token": "LINKEDIN_TOKEN"
+    },
+    "youtube": {
+      "name": "YouTube",
+      "size": "story",
+      "max_text": 5000,
+      "token": "YOUTUBE_TOKEN",
+      "animated": true,
+      "poster_types": [
+        "video_teaser"
+      ]
+    },
+    "pinterest": {
+      "name": "Pinterest",
+      "size": "portrait",
+      "max_text": 500,
+      "token": "PINTEREST_TOKEN"
+    },
+    "x": {
+      "name": "X",
+      "size": "landscape",
+      "max_text": 280,
+      "token": "X_TOKEN"
+    }
+  }
+}

@@ -106,9 +106,12 @@ def _guard_route(prefix: str, body: bytes) -> JSONResponse | None:
 
 
 def _make_proxy(prefix: str) -> Any:
-    async def proxy(path: str, request: Request) -> Response:
+    async def proxy(path: str, request: Request, user: str = Depends(current_user)) -> Response:
         base = request.app.state.settings.service_urls()[prefix]
         headers = {k: v for k in ("content-type", "accept") if (v := request.headers.get(k))}
+        # Set here from the signed-in user, never copied from the client.
+        headers["x-user"] = user
+        headers["x-company-id"] = request.app.state.settings.company_id
         if cid := get_correlation_id():
             headers[HEADER] = cid
         if request.method == "POST" and _HANDOFF.match(path):
@@ -140,7 +143,7 @@ def _make_proxy(prefix: str) -> Any:
                 params=request.query_params,
                 content=await request.body(),
                 headers=headers,
-                timeout=15.0,
+                timeout=90.0 if path.startswith("studio/") else 15.0,  # writing an ad waits on the AI
             )
         except httpx.TimeoutException:
             raise HTTPException(504, f"{prefix}-agent timed out") from None

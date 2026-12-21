@@ -1,0 +1,567 @@
+/* Outreach pipeline pages only. Every rule is scoped under .outreach .os, so no other page is affected.
+   Colours and sizes come from the design tokens (src/design/tokens.css). */
+
+/* ---- tab bar: one row, scrolls sideways on small screens ---- */
+.outreach .os-tabs {
+    display: flex;
+    gap: var(--space-4);
+    overflow-x: auto;
+    border-bottom: var(--border);
+    margin-bottom: var(--space-18);
+    scrollbar-width: thin;
+}
+.outreach .os-tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    flex: 0 0 auto;
+    white-space: nowrap;
+    background: none;
+    border: 0;
+    border-bottom: var(--border-accent) solid transparent;
+    padding: var(--space-8) var(--space-12);
+    color: var(--color-mute);
+    font: inherit;
+    font-size: var(--text-14);
+    cursor: pointer;
+}
+.outreach .os-tabs button:hover {
+    color: var(--color-ink);
+}
+.outreach .os-tabs button.on {
+    color: var(--color-teal-text);
+    border-bottom-color: var(--color-teal);
+    font-weight: var(--weight-semibold);
+}
+.outreach .os-tab-no {
+    font-size: var(--text-12);
+    color: var(--color-mute);
+}
+.outreach .os-badge {
+    min-width: var(--space-20);
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-pill);
+    background: var(--color-line);
+    color: var(--color-ink);
+    font-size: var(--text-12);
+    text-align: center;
+    font-weight: var(--weight-semibold);
+}
+.outreach .os-tabs button.on .os-badge {
+    background: var(--color-teal);
+    color: var(--color-on-teal);
+}
+
+/* ---- the unavailable banner ---- */
+.outreach .os-unavailable {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-12);
+}
+
+/* ---- page title row ---- */
+.outreach .os-intro {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--space-12);
+}
+.outreach .os-intro h3 {
+    font-size: var(--text-20);
+}
+
+/* ---- chips: green = sent/OK, amber = pending/review, red = bounced, blue = info, grey = neutral ---- */
+.outreach .os-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+    border-radius: var(--radius-pill);
+    padding: var(--space-2) var(--space-10);
+    font-size: var(--text-12);
+    font-weight: var(--weight-semibold);
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--chip) 14%, transparent);
+    color: var(--chip-text);
+}
+.outreach .os-chip::before {
+    content: '';
+    width: var(--dot);
+    height: var(--dot);
+    border-radius: var(--radius-round);
+    background: var(--chip);
+}
+.outreach .os-green {
+    --chip: var(--color-ok);
+    --chip-text: var(--color-ok-text);
+}
+.outreach .os-amber {
+    --chip: var(--color-amber);
+    --chip-text: var(--color-amber-text);
+}
+.outreach .os-red {
+    --chip: var(--color-red);
+    --chip-text: var(--color-red-text);
+}
+.outreach .os-blue {
+    --chip: var(--color-done);
+    --chip-text: var(--color-done);
+}
+.outreach .os-grey {
+    --chip: var(--color-mute);
+    --chip-text: var(--color-mute);
+}
+
+/* ---- KPI row: nine cards ---- */
+.outreach .os-kpis {
+    grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr));
+    margin-bottom: 0;
+}
+.outreach .os-kpis .kpi em {
+    color: var(--color-mute);
+}
+
+/* ---- funnel ---- */
+.outreach .os-funnel {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-10);
+}
+.outreach .os-funnel li {
+    display: grid;
+    gap: var(--space-4);
+    font-size: var(--text-14);
+}
+.outreach .os-funnel span {
+    display: flex;
+    justify-content: space-between;
+}
+.outreach .os-funnel i,
+.outreach .os-meter i {
+    display: block;
+    height: var(--space-10);
+    border-radius: var(--radius-pill);
+    background: var(--color-teal);
+}
+.outreach .os-meter {
+    background: var(--color-line);
+    border-radius: var(--radius-pill);
+}
+
+/* ---- clickable rows ---- */
+.outreach .os-row {
+    cursor: pointer;
+}
+.outreach .os-row:focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: -2px;
+}
+.outreach .os-row-review td,
+.outreach .tb tbody tr.os-row-review:hover td {
+    background: var(--color-amber-bg);
+}
+
+/* ---- side panel (native <dialog>) ---- */
+.outreach .os-panel {
+    margin: 0 0 0 auto;
+    height: 100vh;
+    max-height: 100vh;
+    width: min(34rem, 100vw);
+    border: 0;
+    border-left: var(--border);
+    padding: 0;
+    background: var(--color-card);
+    color: var(--color-ink);
+}
+.outreach .os-panel::backdrop {
+    background: rgb(0 0 0 / 0.35);
+}
+.outreach .os-panel-body {
+    padding: var(--space-18);
+    display: grid;
+    gap: var(--space-14);
+}
+.outreach .os-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-12);
+}
+.outreach .os-panel h4 {
+    font-size: var(--text-14);
+    margin-bottom: var(--space-6);
+}
+.outreach .os-body {
+    margin: 0;
+    padding: var(--space-12) var(--space-14);
+    border-radius: var(--radius-8);
+    background: var(--color-bg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: inherit;
+    font-size: var(--text-14);
+}
+
+/* ---- label / value pairs ---- */
+.outreach .os-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-6) var(--space-14);
+    margin: 0;
+    font-size: var(--text-14);
+}
+.outreach .os-facts div {
+    display: contents;
+}
+.outreach .os-facts dt {
+    color: var(--color-mute);
+}
+.outreach .os-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+/* ---- timelines ---- */
+.outreach .os-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+}
+.outreach .os-timeline li {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: var(--space-10);
+    padding: var(--space-8) 0;
+    border-bottom: var(--border);
+    font-size: var(--text-14);
+}
+.outreach .os-timeline li:last-child {
+    border-bottom: 0;
+}
+.outreach .os-events li {
+    grid-template-columns: 5rem 1fr auto;
+    align-items: start;
+}
+
+/* ---- batches ---- */
+.outreach .os-checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-6);
+    font-size: var(--text-14);
+}
+
+/* ---- automation steps ---- */
+.outreach .os-steps {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+}
+.outreach .os-steps li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    border: var(--border);
+    border-radius: var(--radius-10);
+    padding: var(--space-8) var(--space-12);
+    font-weight: var(--weight-semibold);
+}
+.outreach .os-steps li b {
+    display: grid;
+    place-items: center;
+    width: var(--space-22);
+    height: var(--space-22);
+    border-radius: var(--radius-round);
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+    font-size: var(--text-12);
+}
+.outreach .os-steps li + li::before {
+    content: '→';
+    margin-right: var(--space-8);
+    color: var(--color-mute);
+}
+
+/* ---- events summary ---- */
+.outreach .os-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    gap: var(--space-14);
+}
+.outreach .os-summary-card {
+    display: grid;
+    justify-items: start;
+    gap: var(--space-6);
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.outreach .os-summary-card b {
+    font-size: var(--text-28);
+}
+.outreach .os-summary-card:hover {
+    border-color: var(--color-teal);
+}
+
+.outreach .os-disabled {
+    color: var(--color-mute);
+    cursor: not-allowed;
+}
+
+/* ---- WhatsApp preview ---- */
+.outreach .os-chat {
+    display: grid;
+    gap: var(--space-8);
+    padding: var(--space-12);
+    border-radius: var(--radius-10);
+    background: var(--color-bg);
+}
+.outreach .os-bubble {
+    display: grid;
+    gap: var(--space-4);
+    max-width: 90%;
+    padding: var(--space-10) var(--space-12);
+    border-radius: var(--radius-12);
+    background: var(--color-card);
+    border: var(--border);
+    font-size: var(--text-14);
+}
+.outreach .os-bubble-assistant {
+    justify-self: start;
+    background: var(--color-teal-bg);
+}
+.outreach .os-bubble-lead {
+    justify-self: end;
+}
+.outreach .os-bubble p {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.outreach .os-bubble-from {
+    font-weight: var(--weight-semibold);
+    color: var(--color-teal-text);
+}
+.outreach .os-bubble-time {
+    justify-self: end;
+}
+.outreach .os-attach {
+    display: inline-block;
+    padding: var(--space-6) var(--space-10);
+    border-radius: var(--radius-8);
+    background: var(--color-card);
+    border: var(--border);
+    font-size: var(--text-13);
+}
+
+@media (max-width: 760px) {
+    .outreach .os-timeline li,
+    .outreach .os-events li {
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+    }
+}
+
+/* Cards hold long unbroken values (file names, ids): let them wrap instead of widening the card. */
+.outreach .ob-cards > .card,
+.outreach .os-chat,
+.outreach .os-bubble,
+.outreach .os-attach {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* ---- shared building blocks (moved from the old outreach.css) ---- */
+.outreach {
+    min-width: 0;
+}
+.outreach .ob-search {
+    flex: 1 1 var(--card-min);
+}
+.outreach .ob-sr {
+    position: absolute;
+    width: var(--space-1);
+    height: var(--space-1);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.outreach .ob-gap {
+    margin-bottom: var(--space-12);
+}
+.outreach .ob-top {
+    margin-top: var(--space-14);
+}
+.outreach .ob-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+}
+.outreach .ob-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    padding: var(--space-10) 0;
+    border-bottom: var(--border);
+}
+.outreach .ob-list li:last-child {
+    border-bottom: 0;
+}
+.outreach .ob-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(var(--card-min), 1fr));
+    gap: var(--space-16);
+}
+.outreach .ob-cards h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+}
+.outreach .ob-note {
+    border-radius: var(--radius-10);
+    padding: var(--space-10) var(--space-14);
+    margin-bottom: var(--space-12);
+    font-size: var(--text-14);
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+}
+.outreach .ob-note-bad {
+    background: var(--color-amber-bg);
+    color: var(--color-red-text);
+}
+.outreach .ob-note-ok {
+    color: var(--color-ok-text);
+}
+.outreach .ob-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    align-items: center;
+}
+.outreach td.ob-actions {
+    justify-content: flex-end;
+}
+.outreach .ob-textarea {
+    resize: vertical;
+    font-family: inherit;
+}
+.outreach .filters {
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--field-min), 100%), 1fr));
+}
+.outreach .ob-search {
+    flex-basis: min(var(--card-min), 100%);
+}
+.outreach .ob-dialog {
+    border: var(--border);
+    border-radius: var(--radius-12);
+    background: var(--color-card);
+    color: var(--color-ink);
+    padding: var(--space-18);
+    width: min(40rem, calc(100vw - 2 * var(--space-16)));
+    max-height: calc(100vh - 2 * var(--space-16));
+    overflow: auto;
+}
+.outreach .ob-dialog::backdrop {
+    background: rgb(0 0 0 / 0.4);
+}
+.outreach .ob-dialog p + p {
+    margin-top: var(--space-8);
+}
+.outreach .ob-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    cursor: pointer;
+}
+.outreach .ob-raw {
+    background: var(--color-bg);
+    border-radius: var(--radius-8);
+    padding: var(--space-12);
+    font-size: var(--text-12);
+    overflow: auto;
+    max-height: 20rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.outreach .ob-quote {
+    font-style: italic;
+    overflow-wrap: anywhere;
+}
+.outreach .ob-wrap {
+    overflow-wrap: anywhere;
+}
+.outreach details > summary {
+    cursor: pointer;
+    color: var(--color-teal-text);
+}
+@media (max-width: 760px) {
+    .outreach .ob-table thead {
+        display: none;
+    }
+    .outreach .ob-table,
+    .outreach .ob-table tbody,
+    .outreach .ob-table tr,
+    .outreach .ob-table td {
+        display: block;
+        width: 100%;
+    }
+    .outreach .ob-table tr {
+        border-bottom: var(--border);
+        padding: var(--space-8) 0;
+    }
+    .outreach .ob-table td {
+        border: 0;
+        padding: var(--space-4) 0;
+    }
+    .outreach .ob-table td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--text-12);
+        color: var(--color-mute);
+    }
+    .outreach td.ob-actions {
+        display: flex;
+        justify-content: flex-start;
+    }
+    .outreach .ob-list li {
+        flex-wrap: wrap;
+    }
+}
+
+/* ---- ticked rows ---- */
+.outreach .os-selbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-10);
+    padding: var(--space-8) var(--space-12);
+    border-radius: var(--radius-10);
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+}
+.outreach .os-check {
+    width: var(--space-20);
+}
+.outreach .tb tbody tr.os-row-on td {
+    background: var(--color-teal-bg);
+}
+.outreach .os-card-on {
+    outline: var(--border-accent) solid var(--color-teal);
+}
+.outreach .os-timeline li.os-note {
+    font-style: italic;
+}

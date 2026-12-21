@@ -1,0 +1,359 @@
+[
+  {
+    "name": "domain_customer_support",
+    "file": "domain_customer_support.svg",
+    "domain": "customer_support",
+    "poster_type": null,
+    "animation": "sway"
+  },
+  {
+    "name": "domain_sales_marketing",
+    "file": "domain_sales_marketing.svg",
+    "domain": "sales_marketing",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_retail_ecommerce",
+    "file": "domain_retail_ecommerce.svg",
+    "domain": "retail_ecommerce",
+    "poster_type": null,
+    "animation": "roll"
+  },
+  {
+    "name": "domain_electronics",
+    "file": "domain_electronics.svg",
+    "domain": "electronics",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_import_export",
+    "file": "domain_import_export.svg",
+    "domain": "import_export",
+    "poster_type": null,
+    "animation": "spin"
+  },
+  {
+    "name": "domain_supply_chain",
+    "file": "domain_supply_chain.svg",
+    "domain": "supply_chain",
+    "poster_type": null,
+    "animation": "drive"
+  },
+  {
+    "name": "domain_manufacturing_chemicals",
+    "file": "domain_manufacturing_chemicals.svg",
+    "domain": "manufacturing_chemicals",
+    "poster_type": null,
+    "animation": "bubble"
+  },
+  {
+    "name": "domain_energy_utilities",
+    "file": "domain_energy_utilities.svg",
+    "domain": "energy_utilities",
+    "poster_type": null,
+    "animation": "flicker"
+  },
+  {
+    "name": "domain_real_estate",
+    "file": "domain_real_estate.svg",
+    "domain": "real_estate",
+    "poster_type": null,
+    "animation": "bounce"
+  },
+  {
+    "name": "domain_agriculture",
+    "file": "domain_agriculture.svg",
+    "domain": "agriculture",
+    "poster_type": null,
+    "animation": "grow"
+  },
+  {
+    "name": "domain_travel_hospitality",
+    "file": "domain_travel_hospitality.svg",
+    "domain": "travel_hospitality",
+    "poster_type": null,
+    "animation": "fly"
+  },
+  {
+    "name": "domain_media_content",
+    "file": "domain_media_content.svg",
+    "domain": "media_content",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_education_training",
+    "file": "domain_education_training.svg",
+    "domain": "education_training",
+    "poster_type": null,
+    "animation": "page"
+  },
+  {
+    "name": "domain_human_resources",
+    "file": "domain_human_resources.svg",
+    "domain": "human_resources",
+    "poster_type": null,
+    "animation": "bounce"
+  },
+  {
+    "name": "domain_software_it",
+    "file": "domain_software_it.svg",
+    "domain": "software_it",
+    "poster_type": null,
+    "animation": "draw"
+  },
+  {
+    "name": "domain_data_analytics",
+    "file": "domain_data_analytics.svg",
+    "domain": "data_analytics",
+    "poster_type": null,
+    "animation": "grow"
+  },
+  {
+    "name": "domain_banking_finance",
+    "file": "domain_banking_finance.svg",
+    "domain": "banking_finance",
+    "poster_type": null,
+    "animation": "bounce"
+  },
+  {
+    "name": "domain_insurance",
+    "file": "domain_insurance.svg",
+    "domain": "insurance",
+    "poster_type": null,
+    "animation": "draw"
+  },
+  {
+    "name": "domain_healthcare",
+    "file": "domain_healthcare.svg",
+    "domain": "healthcare",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_legal_compliance",
+    "file": "domain_legal_compliance.svg",
+    "domain": "legal_compliance",
+    "poster_type": null,
+    "animation": "sway"
+  },
+  {
+    "name": "domain_government_public",
+    "file": "domain_government_public.svg",
+    "domain": "government_public",
+    "poster_type": null,
+    "animation": "flicker"
+  },
+  {
+    "name": "domain_textiles_leather",
+    "file": "domain_textiles_leather.svg",
+    "domain": "textiles_leather",
+    "poster_type": null,
+    "animation": "sway"
+  },
+  {
+    "name": "domain_metals_machinery",
+    "file": "domain_metals_machinery.svg",
+    "domain": "metals_machinery",
+    "poster_type": null,
+    "animation": "spin"
+  },
+  {
+    "name": "type_product",
+    "file": "type_product.svg",
+    "domain": "all",
+    "poster_type": "product",
+    "animation": "bounce"
+  },
+  {
+    "name": "type_offer",
+    "file": "type_offer.svg",
+    "domain": "all",
+    "poster_type": "offer",
+    "animation": "swing"
+  },
+  {
+    "name": "type_launch",
+    "file": "type_launch.svg",
+    "domain": "all",
+    "poster_type": "launch",
+    "animation": "fly"
+  },
+  {
+    "name": "type_festival",
+    "file": "type_festival.svg",
+    "domain": "all",
+    "poster_type": "festival",
+    "animation": "flicker"
+  },
+  {
+    "name": "type_testimonial",
+    "file": "type_testimonial.svg",
+    "domain": "all",
+    "poster_type": "testimonial",
+    "animation": "pulse"
+  },
+  {
+    "name": "type_feature",
+    "file": "type_feature.svg",
+    "domain": "all",
+    "poster_type": "feature",
+    "animation": "spin"
+  },
+  {
+    "name": "type_event",
+    "file": "type_event.svg",
+    "domain": "all",
+    "poster_type": "event",
+    "animation": "flip"
+  },
+  {
+    "name": "type_hiring",
+    "file": "type_hiring.svg",
+    "domain": "all",
+    "poster_type": "hiring",
+    "animation": "sway"
+  },
+  {
+    "name": "type_tips",
+    "file": "type_tips.svg",
+    "domain": "all",
+    "poster_type": "tips",
+    "animation": "draw"
+  },
+  {
+    "name": "type_video_teaser",
+    "file": "type_video_teaser.svg",
+    "domain": "all",
+    "poster_type": "video_teaser",
+    "animation": "grow"
+  },
+  {
+    "name": "domain_automotive",
+    "file": "domain_metals_machinery.svg",
+    "domain": "automotive",
+    "poster_type": null,
+    "animation": "spin"
+  },
+  {
+    "name": "domain_food_beverage",
+    "file": "domain_agriculture.svg",
+    "domain": "food_beverage",
+    "poster_type": null,
+    "animation": "grow"
+  },
+  {
+    "name": "domain_beauty_care",
+    "file": "domain_retail_ecommerce.svg",
+    "domain": "beauty_care",
+    "poster_type": null,
+    "animation": "roll"
+  },
+  {
+    "name": "domain_fitness_sports",
+    "file": "domain_healthcare.svg",
+    "domain": "fitness_sports",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_pharmacy_retail",
+    "file": "domain_healthcare.svg",
+    "domain": "pharmacy_retail",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_telecom_internet",
+    "file": "domain_software_it.svg",
+    "domain": "telecom_internet",
+    "poster_type": null,
+    "animation": "draw"
+  },
+  {
+    "name": "domain_textiles_apparel",
+    "file": "domain_textiles_leather.svg",
+    "domain": "textiles_apparel",
+    "poster_type": null,
+    "animation": "sway"
+  },
+  {
+    "name": "domain_printing_packaging",
+    "file": "domain_media_content.svg",
+    "domain": "printing_packaging",
+    "poster_type": null,
+    "animation": "pulse"
+  },
+  {
+    "name": "domain_environment_waste",
+    "file": "domain_energy_utilities.svg",
+    "domain": "environment_waste",
+    "poster_type": null,
+    "animation": "flicker"
+  },
+  {
+    "name": "domain_security_facility",
+    "file": "domain_real_estate.svg",
+    "domain": "security_facility",
+    "poster_type": null,
+    "animation": "bounce"
+  },
+  {
+    "name": "domain_events_weddings",
+    "file": "domain_travel_hospitality.svg",
+    "domain": "events_weddings",
+    "poster_type": null,
+    "animation": "fly"
+  },
+  {
+    "name": "domain_furniture_interiors",
+    "file": "domain_real_estate.svg",
+    "domain": "furniture_interiors",
+    "poster_type": null,
+    "animation": "bounce"
+  },
+  {
+    "name": "domain_jewellery_retail",
+    "file": "domain_retail_ecommerce.svg",
+    "domain": "jewellery_retail",
+    "poster_type": null,
+    "animation": "roll"
+  },
+  {
+    "name": "domain_mining_minerals",
+    "file": "domain_metals_machinery.svg",
+    "domain": "mining_minerals",
+    "poster_type": null,
+    "animation": "spin"
+  },
+  {
+    "name": "domain_marine_shipping",
+    "file": "domain_supply_chain.svg",
+    "domain": "marine_shipping",
+    "poster_type": null,
+    "animation": "drive"
+  },
+  {
+    "name": "domain_aviation_services",
+    "file": "domain_travel_hospitality.svg",
+    "domain": "aviation_services",
+    "poster_type": null,
+    "animation": "fly"
+  },
+  {
+    "name": "domain_pet_care",
+    "file": "domain_customer_support.svg",
+    "domain": "pet_care",
+    "poster_type": null,
+    "animation": "sway"
+  },
+  {
+    "name": "domain_nonprofit_donations",
+    "file": "domain_government_public.svg",
+    "domain": "nonprofit_donations",
+    "poster_type": null,
+    "animation": "flicker"
+  }
+]

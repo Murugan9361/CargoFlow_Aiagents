@@ -143,7 +143,12 @@ def test_CB4_history_lives_in_the_agents_own_database_and_is_not_visible_to_othe
 def test_CB5_off_topic_work_is_refused_by_a_locked_rule_in_every_prompt(agent: str) -> None:
     # UNVERIFIED for the live model: this proves the rule is in the prompt, not how a model answers.
     text = live(agent).client.get("/agent/context/preview").json()["system"].lower()
-    assert "talk only about cargo" in text and "politely decline anything else" in text
+    if agent == "research":  # finds leads of any kind, so it has its own locked scope (base_rules.research.md)
+        assert "companies and organisations of any kind" in text and "politely decline work that is not" in text
+        assert "talk only about cargo" not in text
+        assert "pricing_mode = handoff_only" in text and "no invented facts" in text
+    else:
+        assert "talk only about cargo" in text and "politely decline anything else" in text
 
 
 @pytest.mark.parametrize("agent", AGENTS)

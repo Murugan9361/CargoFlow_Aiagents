@@ -1,8 +1,6 @@
 from alembic import context
-
-from cargoflow_shared.db import make_engine
-
 from app.db import Base
+from cargoflow_shared.db import make_engine
 
 target_metadata = Base.metadata
 

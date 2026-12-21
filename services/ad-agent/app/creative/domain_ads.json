@@ -1,0 +1,289 @@
+{
+  "customer_support": {
+    "english": {
+      "headline": "Every question deserves a hello.",
+      "primary_text": "Real people, clear answers, and nobody left waiting in the dark. Message us and ask away.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "sales_marketing": {
+    "english": {
+      "headline": "Be the one they remember.",
+      "primary_text": "Posters, campaigns and stories that make people stop, smile and message. Let us build yours.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "retail_ecommerce": {
+    "english": {
+      "headline": "The whole shelf, from your sofa.",
+      "primary_text": "Browse, choose and order without leaving home. Message us and we will help you pick.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "electronics": {
+    "english": {
+      "headline": "Smart gadgets for smarter days.",
+      "primary_text": "Phones, laptops and gadgets chosen with care. Message us to find the one that suits you.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "import_export": {
+    "english": {
+      "headline": "The world's goods, at your door.",
+      "primary_text": "We carry goods across borders with clear papers and clear plans. Tell us what you need.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "supply_chain": {
+    "english": {
+      "headline": "Every mile, one clear plan.",
+      "primary_text": "Warehouses, trucks and ports working as one team, so your goods keep on moving.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "manufacturing_chemicals": {
+    "english": {
+      "headline": "Made with precision, made for you.",
+      "primary_text": "Chemicals and materials supplied with care and clear information. Message us what you need.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "energy_utilities": {
+    "english": {
+      "headline": "Power for every plan.",
+      "primary_text": "Fuel, electricity and water services explained clearly. Ask us what suits your home or business.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "real_estate": {
+    "english": {
+      "headline": "Find the address that fits your life.",
+      "primary_text": "Homes, offices and plots shown just as they are. Message us to arrange a visit.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "agriculture": {
+    "english": {
+      "headline": "From our fields to your table.",
+      "primary_text": "Grown with patience, handled with care. Message us to order or enquire.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "travel_hospitality": {
+    "english": {
+      "headline": "Your next story starts here.",
+      "primary_text": "Stay, explore and unwind. Message us to plan the trip you keep dreaming about.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "media_content": {
+    "english": {
+      "headline": "Stories worth stopping for.",
+      "primary_text": "Shows, shoots and stories made with heart. Message us and let us work together.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "education_training": {
+    "english": {
+      "headline": "Learning that lights the way.",
+      "primary_text": "Classes and courses for curious minds. Message us to join the next batch.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "human_resources": {
+    "english": {
+      "headline": "Where people grow, teams follow.",
+      "primary_text": "Hiring, welcoming and growing your people, done kindly. Message us to begin.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "software_it": {
+    "english": {
+      "headline": "Keep the lights on. Keep it smooth.",
+      "primary_text": "Calm, careful IT for busy teams. Tell us what is slowing you down.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "data_analytics": {
+    "english": {
+      "headline": "Your numbers have a story.",
+      "primary_text": "We turn data into pictures that help you decide. Message us to see how.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "banking_finance": {
+    "english": {
+      "headline": "Money matters, made clear.",
+      "primary_text": "Plain words about accounts, loans and payments. Talk to us before you decide.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "insurance": {
+    "english": {
+      "headline": "Plan for what you hope never happens.",
+      "primary_text": "Understand cover in plain words and choose what fits your life. Ask us what each plan includes.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "healthcare": {
+    "english": {
+      "headline": "Care that begins with listening.",
+      "primary_text": "Clear, kind information about appointments and services. Message us with your question.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "legal_compliance": {
+    "english": {
+      "headline": "Rules made readable.",
+      "primary_text": "Clear help with filings, contracts and compliance. Ask us what your business needs.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "government_public": {
+    "english": {
+      "headline": "Public services, made simple.",
+      "primary_text": "Find the right office, form or help without the runaround. Message us for a pointer.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "textiles_leather": {
+    "english": {
+      "headline": "Crafted by hand. Worn with pride.",
+      "primary_text": "Fabrics, leather and crafts that carry a story. Message us to see the collection.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "metals_machinery": {
+    "english": {
+      "headline": "Strong stuff, shown well.",
+      "primary_text": "Metals, machines and parts for serious work. Message us your requirement.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "automotive": {
+    "english": {
+      "headline": "Drive the conversation.",
+      "primary_text": "Cars, bikes and parts that deserve a test drive. Message us to book yours.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "food_beverage": {
+    "english": {
+      "headline": "Taste first. Decide next.",
+      "primary_text": "Made fresh, packed with care and ready to enjoy. Message us to order.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "beauty_care": {
+    "english": {
+      "headline": "Glow with confidence.",
+      "primary_text": "Skincare, scents and salon care made for you. Message us to book your visit.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "fitness_sports": {
+    "english": {
+      "headline": "Make today the day you start.",
+      "primary_text": "Classes, coaching and gear to keep you moving. Message us to join in.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "pharmacy_retail": {
+    "english": {
+      "headline": "Health essentials, close to home.",
+      "primary_text": "Ask our pharmacists your questions and talk to us about delivery. Message us to start.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "telecom_internet": {
+    "english": {
+      "headline": "Stay connected, stay close.",
+      "primary_text": "Mobile and broadband plans explained simply. Message us to find the one that fits.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "textiles_apparel": {
+    "english": {
+      "headline": "Stitched with care, ready to wear.",
+      "primary_text": "Garments and fabrics for buyers who notice the details. Message us for samples.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "printing_packaging": {
+    "english": {
+      "headline": "Print that gets noticed.",
+      "primary_text": "Boxes, labels and prints made to make your product stand out. Send us your idea.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "environment_waste": {
+    "english": {
+      "headline": "Clean today, green tomorrow.",
+      "primary_text": "Waste collection, recycling and treatment done responsibly. Message us to arrange a pickup.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "security_facility": {
+    "english": {
+      "headline": "Peace of mind on every floor.",
+      "primary_text": "Guards, cameras and facility care for places that matter. Message us to plan yours.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "events_weddings": {
+    "english": {
+      "headline": "Your big day, beautifully planned.",
+      "primary_text": "Weddings, launches and celebrations handled with heart. Message us to book your date.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "furniture_interiors": {
+    "english": {
+      "headline": "Rooms that feel like you.",
+      "primary_text": "Furniture and interiors made for the way you live. Message us to start your design.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "jewellery_retail": {
+    "english": {
+      "headline": "Shine like it was made for you.",
+      "primary_text": "Gold and gemstone designs crafted with care. Message us to see the collection.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "mining_minerals": {
+    "english": {
+      "headline": "Dug deep. Delivered with care.",
+      "primary_text": "Minerals and aggregates supplied with clear papers. Message us your requirement.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "marine_shipping": {
+    "english": {
+      "headline": "Smooth sailing starts with a plan.",
+      "primary_text": "Chartering, port services and ship support handled with care. Message us to plan your voyage.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "aviation_services": {
+    "english": {
+      "headline": "Flight plans start on the ground.",
+      "primary_text": "Maintenance, ground services and training you can plan around. Message us to talk it through.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "pet_care": {
+    "english": {
+      "headline": "Because they are family too.",
+      "primary_text": "Food, grooming and care for the ones who greet you at the door. Message us to book.",
+      "cta": "WhatsApp us"
+    }
+  },
+  "nonprofit_donations": {
+    "english": {
+      "headline": "Small acts. Big change.",
+      "primary_text": "Join a drive, volunteer or give what you can. Message us to see how you can help.",
+      "cta": "WhatsApp us"
+    }
+  }
+}
