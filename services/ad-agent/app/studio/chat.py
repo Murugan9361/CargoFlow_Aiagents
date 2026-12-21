@@ -83,7 +83,7 @@ def missing(slots: dict[str, Any]) -> tuple[str, list[dict[str, str]]] | None:
         ready = sorted((d for d in domains.values() if d["products"]), key=lambda d: -len(d["products"]))
         return "domain", [{"value": d["id"], "label": d["names"][language]} for d in ready[:4]]
     d = domains[slots["domain"]]
-    if slots.get("product") not in d["products"]:
+    if not slots.get("product") or slots["product"] not in [*d["products"], slots.get("custom_product")]:
         return "product", [{"value": p, "label": p} for p in d["products"][:4]]
     if not slots.get("poster_type"):
         return "poster_type", [{"value": k, "label": t["poster_types"][k]} for k in ("product", "launch", "festival", "tips")]

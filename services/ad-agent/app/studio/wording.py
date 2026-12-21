@@ -29,11 +29,11 @@ class UnsafeCopy(Exception):
     pass
 
 
-def brief(domain: str, product: str, poster_type: str, season: str | None, channel: str, tone: str, length: str) -> dict[str, Any]:
+def brief(domain: str, product: str, poster_type: str, season: str | None, channel: str, tone: str, length: str, brand: str = "") -> dict[str, Any]:
     d = data.domains()[domain]
     approved = data.approved_facts(product)
     return {
-        "brand": data.facts()["brand"],
+        "brand": brand,  # the client company the ad is for; empty prints no name
         "audience": f"Businesses and people interested in {d['names']['english'].lower()}",
         "goal": "Get the customer to send a message",
         "offer": approved if poster_type == "offer" else [],
@@ -68,6 +68,8 @@ def template_concepts(b: dict[str, Any]) -> list[Concept]:
         extra = b["approved_facts"][0] if b["approved_facts"] and b["poster_type"] in ("offer", "event", "hiring", "testimonial") else ""
         if extra:
             primary = f"{extra} {primary}" if safety.length(f"{extra} {primary}") <= 125 else extra
+        if language == "english":
+            headline = headline[:1].upper() + headline[1:]
         return Copy(headline=headline, primary_text=primary, cta=c["cta"])
 
     return [Concept(name=n, **{lang: copy(lang, n) for lang in data.LANGUAGES}) for n in NAMES]

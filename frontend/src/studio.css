@@ -11,6 +11,41 @@
   position: sticky;
   top: var(--space-16);
 }
+/* What the chat has understood, filled in as the answers arrive. */
+.studio-brief {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-12);
+}
+.studio-brief dd {
+  margin: 0;
+}
+.studio-steps {
+  display: grid;
+  gap: var(--space-8);
+}
+.studio-steps li {
+  display: flex;
+  gap: var(--space-12);
+  align-items: center;
+  justify-content: space-between;
+}
+.studio-approval {
+  display: grid;
+  gap: var(--space-8);
+  border-radius: var(--radius-8);
+  padding: var(--space-12);
+  background: var(--color-bg);
+}
+.studio-approval {
+  display: grid;
+  flex-shrink: 0;
+  gap: var(--space-8);
+  border-radius: var(--radius-12);
+  padding: var(--space-12);
+  background: var(--color-bg);
+  border: var(--border);
+}
 .studio-picks {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -78,4 +113,77 @@
   .studio-enter {
     animation: none;
   }
+}
+
+/* The Ad Agent working area: a row of small menu boxes on top, the chosen screen below. */
+.ad-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  align-content: start;
+  min-width: 0;
+}
+.ad-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+.ad-steps button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  padding: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-teal) 88%, black),
+    color-mix(in srgb, var(--color-teal) 66%, black)
+  );
+  color: #fff;
+  box-shadow: 0 2px 6px rgb(6 47 51 / 25%);
+  text-align: center;
+  line-height: 1.15;
+  font-size: 10.5px;
+  font-weight: var(--weight-semibold);
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
+}
+.ad-steps button:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+  box-shadow: 0 6px 12px rgb(6 47 51 / 28%);
+}
+.ad-steps button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-teal) 45%, black);
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 0 0 4px var(--color-teal);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad-steps button {
+    transition: none;
+  }
+}
+.ad-panel-title {
+  margin: 0;
+  font-size: 18px;
+}
+.ad-steps .pill {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  font-size: 8px;
+  line-height: 1.5;
 }

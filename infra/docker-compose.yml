@@ -179,6 +179,10 @@ services:
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"  # OpenAI calls hang on IPv6 here; IPv4 answers at once
+    volumes:
+      - studio-photos:/srv/photos
     ports:
       - "127.0.0.1:8002:8002"
     depends_on:
@@ -422,3 +426,4 @@ services:
 volumes:
   mysql-data:
   redis-data:
+  studio-photos:

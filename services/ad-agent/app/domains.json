@@ -11,7 +11,14 @@
       "support",
       "helpdesk"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Help desk",
+      "Ticket management",
+      "Live chat",
+      "After-sales service",
+      "Knowledge base"
+    ]
   },
   {
     "id": "sales_marketing",
@@ -25,7 +32,14 @@
       "marketing",
       "sales"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Lead generation",
+      "CRM",
+      "Email campaigns",
+      "Social media management",
+      "Sales training"
+    ]
   },
   {
     "id": "retail_ecommerce",
@@ -41,7 +55,14 @@
       "ecommerce",
       "store"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Fashion",
+      "Groceries",
+      "Home goods",
+      "Online store setup",
+      "Delivery services"
+    ]
   },
   {
     "id": "electronics",
@@ -58,6 +79,9 @@
     "categories": [
       "import-electronics",
       "export-electronics"
+    ],
+    "products": [
+      "Electronic parts"
     ]
   },
   {
@@ -104,6 +128,37 @@
       "export-chemicals",
       "export-handicrafts",
       "export-plastics-packaging"
+    ],
+    "products": [
+      "Import crude oil and petroleum",
+      "Import electronics and mobile phones",
+      "Import gold, silver and precious stones",
+      "Import coal and coke",
+      "Import machinery and capital goods",
+      "Import chemicals and dyes",
+      "Import fertilizers",
+      "Import edible oils",
+      "Import iron, steel and metals",
+      "Import pulses and dry fruits",
+      "Import automobiles and parts",
+      "Import medical devices and pharma inputs",
+      "Import plastics and rubber",
+      "Import paper and pulp",
+      "Export petroleum products",
+      "Export engineering goods",
+      "Export gems and jewellery",
+      "Export pharmaceuticals",
+      "Export textiles and garments",
+      "Export rice",
+      "Export marine products",
+      "Export spices and tea",
+      "Export leather and footwear",
+      "Export auto components",
+      "Export electronics",
+      "Export iron, steel and aluminium",
+      "Export chemicals",
+      "Export handicrafts and home decor",
+      "Export plastics and packaging"
     ]
   },
   {
@@ -120,7 +175,18 @@
       "freight",
       "warehouse"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Sea freight",
+      "Air freight",
+      "Road freight",
+      "LCL consolidation",
+      "Customs clearance",
+      "Warehousing and distribution",
+      "Parcel courier",
+      "Bulk cargo",
+      "Port cargo"
+    ]
   },
   {
     "id": "manufacturing_chemicals",
@@ -140,6 +206,12 @@
       "import-plastics-rubber",
       "export-chemicals",
       "export-plastics-packaging"
+    ],
+    "products": [
+      "Machinery",
+      "Dyes and resins",
+      "Plastics processing",
+      "Metal fabrication"
     ]
   },
   {
@@ -160,6 +232,13 @@
       "import-crude-oil",
       "import-coal",
       "export-petroleum"
+    ],
+    "products": [
+      "Power generation",
+      "Smart meters",
+      "Solar",
+      "Water supply",
+      "Gas distribution"
     ]
   },
   {
@@ -175,7 +254,14 @@
       "construction",
       "property"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Residential projects",
+      "Commercial spaces",
+      "Site management",
+      "Interiors",
+      "Property sales"
+    ]
   },
   {
     "id": "agriculture",
@@ -196,6 +282,13 @@
       "export-rice",
       "export-marine",
       "export-spices-tea"
+    ],
+    "products": [
+      "Rice",
+      "Spices and tea",
+      "Pulses",
+      "Marine products",
+      "Farm equipment"
     ]
   },
   {
@@ -211,7 +304,14 @@
       "hotel",
       "tour"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Hotels",
+      "Tours",
+      "Corporate travel",
+      "Event hosting",
+      "Transport"
+    ]
   },
   {
     "id": "media_content",
@@ -226,7 +326,14 @@
       "content",
       "studio"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Video production",
+      "Social media content",
+      "Publishing",
+      "Podcasts",
+      "Event coverage"
+    ]
   },
   {
     "id": "education_training",
@@ -242,7 +349,14 @@
       "course",
       "school"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Courses",
+      "Admissions",
+      "Corporate training",
+      "Online learning",
+      "Certificates"
+    ]
   },
   {
     "id": "human_resources",
@@ -256,7 +370,14 @@
       "hr",
       "recruit"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Recruitment",
+      "Payroll",
+      "Onboarding",
+      "Training",
+      "Employee engagement"
+    ]
   },
   {
     "id": "software_it",
@@ -271,7 +392,14 @@
       "it operations",
       "cloud"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Cloud hosting",
+      "Monitoring",
+      "IT support",
+      "Cybersecurity",
+      "Software tools"
+    ]
   },
   {
     "id": "data_analytics",
@@ -285,7 +413,14 @@
       "analytics",
       "data"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Dashboards",
+      "Reporting",
+      "Business intelligence",
+      "Data cleaning",
+      "Forecasting"
+    ]
   },
   {
     "id": "banking_finance",
@@ -300,7 +435,14 @@
       "finance",
       "loan"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Loans",
+      "Savings",
+      "Payments",
+      "Accounting",
+      "Financial planning"
+    ]
   },
   {
     "id": "insurance",
@@ -314,7 +456,14 @@
       "insurance",
       "policy"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Health cover",
+      "Motor cover",
+      "Business cover",
+      "Travel cover",
+      "Life cover"
+    ]
   },
   {
     "id": "healthcare",
@@ -334,6 +483,13 @@
     "categories": [
       "import-medical",
       "export-pharmaceuticals"
+    ],
+    "products": [
+      "Clinics",
+      "Diagnostics",
+      "Pharmacy",
+      "Wellness",
+      "Health camps"
     ]
   },
   {
@@ -349,7 +505,14 @@
       "law",
       "compliance"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Company law",
+      "Tax compliance",
+      "Contracts",
+      "GST filing support",
+      "Data protection"
+    ]
   },
   {
     "id": "government_public",
@@ -363,7 +526,14 @@
       "government",
       "public service"
     ],
-    "categories": []
+    "categories": [],
+    "products": [
+      "Licences",
+      "Certificates",
+      "Welfare schemes",
+      "Public grievances",
+      "Tax filing"
+    ]
   },
   {
     "id": "textiles_leather",
@@ -411,6 +581,389 @@
       "export-gems-jewellery",
       "export-auto-components",
       "export-metals"
+    ]
+  },
+  {
+    "id": "automotive",
+    "risk": "standard",
+    "names": {
+      "english": "Automotive",
+      "tamil": "வாகனத் துறை",
+      "hindi": "वाहन उद्योग"
+    },
+    "keywords": [
+      "automotive",
+      "vehicle"
+    ],
+    "categories": [],
+    "products": [
+      "Car and two-wheeler dealers",
+      "Service centres",
+      "Spare parts",
+      "Tyres and batteries",
+      "Electric vehicles",
+      "Vehicle finance and insurance referrals"
+    ]
+  },
+  {
+    "id": "food_beverage",
+    "risk": "standard",
+    "names": {
+      "english": "Food and beverage",
+      "tamil": "உணவு மற்றும் பானங்கள்",
+      "hindi": "खाद्य और पेय"
+    },
+    "keywords": [
+      "food",
+      "beverage"
+    ],
+    "categories": [],
+    "products": [
+      "Restaurants",
+      "Packaged food",
+      "Bakery",
+      "Catering",
+      "Beverages",
+      "Ready-to-eat meals",
+      "Cloud kitchens"
+    ]
+  },
+  {
+    "id": "beauty_care",
+    "risk": "standard",
+    "names": {
+      "english": "Beauty and personal care",
+      "tamil": "அழகு மற்றும் தனிப்பட்ட பராமரிப்பு",
+      "hindi": "सौंदर्य और निजी देखभाल"
+    },
+    "keywords": [
+      "beauty"
+    ],
+    "categories": [],
+    "products": [
+      "Salons and spas",
+      "Skincare",
+      "Cosmetics",
+      "Hair care",
+      "Fragrance",
+      "Men's grooming"
+    ]
+  },
+  {
+    "id": "fitness_sports",
+    "risk": "standard",
+    "names": {
+      "english": "Fitness and sports",
+      "tamil": "உடற்பயிற்சி மற்றும் விளையாட்டு",
+      "hindi": "फ़िटनेस और खेल"
+    },
+    "keywords": [
+      "fitness",
+      "sports"
+    ],
+    "categories": [],
+    "products": [
+      "Gyms",
+      "Yoga and fitness classes",
+      "Sports goods",
+      "Coaching",
+      "Sports academies",
+      "Sports events"
+    ]
+  },
+  {
+    "id": "pharmacy_retail",
+    "risk": "regulated",
+    "names": {
+      "english": "Pharmacy and medicine retail",
+      "tamil": "மருந்தகம்",
+      "hindi": "दवा की खुदरा बिक्री"
+    },
+    "keywords": [
+      "medicine"
+    ],
+    "categories": [],
+    "products": [
+      "Pharmacies",
+      "Generic medicines",
+      "Health supplements",
+      "Medical supplies",
+      "Home delivery of medicines"
+    ]
+  },
+  {
+    "id": "telecom_internet",
+    "risk": "standard",
+    "names": {
+      "english": "Telecom and internet",
+      "tamil": "தொலைத்தொடர்பு மற்றும் இணையம்",
+      "hindi": "दूरसंचार और इंटरनेट"
+    },
+    "keywords": [
+      "telecom",
+      "internet"
+    ],
+    "categories": [],
+    "products": [
+      "Mobile plans",
+      "Broadband and fibre",
+      "Leased lines",
+      "SIM and number services",
+      "Tower and network services"
+    ]
+  },
+  {
+    "id": "textiles_apparel",
+    "risk": "standard",
+    "names": {
+      "english": "Textiles and apparel manufacturing",
+      "tamil": "ஜவுளி மற்றும் ஆடை உற்பத்தி",
+      "hindi": "वस्त्र और परिधान निर्माण"
+    },
+    "keywords": [
+      "apparel"
+    ],
+    "categories": [],
+    "products": [
+      "Cotton and synthetic yarn",
+      "Fabric weaving and dyeing",
+      "Garment manufacturing",
+      "Uniforms",
+      "Bulk orders"
+    ]
+  },
+  {
+    "id": "printing_packaging",
+    "risk": "standard",
+    "names": {
+      "english": "Printing, packaging and stationery",
+      "tamil": "அச்சு, பேக்கேஜிங் மற்றும் எழுதுபொருள்",
+      "hindi": "छपाई, पैकेजिंग और स्टेशनरी"
+    },
+    "keywords": [
+      "printing",
+      "stationery"
+    ],
+    "categories": [],
+    "products": [
+      "Commercial printing",
+      "Corrugated boxes",
+      "Labels",
+      "Flexible packaging",
+      "Office stationery",
+      "Branded print"
+    ]
+  },
+  {
+    "id": "environment_waste",
+    "risk": "standard",
+    "names": {
+      "english": "Environment and waste management",
+      "tamil": "சுற்றுச்சூழல் மற்றும் கழிவு மேலாண்மை",
+      "hindi": "पर्यावरण और कचरा प्रबंधन"
+    },
+    "keywords": [
+      "environment",
+      "waste"
+    ],
+    "categories": [],
+    "products": [
+      "Waste collection",
+      "Recycling",
+      "E-waste disposal",
+      "Water treatment",
+      "Environmental audits and compliance"
+    ]
+  },
+  {
+    "id": "security_facility",
+    "risk": "standard",
+    "names": {
+      "english": "Security and facility management",
+      "tamil": "பாதுகாப்பு மற்றும் வசதி மேலாண்மை",
+      "hindi": "सुरक्षा और सुविधा प्रबंधन"
+    },
+    "keywords": [
+      "security",
+      "facility"
+    ],
+    "categories": [],
+    "products": [
+      "Security guards",
+      "CCTV and alarms",
+      "Housekeeping",
+      "Building maintenance",
+      "Pest control",
+      "Facility contracts"
+    ]
+  },
+  {
+    "id": "events_weddings",
+    "risk": "standard",
+    "names": {
+      "english": "Event management and weddings",
+      "tamil": "நிகழ்வு மேலாண்மை மற்றும் திருமணங்கள்",
+      "hindi": "इवेंट प्रबंधन और शादियाँ"
+    },
+    "keywords": [
+      "wedding"
+    ],
+    "categories": [],
+    "products": [
+      "Corporate events",
+      "Weddings",
+      "Exhibitions",
+      "Conferences",
+      "Catering and decor",
+      "Venue booking"
+    ]
+  },
+  {
+    "id": "furniture_interiors",
+    "risk": "standard",
+    "names": {
+      "english": "Furniture and home interiors",
+      "tamil": "மரச்சாமான்கள் மற்றும் உள் அலங்காரம்",
+      "hindi": "फ़र्नीचर और घरेलू सज्जा"
+    },
+    "keywords": [
+      "furniture"
+    ],
+    "categories": [],
+    "products": [
+      "Custom furniture",
+      "Modular kitchens",
+      "Office furniture",
+      "Home decor",
+      "Interior design",
+      "Installation"
+    ]
+  },
+  {
+    "id": "jewellery_retail",
+    "risk": "regulated",
+    "names": {
+      "english": "Jewellery and gold retail",
+      "tamil": "நகை மற்றும் தங்க விற்பனை",
+      "hindi": "आभूषण और सोने की खुदरा बिक्री"
+    },
+    "keywords": [
+      "jewellery",
+      "jewelry"
+    ],
+    "categories": [],
+    "products": [
+      "Gold and silver jewellery",
+      "Diamonds",
+      "Custom design",
+      "Repairs",
+      "Hallmarking"
+    ]
+  },
+  {
+    "id": "mining_minerals",
+    "risk": "standard",
+    "names": {
+      "english": "Mining and minerals",
+      "tamil": "சுரங்கம் மற்றும் கனிமங்கள்",
+      "hindi": "खनन और खनिज"
+    },
+    "keywords": [
+      "mining",
+      "mineral"
+    ],
+    "categories": [],
+    "products": [
+      "Iron ore",
+      "Coal",
+      "Limestone",
+      "Granite",
+      "Sand and aggregates",
+      "Mineral trading",
+      "Mining equipment"
+    ]
+  },
+  {
+    "id": "marine_shipping",
+    "risk": "standard",
+    "names": {
+      "english": "Marine and shipping services",
+      "tamil": "கடல்சார் மற்றும் கப்பல் சேவைகள்",
+      "hindi": "समुद्री और शिपिंग सेवाएँ"
+    },
+    "keywords": [
+      "marine services",
+      "shipping services"
+    ],
+    "categories": [],
+    "products": [
+      "Ship chartering",
+      "Port services",
+      "Ship repair",
+      "Marine equipment",
+      "Crew services",
+      "Ship agency"
+    ]
+  },
+  {
+    "id": "aviation_services",
+    "risk": "regulated",
+    "names": {
+      "english": "Aviation services",
+      "tamil": "விமானப் போக்குவரத்துச் சேவைகள்",
+      "hindi": "विमानन सेवाएँ"
+    },
+    "keywords": [
+      "aviation"
+    ],
+    "categories": [],
+    "products": [
+      "Cargo charter",
+      "Aircraft maintenance",
+      "Airport ground services",
+      "Flight training",
+      "Aviation parts"
+    ]
+  },
+  {
+    "id": "pet_care",
+    "risk": "standard",
+    "names": {
+      "english": "Pet care",
+      "tamil": "செல்லப்பிராணி பராமரிப்பு",
+      "hindi": "पालतू पशु देखभाल"
+    },
+    "keywords": [
+      "pet"
+    ],
+    "categories": [],
+    "products": [
+      "Pet food",
+      "Grooming",
+      "Veterinary clinics",
+      "Pet boarding",
+      "Pet supplies",
+      "Pet insurance referrals"
+    ]
+  },
+  {
+    "id": "nonprofit_donations",
+    "risk": "regulated",
+    "names": {
+      "english": "Non-profit and donations",
+      "tamil": "தொண்டு நிறுவனங்கள் மற்றும் நன்கொடைகள்",
+      "hindi": "गैर-लाभकारी संस्था और दान"
+    },
+    "keywords": [
+      "charity",
+      "donation"
+    ],
+    "categories": [],
+    "products": [
+      "Charity programmes",
+      "Donation drives",
+      "Volunteer recruitment",
+      "Community projects"
     ]
   }
 ]

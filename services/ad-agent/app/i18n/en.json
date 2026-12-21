@@ -1,25 +1,25 @@
 {
   "concepts": {
     "emotional": {
-      "headline": "{product}, made to matter",
+      "headline": "Fall for {product}.",
       "short_headline": "Meet {product}",
-      "primary_text": "Your {product} plans deserve care. Talk to {brand} today.",
-      "short_primary_text": "Talk to {brand} about {product}.",
-      "cta": "Message us"
+      "primary_text": "Some things deserve a second look. Say hello to {product}, and message us.",
+      "short_primary_text": "Say hello to {product}.",
+      "cta": "WhatsApp us"
     },
     "practical": {
-      "headline": "{product}, made simple",
-      "short_headline": "{product} help",
-      "primary_text": "Get clear answers about {product}. Message {brand} and plan your next step.",
-      "short_primary_text": "Ask {brand} about {product}.",
-      "cta": "Ask us"
+      "headline": "{product}, sorted.",
+      "short_headline": "{product}, sorted",
+      "primary_text": "Looking for {product}? Tell us what you need and we will take it from there.",
+      "short_primary_text": "Tell us what you need in {product}.",
+      "cta": "WhatsApp us"
     },
     "urgent": {
-      "headline": "Need {product}? Start now",
-      "short_headline": "Start today",
-      "primary_text": "Do not leave {product} for later. Message {brand} today.",
-      "short_primary_text": "Message {brand} about {product} today.",
-      "cta": "Message now"
+      "headline": "Ready for {product}?",
+      "short_headline": "Ready? Start now",
+      "primary_text": "Your next step with {product} is one message away. Write to us today.",
+      "short_primary_text": "One message to start with {product}.",
+      "cta": "WhatsApp us"
     }
   },
   "poster_types": {

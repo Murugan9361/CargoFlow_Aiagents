@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.catalog import load_catalog
 from app.models import AdDraft
 from app.social import adapters
-from app.studio import ai, chat, data, poster, service, wording
+from app.studio import ai, chat, creative, data, photos, poster, service, wording
 from app.studio import models as m
 
 router = APIRouter(prefix="/studio", tags=["ad studio"])
@@ -37,23 +37,24 @@ def who(x_company_id: str = Header("default"), x_user: str = Header("local")) ->
 
 class AdRequest(BaseModel):
     domain: str
-    product: str
+    product: str = Field(min_length=1, max_length=60)
     poster_type: str
     season: str | None = None
     languages: list[Language] = Field(default_factory=lambda: list(data.LANGUAGES), min_length=1)
     channel: str = "facebook"
     tone: Literal["emotional", "practical", "urgent"] = "practical"
     length: Literal["normal", "shorter"] = "normal"
+    company_name: str = Field("", max_length=40)
 
 
 def _validate(body: AdRequest) -> None:
     domain = data.domains().get(body.domain)
     if domain is None:
         raise HTTPException(404, "Unknown domain")
-    if domain["status"] != "ready":
+    if domain["status"] != "ready" or not domain["products"]:
         raise HTTPException(422, f"{domain['names']['english']} has no products yet: to be added")
-    if body.product not in domain["products"]:
-        raise HTTPException(422, "Product is not in this domain")
+    if not body.product.strip():
+        raise HTTPException(422, "Name the product to advertise")
     if body.poster_type not in data.poster_types():
         raise HTTPException(422, "Unknown poster type")
     if body.season is not None and body.season not in data.seasons():
@@ -67,15 +68,30 @@ def _validate(body: AdRequest) -> None:
 async def _build(request: Request, body: AdRequest, w: Who, ad_id: int | None = None, variant: int = 0) -> int:
     """Runs the wording process and stores the result as a new version. Returns the ad id."""
     _validate(body)
-    b = wording.brief(body.domain, body.product, body.poster_type, body.season, body.channel, body.tone, body.length)
+    b = wording.brief(body.domain, body.product, body.poster_type, body.season, body.channel, body.tone, body.length, body.company_name.strip())
+    entry = creative.for_brief(b)
     try:
-        concepts, source = await ai.write_concepts(b, request.app.state.studio_kit)
+        if entry and set(body.languages) <= set(entry):  # already written: no AI call
+            concepts, source = wording.template_concepts(b), "mock"
+        else:
+            asked = {**b, "english_ad": entry["english"]} if entry else b
+            try:
+                concepts, source = await ai.write_concepts(asked, request.app.state.studio_kit)
+            except Exception:
+                # The AI is down or out of money: the ad is still made, from the plain template words.
+                log.exception("the AI could not write the ad, using template words")
+                concepts, source = wording.template_concepts(b), "mock"
         result = wording.choose(concepts, b)
     except wording.UnsafeCopy as exc:
         raise HTTPException(422, str(exc)) from None
     except Exception:
         log.exception("ad copy generation failed")
         raise HTTPException(502, "Could not generate the ad copy") from None
+    if entry:
+        result = creative.apply(result, entry)
+    if body.poster_type == "product":  # the only layout built around a photograph
+        if made := await photos.make(body.product, b["domain"], variant, request.app.state.studio_kit):
+            b = {**b, "photo": made}
 
     def save() -> int:
         with Session(request.app.state.get_engine()) as s:
@@ -241,7 +257,8 @@ def version_poster(version_id: int, language: Language = "english", size: str = 
     return {"svg": poster.render(
         domain=content["brief"].get("domain_id", ad.domain), poster_type=content["brief"]["poster_type"],
         product=content["brief"]["product"], copy=content["best"][language], language=language, size=size,
-        variant=content["variant"], animated=animated)}
+        variant=content["variant"], animated=animated, brand=content["brief"].get("brand", ""),
+        picture=content["brief"].get("photo"))}
 
 
 class Message(BaseModel):
@@ -266,10 +283,20 @@ async def talk(request: Request, body: Message, w: Who = Depends(who)) -> dict[s
         current = await run_in_threadpool(_view, request, w.company, body.ad_id)
         content = current["versions"][0]["content"]
         previous = {k: current[k] for k in ("domain", "product", "poster_type", "season", "channel", "tone")}
-        previous |= {"languages": content["languages"], "length": content["brief"]["length"]}
+        if previous["product"] not in data.domains()[previous["domain"]]["products"]:
+            previous["custom_product"] = previous["product"]
+        previous |= {"languages": content["languages"], "length": content["brief"]["length"],
+                     "company_name": content["brief"].get("brand", "")}
         variant = content["variant"]
 
     follow = chat.follow_up(body.message)
+    asked = body.slots.get("product") or any(follow.values())
+    # A name that is not in any list is read by the AI, in whatever words the customer used.
+    if "product" not in said and not asked:
+        if found := await ai.read_request(body.message, request.app.state.studio_kit):
+            said = {**said, **found}
+            if "custom_product" in found and "domain" not in said:
+                said["custom_product"] = found["custom_product"]
     changes = dict(said)
     if follow["shorter"]:
         changes["length"] = "shorter"
@@ -284,8 +311,13 @@ async def talk(request: Request, body: Message, w: Who = Depends(who)) -> dict[s
     elif not domain["products"]:
         return {"reply": reply["to_be_added"].format(name=domain["names"][language]), "language": language,
                 "slots": {"reply_language": language}}
-    elif slots.get("product") not in domain["products"]:
+    elif slots.get("product") not in [*domain["products"], slots.get("custom_product")]:
         slots.pop("product", None)
+    # A written ad, or a product the customer named, needs no question about the poster type.
+    product = slots.get("product", "")
+    if not slots.get("poster_type") and product and (product == slots.get("custom_product")
+                                                   or creative.lookup(slots.get("domain", ""), product)):
+        slots["poster_type"] = "product"
 
     if question := chat.missing(slots):
         key, choices = question

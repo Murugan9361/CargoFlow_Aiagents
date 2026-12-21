@@ -63,6 +63,8 @@ export interface ChatAnswer {
   language: Language;
   slots: Record<string, unknown>;
   ad_id?: number | null;
+  /** Present when an ad was written or changed. */
+  ad?: Ad;
   question?: { key: string; choices: { value: string; label: string }[] };
 }
 

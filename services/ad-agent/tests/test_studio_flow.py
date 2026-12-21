@@ -1,13 +1,16 @@
 """Chat, approvals, posting and company isolation through the API."""
+import asyncio
+import base64
 import logging
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.main import app
 from app.social import adapters
-from app.studio import data, models, service
+from app.studio import ai, creative, data, models, photos, service
 from test_drafts import client  # noqa: F401
 
 ANN = {"x-company-id": "a", "x-user": "ann"}
@@ -64,10 +67,80 @@ def test_every_poster_type_produces_a_draft_and_a_poster_at_every_size(client: T
             assert client.get(url, headers=ANN).json()["svg"].startswith("<svg")
 
 
-def test_a_testimonial_needs_written_approval_and_unready_domains_are_refused(client: TestClient) -> None:
+def test_a_product_in_no_list_gets_an_ad_and_a_poster(client: TestClient) -> None:
+    ad = make(client, "food_beverage" if "food_beverage" in data.domains() else "electronics", "Mango pickle")
+    url = f"/studio/versions/{version(ad)['version_id']}/poster"
+    assert "MANGO PICKLE" in client.get(url, headers=ANN).json()["svg"]
+
+
+def test_chat_builds_an_ad_for_a_product_the_ai_read(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def read(message, kit):
+        return {"product": "Mango pickle", "domain": "electronics", "custom_product": "Mango pickle"}
+
+    monkeypatch.setattr(ai, "read_request", read)
+    answer = client.post("/studio/chat", json={"message": "advertise my mango pickle"}, headers=ANN).json()
+    assert answer["ad"]["product"] == "Mango pickle" and "question" not in answer
+    monkeypatch.setattr(ai, "read_request", lambda *_: pytest.fail("a follow-up names no new product"))
+    again = client.post("/studio/chat", json={"message": "make it shorter", "slots": answer["slots"],
+                                              "ad_id": answer["ad_id"]}, headers=ANN).json()
+    assert again["ad"]["product"] == "Mango pickle" and len(again["ad"]["versions"]) == 2
+
+
+def test_ads_still_work_when_the_ai_fails(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def down(*_):
+        raise RuntimeError("OpenAI returned HTTP 429")
+
+    monkeypatch.setattr(ai, "write_concepts", down)
+    ad = make(client, "beauty_care", "Perfume")
+    assert version(ad)["source"] == "mock" and version(ad)["content"]["best"]["english"]["headline"]
+    assert ai._plain_read("generate a perfume advertisement")["product"] == "perfume"
+    assert ai._plain_read("make an ad for my silk sarees please")["product"] == "silk sarees"
+    assert ai._plain_read("make it shorter") is None
+
+
+def test_a_picture_is_made_once_and_shown_on_the_poster(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    calls = []
+
+    class Kit:
+        async def db(self, fn, *args):
+            return fn(*args)
+
+        def make_provider(self):
+            return type("P", (), {"is_mock": False, "name": "openai"})()
+
+        def cap_reason(self):
+            return None
+
+        def resolve_key(self):
+            return "k", "agent"
+
+    class Client:
+        def __init__(self, **_): ...
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_): ...
+
+        async def post(self, url, **kwargs):
+            calls.append(kwargs["json"]["prompt"])
+            return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"jpg").decode()}]})
+
+    monkeypatch.setenv("STUDIO_PHOTO_DIR", str(tmp_path))
+    monkeypatch.setattr(photos.httpx, "AsyncClient", Client)
+    first = asyncio.run(photos.make("Mango pickle", "Food", 0, Kit()))
+    assert first and asyncio.run(photos.make("Mango pickle", "Food", 0, Kit())) == first
+    assert len(calls) == 1 and "Mango pickle" in calls[0]
+    assert creative.photo("electronics", "Mango pickle", first).endswith(base64.b64encode(b"jpg").decode())
+    monkeypatch.setenv("STUDIO_PHOTO_DAILY_LIMIT", "1")
+    assert asyncio.run(photos.make("Lime pickle", "Food", 0, Kit())) is None and len(calls) == 1
+
+
+def test_a_testimonial_needs_written_approval_and_unready_domains_are_refused(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     body = {"domain": "electronics", "product": "Laptops", "poster_type": "testimonial"}
     assert client.post("/studio/ads", json=body).status_code == 422
-    empty = next(k for k, d in data.domains().items() if not d["products"])
+    empty = "insurance"
+    monkeypatch.setitem(data.domains()[empty], "products", [])
     body = {"domain": empty, "product": "x", "poster_type": "product"}
     assert client.post("/studio/ads", json=body).status_code == 422
 
@@ -215,7 +288,8 @@ def test_chat_replies_in_the_customers_language(client: TestClient, message: str
     assert answer["language"] == language and answer["ad"]["product"] == "Laptops"
 
 
-def test_chat_says_to_be_added_for_a_domain_without_products(client: TestClient) -> None:
+def test_chat_says_to_be_added_for_a_domain_without_products(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(data.domains()["insurance"], "products", [])
     assert "to be added" in talk(client, "an insurance ad")["reply"]
 
 
@@ -250,3 +324,11 @@ def test_a_page_or_chat_draft_gets_one_poster_and_shares_its_status(client: Test
     for user in (ANN, BOB)[: version(ad)["approvals_needed"]]:
         assert client.post(f"/studio/versions/{version(ad)['version_id']}/approve", headers=user).status_code == 200
     assert client.get("/drafts", headers=ANN).json()[0]["status"] == "approved"
+
+
+def test_chat_brings_up_the_written_ad_for_a_product(client: TestClient) -> None:
+    answer = talk(client, "an ad for help desk")
+    assert "question" not in answer, answer
+    best = version(answer["ad"])["content"]["best"]
+    assert best["english"]["headline"] == "Stuck? There's a desk for that."
+    assert best["tamil"]["cta"] == "WhatsApp செய்யுங்கள்"

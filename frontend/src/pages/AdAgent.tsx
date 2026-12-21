@@ -14,6 +14,7 @@ import { finishedAd } from "../assets/finishedAds";
 import { PageHead } from "../components/PageHead";
 import { Segmented } from "../components/Segmented";
 import { Empty, ErrorState, Loading } from "../components/States";
+import { AdWorkspace } from "../components/studio/AdWorkspace";
 import { StudioPreview } from "../components/studio/StudioPreview";
 
 type Language = "english" | "tamil" | "hindi";
@@ -269,7 +270,25 @@ function Workspace({
   );
 }
 
+/** With the gateway: the two-panel workspace. Mock login has no studio service, so it keeps the classic page. */
 export function AdAgent() {
+  const mock = useMockMode();
+  if (mock) return <ClassicAdAgent />;
+  return (
+    <>
+      <Link className="back" to="/agents">
+        ← All agents
+      </Link>
+      <PageHead
+        title="Ad Agent"
+        subtitle="Ask for an ad in the chat, watch it on the left, approve it in the chat."
+      />
+      <AdWorkspace />
+    </>
+  );
+}
+
+function ClassicAdAgent() {
   const categories = useCategories();
   const drafts = useDrafts();
   const failed = categories.isError

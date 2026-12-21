@@ -3,22 +3,22 @@
     "emotional": {
       "headline": "{product}: ख़ास ध्यान से",
       "short_headline": "{product}",
-      "primary_text": "आपकी {product} योजनाएँ अहम हैं। आज {brand} से बात करें।",
-      "short_primary_text": "{brand} से बात करें।",
+      "primary_text": "आपकी {product} योजनाएँ अहम हैं। आज हमसे बात करें।",
+      "short_primary_text": "हमसे बात करें।",
       "cta": "संदेश भेजें"
     },
     "practical": {
       "headline": "{product}: आसान तरीका",
       "short_headline": "{product}",
-      "primary_text": "{product} पर साफ़ जवाब पाएँ। {brand} को संदेश भेजें।",
-      "short_primary_text": "{brand} से पूछें।",
+      "primary_text": "{product} पर साफ़ जवाब पाएँ। हमें संदेश भेजें।",
+      "short_primary_text": "हमसे पूछें।",
       "cta": "पूछें"
     },
     "urgent": {
       "headline": "{product} चाहिए?",
       "short_headline": "आज ही",
-      "primary_text": "{product} का काम कल पर न टालें। आज ही {brand} को लिखें।",
-      "short_primary_text": "आज ही {brand} को लिखें।",
+      "primary_text": "{product} का काम कल पर न टालें। आज ही हमें लिखें।",
+      "short_primary_text": "आज ही हमें लिखें।",
       "cta": "अभी लिखें"
     }
   },

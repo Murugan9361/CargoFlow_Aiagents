@@ -3,22 +3,22 @@
     "emotional": {
       "headline": "{product}: அக்கறையுடன்",
       "short_headline": "{product}",
-      "primary_text": "உங்கள் {product} திட்டங்கள் முக்கியம். {brand} உடன் பேசுங்கள்.",
-      "short_primary_text": "{brand} உடன் பேசுங்கள்.",
+      "primary_text": "உங்கள் {product} திட்டங்கள் முக்கியம். எங்களுடன் பேசுங்கள்.",
+      "short_primary_text": "எங்களுடன் பேசுங்கள்.",
       "cta": "செய்தி அனுப்புங்கள்"
     },
     "practical": {
       "headline": "{product}: எளிதாக",
       "short_headline": "{product}",
-      "primary_text": "{product} பற்றி தெளிவான பதில் பெற {brand} க்கு எழுதுங்கள்.",
-      "short_primary_text": "{brand} இடம் கேளுங்கள்.",
+      "primary_text": "{product} பற்றி தெளிவான பதில் பெற எங்களுக்கு எழுதுங்கள்.",
+      "short_primary_text": "எங்களிடம் கேளுங்கள்.",
       "cta": "கேளுங்கள்"
     },
     "urgent": {
       "headline": "{product} வேண்டுமா?",
       "short_headline": "இன்றே",
-      "primary_text": "{product} வேலையைத் தள்ளிப் போடாதீர்கள். இன்றே {brand} க்கு எழுதுங்கள்.",
-      "short_primary_text": "இன்றே {brand} க்கு எழுதுங்கள்.",
+      "primary_text": "{product} வேலையைத் தள்ளிப் போடாதீர்கள். இன்றே எங்களுக்கு எழுதுங்கள்.",
+      "short_primary_text": "இன்றே எங்களுக்கு எழுதுங்கள்.",
       "cta": "இப்போதே"
     }
   },

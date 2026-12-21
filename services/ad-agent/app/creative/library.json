@@ -1,0 +1,2468 @@
+{
+  "customer_support": {
+    "Help desk": {
+      "english": {
+        "headline": "Stuck? There's a desk for that.",
+        "primary_text": "Bring your toughest question to our help desk. Message us.",
+        "cta": "WhatsApp us"
+      },
+      "tamil": {
+        "headline": "சிக்கலா? அதற்கென ஒரு மேசை!",
+        "primary_text": "உங்கள் கேள்விகளுக்கு ஒரே நட்பான இடம். எங்கள் உதவி மையத்தில் கேளுங்கள்.",
+        "cta": "WhatsApp செய்யுங்கள்"
+      },
+      "hindi": {
+        "headline": "अटक गए? उसके लिए एक डेस्क है।",
+        "primary_text": "हर सवाल के लिए एक दोस्ताना ठिकाना। अपना सवाल हमारे हेल्प डेस्क पर लाइए।",
+        "cta": "WhatsApp करें"
+      }
+    },
+    "Ticket management": {
+      "english": {
+        "headline": "Who's got this one?",
+        "primary_text": "Give every request an owner and a next step. Let us show you how.",
+        "cta": "WhatsApp us"
+      },
+      "tamil": {
+        "headline": "இது யார் பொறுப்பு?",
+        "primary_text": "ஒவ்வொரு கோரிக்கைக்கும் ஒரு பொறுப்பாளர், ஒரு அடுத்த படி. எப்படி என்று காட்டுகிறோம்.",
+        "cta": "WhatsApp செய்யுங்கள்"
+      },
+      "hindi": {
+        "headline": "ये किसके ज़िम्मे है?",
+        "primary_text": "हर अनुरोध को एक ज़िम्मेदार और अगला कदम दीजिए। तरीका हम दिखाएँगे।",
+        "cta": "WhatsApp करें"
+      }
+    },
+    "Live chat": {
+      "english": {
+        "headline": "Don't leave them on \"typing…\"",
+        "primary_text": "Catch buyers while the question is warm. Ask us about live chat.",
+        "cta": "WhatsApp us"
+      },
+      "tamil": {
+        "headline": "காத்திருக்க வைக்காதீர்!",
+        "primary_text": "கேள்வி சூடாக இருக்கும்போதே பேசுங்கள். நேரடி அரட்டை பற்றி எங்களிடம் கேளுங்கள்.",
+        "cta": "WhatsApp செய்யுங்கள்"
+      },
+      "hindi": {
+        "headline": "उन्हें \"टाइपिंग…\" पर न छोड़ें",
+        "primary_text": "सवाल ताज़ा हो तभी ग्राहक से जुड़ें। लाइव चैट के लिए हमसे पूछें।",
+        "cta": "WhatsApp करें"
+      }
+    },
+    "After-sales service": {
+      "english": {
+        "headline": "The sale ends. The hello doesn't.",
+        "primary_text": "Turn one-time buyers into familiar faces. Plan it with us.",
+        "cta": "WhatsApp us"
+      },
+      "tamil": {
+        "headline": "விற்பனை முடிவு, உறவின் தொடக்கம்",
+        "primary_text": "வாங்கிய பின் கிடைக்கும் கவனிப்பே மனதில் நிற்கும். எங்களுடன் திட்டமிடுங்கள்.",
+        "cta": "WhatsApp செய்யுங்கள்"
+      },
+      "hindi": {
+        "headline": "बिक्री पूरी, रिश्ता जारी।",
+        "primary_text": "खरीद के बाद मिली देखभाल ही याद रहती है। हमारे साथ इसे सँवारें।",
+        "cta": "WhatsApp करें"
+      }
+    },
+    "Knowledge base": {
+      "english": {
+        "headline": "Write it once. Let them find it.",
+        "primary_text": "Turn repeat questions into pages customers open themselves, with us.",
+        "cta": "WhatsApp us"
+      },
+      "tamil": {
+        "headline": "ஒருமுறை எழுதுங்கள், போதும்!",
+        "primary_text": "திரும்ப வரும் கேள்விகளை உதவிப் பக்கங்களாக்குங்கள். எங்களுடன் அமையுங்கள்.",
+        "cta": "WhatsApp செய்யுங்கள்"
+      },
+      "hindi": {
+        "headline": "एक बार लिखें, वे खुद ढूँढ लें।",
+        "primary_text": "बार-बार के सवालों को मदद के पन्ने बनाइए। हमारे साथ नॉलेज बेस बनाएँ।",
+        "cta": "WhatsApp करें"
+      }
+    }
+  },
+  "sales_marketing": {
+    "Lead generation": {
+      "english": {
+        "headline": "Your next buyer is looking.",
+        "primary_text": "Be easy to find and easy to message. Start with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "CRM": {
+      "english": {
+        "headline": "Who did we promise to call?",
+        "primary_text": "Keep every lead, note and follow-up in one place. Ask us about CRM.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Email campaigns": {
+      "english": {
+        "headline": "Make them open this one.",
+        "primary_text": "Plan emails people actually want to read. Talk to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Social media management": {
+      "english": {
+        "headline": "Posting into silence?",
+        "primary_text": "Give your pages a plan and a voice. Ask us to help.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sales training": {
+      "english": {
+        "headline": "\"I'll think about it.\" Now what?",
+        "primary_text": "Help your team answer with confidence. Ask us about sales training.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "retail_ecommerce": {
+    "Fashion": {
+      "english": {
+        "headline": "Your next favourite just walked in.",
+        "primary_text": "Put new arrivals in front of the right people with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Groceries": {
+      "english": {
+        "headline": "Dinner starts with one message.",
+        "primary_text": "Take grocery orders the easy way. Ask us to set it up.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Home goods": {
+      "english": {
+        "headline": "Make the house say \"wow\".",
+        "primary_text": "Show your home goods where shoppers are looking, with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Online store setup": {
+      "english": {
+        "headline": "Your shop. Open in their pocket.",
+        "primary_text": "Turn your products into an online store with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Delivery services": {
+      "english": {
+        "headline": "From your shelf to their doorbell.",
+        "primary_text": "Plan deliveries your customers can follow. Talk to us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "electronics": {
+    "Mobile phones": {
+      "english": {
+        "headline": "Small screen. Big first impression.",
+        "primary_text": "Launch your phones with a story, not a spec sheet. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Laptops": {
+      "english": {
+        "headline": "Your laptops have a flight to catch.",
+        "primary_text": "You find the buyers. Let us plan the takeoff.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "LED panels": {
+      "english": {
+        "headline": "Sell the light, not the box.",
+        "primary_text": "Show what your panels can brighten. Talk to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Semiconductors": {
+      "english": {
+        "headline": "Tiny part. Enormous plans.",
+        "primary_text": "Sourcing chips for your line? Start the conversation with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Electronic parts": {
+      "english": {
+        "headline": "Every great phone starts in pieces.",
+        "primary_text": "From screens to cameras, you pick the parts. We plan the rest.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "import_export": {
+    "Import crude oil and petroleum": {
+      "english": {
+        "headline": "The tanker is only half the story.",
+        "primary_text": "Plan the paperwork and route for your petroleum imports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import electronics and mobile phones": {
+      "english": {
+        "headline": "Gadgets don't walk here.",
+        "primary_text": "Bring your electronics in with a planned route. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import gold, silver and precious stones": {
+      "english": {
+        "headline": "Handle the shine with care.",
+        "primary_text": "Talk to us about moving precious goods with proper documents.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import coal and coke": {
+      "english": {
+        "headline": "Keep the furnace fed.",
+        "primary_text": "Plan your coal and coke cargo with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import machinery and capital goods": {
+      "english": {
+        "headline": "Your new machine is a long way off.",
+        "primary_text": "Let us map its journey to your factory floor.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import chemicals and dyes": {
+      "english": {
+        "headline": "Colour, delivered with care.",
+        "primary_text": "Plan chemical and dye imports with the right papers. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import fertilizers": {
+      "english": {
+        "headline": "The field won't wait.",
+        "primary_text": "Plan fertilizer cargo ahead of sowing with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import edible oils": {
+      "english": {
+        "headline": "Every kitchen starts at the port.",
+        "primary_text": "Bring edible oils in with a clear plan. Message us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import iron, steel and metals": {
+      "english": {
+        "headline": "Heavy cargo. Light headache.",
+        "primary_text": "Let us plan your metal imports step by step.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import pulses and dry fruits": {
+      "english": {
+        "headline": "From far farms to your shelves.",
+        "primary_text": "Plan pulses and dry fruit imports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import automobiles and parts": {
+      "english": {
+        "headline": "Parts en route, not parts missing.",
+        "primary_text": "Keep your workshop supplied. Plan the route with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import medical devices and pharma inputs": {
+      "english": {
+        "headline": "Careful cargo needs a careful plan.",
+        "primary_text": "Talk to us about documents and handling for medical imports.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import plastics and rubber": {
+      "english": {
+        "headline": "Stretch your supply line.",
+        "primary_text": "Plan plastic and rubber imports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Import paper and pulp": {
+      "english": {
+        "headline": "Your next page is on a ship.",
+        "primary_text": "Bring paper and pulp in with us. Send a message.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export petroleum products": {
+      "english": {
+        "headline": "Fuel your reach.",
+        "primary_text": "Plan petroleum product exports and papers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export engineering goods": {
+      "english": {
+        "headline": "Built here. Wanted there.",
+        "primary_text": "Take your engineering goods abroad with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export gems and jewellery": {
+      "english": {
+        "headline": "Let your sparkle travel.",
+        "primary_text": "Plan paperwork and routing for jewellery exports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export pharmaceuticals": {
+      "english": {
+        "headline": "Ship with every detail in place.",
+        "primary_text": "Talk to us about pharma export documents and handling.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export textiles and garments": {
+      "english": {
+        "headline": "Your stitches, their streets.",
+        "primary_text": "Send your garments abroad with a plan from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export rice": {
+      "english": {
+        "headline": "A taste of home, shipped out.",
+        "primary_text": "Plan your rice export from mill to port with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export marine products": {
+      "english": {
+        "headline": "From the net to the world.",
+        "primary_text": "Plan chilled cargo for your seafood with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export spices and tea": {
+      "english": {
+        "headline": "Send the aroma abroad.",
+        "primary_text": "Ship your spices and tea with us. Start with a message.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export leather and footwear": {
+      "english": {
+        "headline": "Put your shoes on the map.",
+        "primary_text": "Plan leather and footwear exports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export auto components": {
+      "english": {
+        "headline": "Be the part they can't skip.",
+        "primary_text": "Get your components to overseas buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export electronics": {
+      "english": {
+        "headline": "Designed here. Unboxed abroad.",
+        "primary_text": "Plan your electronics exports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export iron, steel and aluminium": {
+      "english": {
+        "headline": "Metal that moves.",
+        "primary_text": "Get a plan for your metal exports from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export chemicals": {
+      "english": {
+        "headline": "The right drum, the right papers.",
+        "primary_text": "Talk to us about chemical export documents and routing.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export handicrafts and home decor": {
+      "english": {
+        "headline": "Handmade deserves a wider home.",
+        "primary_text": "Send your craft to new shelves with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Export plastics and packaging": {
+      "english": {
+        "headline": "Pack it. Then take it far.",
+        "primary_text": "Plan plastics and packaging exports with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Crude oil": {
+      "english": {
+        "headline": "Big cargo. Clear plan.",
+        "primary_text": "Crude oil moves better with papers and routing sorted early. Talk to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "LPG": {
+      "english": {
+        "headline": "Gas on the move?",
+        "primary_text": "Plan LPG cargo, paperwork and handling with us, one clear step at a time.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "LNG": {
+      "english": {
+        "headline": "Keep it cool, keep it moving.",
+        "primary_text": "LNG cargo needs careful planning. Message us and start the talk.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Petroleum coke": {
+      "english": {
+        "headline": "Heavy load, light worry.",
+        "primary_text": "Plan your petroleum coke shipment and papers with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Mobile phone parts": {
+      "english": {
+        "headline": "Tiny parts, big journeys.",
+        "primary_text": "Screens, boards and cables need a tidy shipping plan. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Laptops": {
+      "english": {
+        "headline": "Your laptops have a flight to catch.",
+        "primary_text": "You find the buyers. Let us plan the takeoff.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "LED panels": {
+      "english": {
+        "headline": "Light up new markets.",
+        "primary_text": "Your LED panels deserve a bright route. Plan the shipment with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Semiconductors": {
+      "english": {
+        "headline": "Small chip. Big responsibility.",
+        "primary_text": "Plan careful handling and documents for your semiconductor cargo with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Gold bars": {
+      "english": {
+        "headline": "Precious cargo, proper papers.",
+        "primary_text": "Talk to us about moving gold bars with the right documents.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Silver": {
+      "english": {
+        "headline": "Shine that travels well.",
+        "primary_text": "Plan your silver shipment and its paperwork with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Rough diamonds": {
+      "english": {
+        "headline": "Rough stones, smooth paperwork.",
+        "primary_text": "Ask us about documents and handling for rough diamonds.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pearls": {
+      "english": {
+        "headline": "From sea to showcase.",
+        "primary_text": "Send your pearls on their way with a considered shipping plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Thermal coal": {
+      "english": {
+        "headline": "Power has to travel.",
+        "primary_text": "Plan thermal coal cargo from pit to port with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Coking coal": {
+      "english": {
+        "headline": "Feed the furnace, plan ahead.",
+        "primary_text": "Line up your coking coal shipment with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Petcoke": {
+      "english": {
+        "headline": "Bulk made simple to discuss.",
+        "primary_text": "Tell us your petcoke route and plan the cargo step by step.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Industrial machines": {
+      "english": {
+        "headline": "Your machine is ready to travel.",
+        "primary_text": "Heavy, odd-shaped or delicate, plan its journey with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Boilers": {
+      "english": {
+        "headline": "Too big to guess.",
+        "primary_text": "Boilers need a measured shipping plan. Talk it through with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pumps": {
+      "english": {
+        "headline": "Keep your business flowing.",
+        "primary_text": "Get your pumps to buyers with a clear route and tidy papers.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Turbines": {
+      "english": {
+        "headline": "Giant parts, careful moves.",
+        "primary_text": "Plan turbine cargo, lifting and documents with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Industrial chemicals": {
+      "english": {
+        "headline": "Handle with a plan.",
+        "primary_text": "Ask us about chemical cargo documents, packing and routing.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Solvents": {
+      "english": {
+        "headline": "Sealed, labelled, on the way.",
+        "primary_text": "Plan solvent shipments with the right papers and handling.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Dyes": {
+      "english": {
+        "headline": "Send your colours places.",
+        "primary_text": "Your dyes brighten factories far away. Plan the trip with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Resins": {
+      "english": {
+        "headline": "Stick to a good plan.",
+        "primary_text": "Line up packing, papers and routing for your resin cargo.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Polymers": {
+      "english": {
+        "headline": "Mouldable goods, solid plan.",
+        "primary_text": "Move your polymers with a shipping plan that fits. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Plastic granules": {
+      "english": {
+        "headline": "Every granule has somewhere to be.",
+        "primary_text": "Bagged or bulk, plan your granule shipment with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Rubber": {
+      "english": {
+        "headline": "Bounce into new markets.",
+        "primary_text": "Plan your rubber cargo and documents with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Organic chemicals": {
+      "english": {
+        "headline": "Good chemistry starts here.",
+        "primary_text": "Talk to us about papers and routing for organic chemicals.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Inorganic chemicals": {
+      "english": {
+        "headline": "The right formula for cargo.",
+        "primary_text": "Plan inorganic chemical shipments with clear documents.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pigments": {
+      "english": {
+        "headline": "Colour that crosses borders.",
+        "primary_text": "Get your pigments to distant buyers with a tidy shipping plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Plastic bags": {
+      "english": {
+        "headline": "Bales of bags, ready to go.",
+        "primary_text": "Plan your packaging exports with our team. Send us a message.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Containers": {
+      "english": {
+        "headline": "Who ships your containers?",
+        "primary_text": "Tell us sizes and destinations, and plan the move together.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Packaging": {
+      "english": {
+        "headline": "Pack it. Then send it far.",
+        "primary_text": "Your packaging protects goods. Let us plan its own journey.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Urea": {
+      "english": {
+        "headline": "The fields are waiting.",
+        "primary_text": "Plan urea cargo ahead of the sowing season with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "DAP": {
+      "english": {
+        "headline": "Ready before the sowing?",
+        "primary_text": "Line up your DAP shipment and papers with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Potash": {
+      "english": {
+        "headline": "Good soil starts early.",
+        "primary_text": "Plan potash cargo from port to store with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Palm oil": {
+      "english": {
+        "headline": "Liquid gold, steady route.",
+        "primary_text": "Plan tanker or flexi-tank movement for palm oil with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Soybean oil": {
+      "english": {
+        "headline": "From bean to kitchen shelf.",
+        "primary_text": "Move soybean oil with a clear plan. Talk to our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sunflower oil": {
+      "english": {
+        "headline": "Sunshine in a shipment.",
+        "primary_text": "Plan your sunflower oil cargo and documents with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Lentils": {
+      "english": {
+        "headline": "Dal for distant tables.",
+        "primary_text": "Send lentils on their way with careful packing and routing.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Peas": {
+      "english": {
+        "headline": "Small peas, big orders.",
+        "primary_text": "Plan your pea shipment from supplier to store with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Almonds": {
+      "english": {
+        "headline": "Crunch that travels.",
+        "primary_text": "Plan dry, clean almond cargo with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cashew": {
+      "english": {
+        "headline": "Cracked a new market?",
+        "primary_text": "Ship your cashews with a packing and routing plan. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pistachios": {
+      "english": {
+        "headline": "Open up new markets.",
+        "primary_text": "Move pistachios with careful handling and tidy papers.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Basmati rice": {
+      "english": {
+        "headline": "Aroma that crosses oceans.",
+        "primary_text": "Plan your basmati shipment from mill to port with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Non-basmati rice": {
+      "english": {
+        "headline": "Full plates need full ships.",
+        "primary_text": "Line up your rice cargo and documents with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Frozen shrimp": {
+      "english": {
+        "headline": "Stay frozen, travel far.",
+        "primary_text": "Plan chilled cargo for your shrimp with us, port to port.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Fish": {
+      "english": {
+        "headline": "Fresh from the coast, then where?",
+        "primary_text": "Plan cold chain cargo for your fish. Send us a message.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Squid": {
+      "english": {
+        "headline": "Cold, careful, on its way.",
+        "primary_text": "Talk to us about chilled cargo for squid exports.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pepper": {
+      "english": {
+        "headline": "Spice up a new market.",
+        "primary_text": "Send your pepper abroad with a plan for packing and papers.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cardamom": {
+      "english": {
+        "headline": "Fragrance with a passport.",
+        "primary_text": "Get your cardamom to buyers overseas. Plan it with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Chilli": {
+      "english": {
+        "headline": "Hot cargo coming through.",
+        "primary_text": "Move your chilli with dry packing and clear documents.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tea": {
+      "english": {
+        "headline": "From the garden to their cup.",
+        "primary_text": "Plan your tea shipment with care. Talk to our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Coffee": {
+      "english": {
+        "headline": "Wake up buyers abroad.",
+        "primary_text": "Send your coffee on a journey that is planned from the start.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Steel coils": {
+      "english": {
+        "headline": "Heavy rolls, steady hands.",
+        "primary_text": "Plan loading and routing for steel coils with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Scrap": {
+      "english": {
+        "headline": "Yesterday's metal, on the move.",
+        "primary_text": "Arrange scrap cargo and papers with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Aluminium": {
+      "english": {
+        "headline": "Light metal, serious planning.",
+        "primary_text": "Move your aluminium with a clear shipping plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Copper": {
+      "english": {
+        "headline": "Keep the current moving.",
+        "primary_text": "Plan copper cargo and documents with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Motors": {
+      "english": {
+        "headline": "Motors that need to move.",
+        "primary_text": "Crate them, paper them and send them with a plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Castings": {
+      "english": {
+        "headline": "Cast well. Ship well.",
+        "primary_text": "Plan packing and routing for your castings with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tools": {
+      "english": {
+        "headline": "A toolbox for your shipping.",
+        "primary_text": "Get your tools to distributors with a tidy plan. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Valves": {
+      "english": {
+        "headline": "Open the valve to new buyers.",
+        "primary_text": "Plan your valve exports and documents with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Car parts": {
+      "english": {
+        "headline": "Keep the garages stocked.",
+        "primary_text": "Plan car part shipments from your shelf to theirs.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tyres": {
+      "english": {
+        "headline": "Let your tyres roll abroad.",
+        "primary_text": "Stacked well and routed well. Talk to us about tyre cargo.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Batteries": {
+      "english": {
+        "headline": "Charged up to ship?",
+        "primary_text": "Batteries need the right papers and packing. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Two-wheeler parts": {
+      "english": {
+        "headline": "Small parts, busy roads.",
+        "primary_text": "Send two-wheeler parts to buyers with a clear plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Brake parts": {
+      "english": {
+        "headline": "Don't let orders stall.",
+        "primary_text": "Plan brake part shipments with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Engine parts": {
+      "english": {
+        "headline": "The heart of the machine.",
+        "primary_text": "Move engine parts with careful packing and routing.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Wiring harnesses": {
+      "english": {
+        "headline": "Untangle your shipping.",
+        "primary_text": "Plan harness cargo and documents with us, step by step.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cut diamonds": {
+      "english": {
+        "headline": "Brilliance in safe hands?",
+        "primary_text": "Talk to us about papers and handling for cut diamonds.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Gold jewellery": {
+      "english": {
+        "headline": "Crafted here, admired there.",
+        "primary_text": "Plan export paperwork for your gold jewellery with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Silver jewellery": {
+      "english": {
+        "headline": "Let your silver travel.",
+        "primary_text": "Send your silver designs abroad with a considered plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Waste paper": {
+      "english": {
+        "headline": "Old paper, new journey.",
+        "primary_text": "Arrange bales, papers and routing with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Paper rolls": {
+      "english": {
+        "headline": "Rolls ready to roll.",
+        "primary_text": "Keep your paper rolls dry and on the way. Plan with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Wood pulp": {
+      "english": {
+        "headline": "The start of every page.",
+        "primary_text": "Plan wood pulp cargo from mill to buyer with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Steel products": {
+      "english": {
+        "headline": "Built strong, shipped smart.",
+        "primary_text": "Plan your steel product cargo with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Aluminium sheets": {
+      "english": {
+        "headline": "Flat sheets, smooth journey.",
+        "primary_text": "Plan packing and routing for aluminium sheets.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Aluminium ingots": {
+      "english": {
+        "headline": "Stack them and send them.",
+        "primary_text": "Move your ingots with clear papers and a solid plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Medical equipment": {
+      "english": {
+        "headline": "Handled like it matters.",
+        "primary_text": "Plan documents and careful handling for medical equipment with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Active pharma ingredients": {
+      "english": {
+        "headline": "Precision from plant to port.",
+        "primary_text": "Talk to us about documents for pharma ingredient cargo.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "APIs": {
+      "english": {
+        "headline": "Ingredients on a careful journey.",
+        "primary_text": "Ask us about export papers and handling for your APIs.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Generic medicines": {
+      "english": {
+        "headline": "Medicines on the move.",
+        "primary_text": "Plan the paperwork and handling for medicine shipments with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Formulations": {
+      "english": {
+        "headline": "From your lab to their shelf.",
+        "primary_text": "Line up documents and routing for formulation cargo.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cotton yarn": {
+      "english": {
+        "headline": "Spin a new export story.",
+        "primary_text": "Send your yarn to weavers abroad with a clear plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Fabric": {
+      "english": {
+        "headline": "Unroll new markets.",
+        "primary_text": "Your fabric is ready. Plan its journey with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Shirts": {
+      "english": {
+        "headline": "Your shirts want to travel.",
+        "primary_text": "Plan garment cargo from stitching unit to store.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Home textiles": {
+      "english": {
+        "headline": "Comfort, packed and shipped.",
+        "primary_text": "Send your home textiles to buyers abroad. Talk to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Leather goods": {
+      "english": {
+        "headline": "Crafted leather, new shores.",
+        "primary_text": "Plan your leather exports and papers with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Shoes": {
+      "english": {
+        "headline": "Give your shoes a head start.",
+        "primary_text": "Pair up your shoe shipment with a clear plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Bags": {
+      "english": {
+        "headline": "Pack your bags for export.",
+        "primary_text": "Plan bag cargo and documents with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Leather garments": {
+      "english": {
+        "headline": "Style that ships.",
+        "primary_text": "Move your leather garments with careful packing.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Wooden crafts": {
+      "english": {
+        "headline": "Handmade, heading overseas.",
+        "primary_text": "Protect the craft on its way. Plan the shipment with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Brassware": {
+      "english": {
+        "headline": "Let your brass shine abroad.",
+        "primary_text": "Pack and route your brassware with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cane items": {
+      "english": {
+        "headline": "Woven here, loved far away?",
+        "primary_text": "Plan your cane craft shipment with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Diesel": {
+      "english": {
+        "headline": "Fuel the next delivery.",
+        "primary_text": "Plan diesel cargo and documents with our team.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Petrol": {
+      "english": {
+        "headline": "Keep the pumps supplied.",
+        "primary_text": "Line up your petrol shipment with a clear plan.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Jet fuel": {
+      "english": {
+        "headline": "Fuel for the flight ahead.",
+        "primary_text": "Talk to us about jet fuel cargo, papers and handling.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Lubricants": {
+      "english": {
+        "headline": "Smooth moves for lubricants.",
+        "primary_text": "Drums or bulk, plan your lubricant cargo with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "PCBs": {
+      "english": {
+        "headline": "Boards on board yet?",
+        "primary_text": "Plan static-safe packing and routing for your circuit boards.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Electronic assemblies": {
+      "english": {
+        "headline": "Assembled. Now deliver.",
+        "primary_text": "Plan your assembly exports with our team.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "supply_chain": {
+    "Sea freight": {
+      "english": {
+        "headline": "Think big. Ship bigger.",
+        "primary_text": "Plan your sea cargo with us. Send us the route.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Air freight": {
+      "english": {
+        "headline": "Deadline breathing down your neck?",
+        "primary_text": "Ask us about air freight for urgent cargo.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Road freight": {
+      "english": {
+        "headline": "The road knows your name.",
+        "primary_text": "Plan truck movements with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "LCL consolidation": {
+      "english": {
+        "headline": "Half a load? Share the ride.",
+        "primary_text": "Ship smaller lots together. Ask us about LCL.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Customs clearance": {
+      "english": {
+        "headline": "Don't let a form hold your cargo.",
+        "primary_text": "Get help preparing your customs papers from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Warehousing and distribution": {
+      "english": {
+        "headline": "Your stock needs a good address.",
+        "primary_text": "Plan storage and dispatch with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Parcel courier": {
+      "english": {
+        "headline": "Little box. Big expectations.",
+        "primary_text": "Send parcels with us. Message us to begin.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Bulk cargo": {
+      "english": {
+        "headline": "By the tonne, not by the teaspoon.",
+        "primary_text": "Plan bulk cargo with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Port cargo": {
+      "english": {
+        "headline": "The port is a maze. Bring a guide.",
+        "primary_text": "Let us help you plan port handling.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "manufacturing_chemicals": {
+    "Machinery": {
+      "english": {
+        "headline": "Idle machines tell no success story.",
+        "primary_text": "Tell buyers what your machinery can do, with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Industrial chemicals": {
+      "english": {
+        "headline": "Serious chemistry. Clear talk.",
+        "primary_text": "Present your chemical range clearly with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Dyes and resins": {
+      "english": {
+        "headline": "Sell the colour they can't forget.",
+        "primary_text": "Show your dyes and resins to the right buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Plastics processing": {
+      "english": {
+        "headline": "Shaped for your buyer.",
+        "primary_text": "Let us help show what your moulds can make.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Metal fabrication": {
+      "english": {
+        "headline": "Bend metal, not promises.",
+        "primary_text": "Win enquiries for your fabrication work with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "energy_utilities": {
+    "Power generation": {
+      "english": {
+        "headline": "Keep the story switched on.",
+        "primary_text": "Explain your power projects clearly with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Smart meters": {
+      "english": {
+        "headline": "Your meter has something to say.",
+        "primary_text": "Introduce smart meters people understand, with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Solar": {
+      "english": {
+        "headline": "The roof has a day job now.",
+        "primary_text": "Get solar enquiries flowing with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Water supply": {
+      "english": {
+        "headline": "Every drop has a journey.",
+        "primary_text": "Share your water service news with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Gas distribution": {
+      "english": {
+        "headline": "Warm kitchens start underground.",
+        "primary_text": "Keep customers informed about gas services with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "real_estate": {
+    "Residential projects": {
+      "english": {
+        "headline": "Picture your key in that door.",
+        "primary_text": "Fill your site visit calendar. Start with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Commercial spaces": {
+      "english": {
+        "headline": "Your brand needs an address.",
+        "primary_text": "Put your commercial space in front of tenants with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Site management": {
+      "english": {
+        "headline": "Know your site before the dust does.",
+        "primary_text": "Share clear site updates with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Interiors": {
+      "english": {
+        "headline": "Same walls. Whole new mood.",
+        "primary_text": "Show your interior work to home owners with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Property sales": {
+      "english": {
+        "headline": "The \"Sold\" board starts here.",
+        "primary_text": "Bring serious enquiries to your listings with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "agriculture": {
+    "Rice": {
+      "english": {
+        "headline": "From paddy to plate, tell it well.",
+        "primary_text": "Tell your rice story to new buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Spices and tea": {
+      "english": {
+        "headline": "Smell that? That's your next order.",
+        "primary_text": "Get your spices and tea noticed with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pulses": {
+      "english": {
+        "headline": "Small grain, strong pitch.",
+        "primary_text": "Reach pulse buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Marine products": {
+      "english": {
+        "headline": "Fresh catch. Fresh leads.",
+        "primary_text": "Put your seafood in front of buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Farm equipment": {
+      "english": {
+        "headline": "Give the field a teammate.",
+        "primary_text": "Reach farmers with your equipment through us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "travel_hospitality": {
+    "Hotels": {
+      "english": {
+        "headline": "Their holiday starts at your door.",
+        "primary_text": "Turn lookers into booking enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tours": {
+      "english": {
+        "headline": "Stop scrolling. Start packing.",
+        "primary_text": "Fill your tour enquiry list with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Corporate travel": {
+      "english": {
+        "headline": "Fewer tabs. More takeoffs.",
+        "primary_text": "Plan business trips with less juggling. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Event hosting": {
+      "english": {
+        "headline": "Give them a night to retell.",
+        "primary_text": "Show your venue at its brightest with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Transport": {
+      "english": {
+        "headline": "Your ride is one message away.",
+        "primary_text": "Take transport enquiries the easy way with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "media_content": {
+    "Video production": {
+      "english": {
+        "headline": "Press play on attention.",
+        "primary_text": "Show brands what your camera can do, with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Social media content": {
+      "english": {
+        "headline": "Thumb, meet brakes.",
+        "primary_text": "Make content that stops the scroll. Ask us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Publishing": {
+      "english": {
+        "headline": "Your story wants a cover.",
+        "primary_text": "Reach authors and readers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Podcasts": {
+      "english": {
+        "headline": "Got a voice? Get an audience.",
+        "primary_text": "Bring listeners to your show with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Event coverage": {
+      "english": {
+        "headline": "Blink and they missed it. You didn't.",
+        "primary_text": "Win event coverage enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "education_training": {
+    "Courses": {
+      "english": {
+        "headline": "Future you says \"enrol\".",
+        "primary_text": "Turn curiosity into course enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Admissions": {
+      "english": {
+        "headline": "Seats are waiting. Are they asking?",
+        "primary_text": "Reach students for your next intake with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Corporate training": {
+      "english": {
+        "headline": "Upgrade the team, not just tools.",
+        "primary_text": "Bring training enquiries in with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Online learning": {
+      "english": {
+        "headline": "Class is wherever you are.",
+        "primary_text": "Invite learners to your online classes with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Certificates": {
+      "english": {
+        "headline": "Give your skill a frame.",
+        "primary_text": "Show learners what your certificate course covers, with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "human_resources": {
+    "Recruitment": {
+      "english": {
+        "headline": "Your next star is job-hunting.",
+        "primary_text": "Get your opening in front of them with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Payroll": {
+      "english": {
+        "headline": "Payday without the puzzle.",
+        "primary_text": "Talk to us about tidier payroll.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Onboarding": {
+      "english": {
+        "headline": "Day one, minus the confusion.",
+        "primary_text": "Give new joiners a clear path with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Training": {
+      "english": {
+        "headline": "Skills grow where you water them.",
+        "primary_text": "Plan staff training with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Employee engagement": {
+      "english": {
+        "headline": "Make Monday less Monday.",
+        "primary_text": "Plan engagement your people enjoy, with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "software_it": {
+    "Cloud hosting": {
+      "english": {
+        "headline": "Your server wants to float.",
+        "primary_text": "Move your hosting with a plan from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Monitoring": {
+      "english": {
+        "headline": "Hear it before your customers do.",
+        "primary_text": "Watch your systems with help from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "IT support": {
+      "english": {
+        "headline": "Have you tried messaging us?",
+        "primary_text": "Bring your IT headaches to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cybersecurity": {
+      "english": {
+        "headline": "Lock the door they can't see.",
+        "primary_text": "Talk to us about protecting your systems.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Software tools": {
+      "english": {
+        "headline": "Less copy-paste. More done.",
+        "primary_text": "Ask us which tools fit your work.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "data_analytics": {
+    "Dashboards": {
+      "english": {
+        "headline": "Your numbers, one glance.",
+        "primary_text": "See the picture with a dashboard from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Reporting": {
+      "english": {
+        "headline": "Friday report, without Friday night.",
+        "primary_text": "Make reporting lighter with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Business intelligence": {
+      "english": {
+        "headline": "Guesswork has left the building.",
+        "primary_text": "Put your data to work with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Data cleaning": {
+      "english": {
+        "headline": "Messy data. Messy decisions.",
+        "primary_text": "Let us help tidy your records.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Forecasting": {
+      "english": {
+        "headline": "Peek around the corner.",
+        "primary_text": "Plan ahead with forecasting help from us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "banking_finance": {
+    "Loans": {
+      "english": {
+        "headline": "Big plan? Let's talk it through.",
+        "primary_text": "Ask us about loan options and terms.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Savings": {
+      "english": {
+        "headline": "Give your money a purpose.",
+        "primary_text": "Talk to us about your choices and their terms.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Payments": {
+      "english": {
+        "headline": "Tap. Done. Next customer.",
+        "primary_text": "Ask us about ways to take payments.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Accounting": {
+      "english": {
+        "headline": "Shoebox of receipts? Bring it.",
+        "primary_text": "Let us help put your books in order.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Financial planning": {
+      "english": {
+        "headline": "Your future needs a meeting.",
+        "primary_text": "Book a planning talk with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "insurance": {
+    "Health cover": {
+      "english": {
+        "headline": "Plan on a calm day.",
+        "primary_text": "Ask us what a health cover includes.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Motor cover": {
+      "english": {
+        "headline": "The road has surprises.",
+        "primary_text": "Ask us about motor cover details.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Business cover": {
+      "english": {
+        "headline": "You built it. Think about cover.",
+        "primary_text": "Talk to us about business cover options.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Travel cover": {
+      "english": {
+        "headline": "Pack the just-in-case.",
+        "primary_text": "Ask us what travel cover includes.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Life cover": {
+      "english": {
+        "headline": "For the people at your table.",
+        "primary_text": "Talk to us about life cover in plain words.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "healthcare": {
+    "Clinics": {
+      "english": {
+        "headline": "Stop searching symptoms. Ask.",
+        "primary_text": "Message us about clinic appointments.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Diagnostics": {
+      "english": {
+        "headline": "Wondering isn't a test.",
+        "primary_text": "Ask us about booking a diagnostic visit.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pharmacy": {
+      "english": {
+        "headline": "Your prescription, sorted.",
+        "primary_text": "Message us about pharmacy services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Wellness": {
+      "english": {
+        "headline": "Your body sent a memo.",
+        "primary_text": "Ask us about wellness programmes.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Health camps": {
+      "english": {
+        "headline": "A health check comes to town.",
+        "primary_text": "Ask us about joining a health camp.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "legal_compliance": {
+    "Company law": {
+      "english": {
+        "headline": "Start the company. Keep it tidy.",
+        "primary_text": "Ask us for help with company law filings.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tax compliance": {
+      "english": {
+        "headline": "The deadline isn't moving.",
+        "primary_text": "Get help preparing your tax papers from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Contracts": {
+      "english": {
+        "headline": "Read this before you sign that.",
+        "primary_text": "Ask us about contract help.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "GST filing support": {
+      "english": {
+        "headline": "GST week, minus the panic.",
+        "primary_text": "Get filing support from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Data protection": {
+      "english": {
+        "headline": "Their data. Your responsibility.",
+        "primary_text": "Talk to us about data protection steps.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "government_public": {
+    "Licences": {
+      "english": {
+        "headline": "Queue less confused.",
+        "primary_text": "Ask us what papers your licence application needs.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Certificates": {
+      "english": {
+        "headline": "Missing one paper? Ask first.",
+        "primary_text": "Get help with certificate applications from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Welfare schemes": {
+      "english": {
+        "headline": "Is there a scheme for you?",
+        "primary_text": "Ask us to help you check the official details.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Public grievances": {
+      "english": {
+        "headline": "Say it where it gets recorded.",
+        "primary_text": "Get help writing your grievance from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tax filing": {
+      "english": {
+        "headline": "File it, then forget the stress.",
+        "primary_text": "Ask us for help preparing your tax filing.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "automotive": {
+    "Car and two-wheeler dealers": {
+      "english": {
+        "headline": "That new-key feeling.",
+        "primary_text": "Bring test-ride enquiries to your showroom with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Service centres": {
+      "english": {
+        "headline": "Hear that noise? So do we.",
+        "primary_text": "Get service bookings coming in with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Spare parts": {
+      "english": {
+        "headline": "The right part, not a near miss.",
+        "primary_text": "Help buyers find your parts through us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tyres and batteries": {
+      "english": {
+        "headline": "Flat mood? Flat tyre? Message us.",
+        "primary_text": "Reach drivers when they need you, with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Electric vehicles": {
+      "english": {
+        "headline": "Silence is the new vroom.",
+        "primary_text": "Invite test drives for your EVs with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Vehicle finance and insurance referrals": {
+      "english": {
+        "headline": "Keys first? Read the terms too.",
+        "primary_text": "Ask us to connect you for vehicle finance or cover.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "food_beverage": {
+    "Restaurants": {
+      "english": {
+        "headline": "Your table is waiting. Are they?",
+        "primary_text": "Turn hungry scrollers into reservations with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Packaged food": {
+      "english": {
+        "headline": "Jump off the shelf.",
+        "primary_text": "Get your packs noticed by buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Bakery": {
+      "english": {
+        "headline": "Smells like a sold-out morning.",
+        "primary_text": "Take bakery orders with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Catering": {
+      "english": {
+        "headline": "You host. They handle hunger.",
+        "primary_text": "Fill your catering calendar with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Beverages": {
+      "english": {
+        "headline": "Make them thirsty from here.",
+        "primary_text": "Put your drinks in front of buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Ready-to-eat meals": {
+      "english": {
+        "headline": "Heat. Eat. Feet up.",
+        "primary_text": "Reach busy people with your meals through us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cloud kitchens": {
+      "english": {
+        "headline": "No dining room. Plenty of dinner.",
+        "primary_text": "Bring orders to your kitchen with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "beauty_care": {
+    "Salons and spas": {
+      "english": {
+        "headline": "Book the glow-up.",
+        "primary_text": "Fill your appointment slots with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Skincare": {
+      "english": {
+        "headline": "Your skin has opinions.",
+        "primary_text": "Share your skincare range with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Cosmetics": {
+      "english": {
+        "headline": "Shade found.",
+        "primary_text": "Help shoppers find their colour through us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Hair care": {
+      "english": {
+        "headline": "Good hair day, on the calendar.",
+        "primary_text": "Get your hair care noticed with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Fragrance": {
+      "english": {
+        "headline": "Enter before you're seen.",
+        "primary_text": "Introduce your fragrance with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Men's grooming": {
+      "english": {
+        "headline": "Sharp never happens by accident.",
+        "primary_text": "Bring grooming bookings in with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "fitness_sports": {
+    "Gyms": {
+      "english": {
+        "headline": "Your sofa will cope.",
+        "primary_text": "Turn good intentions into gym enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Yoga and fitness classes": {
+      "english": {
+        "headline": "Breathe in. Sign up.",
+        "primary_text": "Fill your classes with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sports goods": {
+      "english": {
+        "headline": "Gear up for the game.",
+        "primary_text": "Reach players with your gear through us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Coaching": {
+      "english": {
+        "headline": "Every champion had a \"show me\".",
+        "primary_text": "Get coaching enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sports academies": {
+      "english": {
+        "headline": "Give that talent a ground.",
+        "primary_text": "Reach parents and players with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sports events": {
+      "english": {
+        "headline": "Don't watch from the sofa.",
+        "primary_text": "Fill the registrations for your event with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "pharmacy_retail": {
+    "Pharmacies": {
+      "english": {
+        "headline": "Your neighbourhood counter, on chat.",
+        "primary_text": "Message us about pharmacy services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Generic medicines": {
+      "english": {
+        "headline": "Ask about the generic name.",
+        "primary_text": "Talk to your pharmacist, and reach us here.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Health supplements": {
+      "english": {
+        "headline": "Read the label first.",
+        "primary_text": "Ask us about our supplement range.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Medical supplies": {
+      "english": {
+        "headline": "Stocked before you need it.",
+        "primary_text": "Ask us about medical supplies.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Home delivery of medicines": {
+      "english": {
+        "headline": "Stay in. Message us.",
+        "primary_text": "Ask us about medicine delivery to your door.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "telecom_internet": {
+    "Mobile plans": {
+      "english": {
+        "headline": "Stop rationing your chats.",
+        "primary_text": "Ask us which mobile plan fits you.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Broadband and fibre": {
+      "english": {
+        "headline": "Buffering is not a hobby.",
+        "primary_text": "Ask us about fibre at your address.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Leased lines": {
+      "english": {
+        "headline": "Your own lane on the internet.",
+        "primary_text": "Talk to us about leased lines.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "SIM and number services": {
+      "english": {
+        "headline": "New SIM, same you.",
+        "primary_text": "Get SIM help from us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Tower and network services": {
+      "english": {
+        "headline": "More bars for the story.",
+        "primary_text": "Talk to us about network services.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "textiles_apparel": {
+    "Cotton and synthetic yarn": {
+      "english": {
+        "headline": "Every outfit starts with a thread.",
+        "primary_text": "Reach yarn buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Fabric weaving and dyeing": {
+      "english": {
+        "headline": "Colour that pulls buyers in.",
+        "primary_text": "Show your fabrics with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Garment manufacturing": {
+      "english": {
+        "headline": "Their label. Your stitching.",
+        "primary_text": "Win production enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Uniforms": {
+      "english": {
+        "headline": "Make the whole team look ready.",
+        "primary_text": "Get uniform enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Bulk orders": {
+      "english": {
+        "headline": "One shirt is a sample. Send more.",
+        "primary_text": "Take bulk garment enquiries through us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "printing_packaging": {
+    "Commercial printing": {
+      "english": {
+        "headline": "Still on screen? Print it.",
+        "primary_text": "Bring print jobs in with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Corrugated boxes": {
+      "english": {
+        "headline": "Think inside the box.",
+        "primary_text": "Reach box buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Labels": {
+      "english": {
+        "headline": "Stick in their memory.",
+        "primary_text": "Get label enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Flexible packaging": {
+      "english": {
+        "headline": "Wrap it like you mean it.",
+        "primary_text": "Show your packaging range with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Office stationery": {
+      "english": {
+        "headline": "Out of pens again?",
+        "primary_text": "Take office supply orders with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Branded print": {
+      "english": {
+        "headline": "Put your name in their hands.",
+        "primary_text": "Win branded print orders with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "environment_waste": {
+    "Waste collection": {
+      "english": {
+        "headline": "Bin there, sorted that.",
+        "primary_text": "Ask us about waste collection.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Recycling": {
+      "english": {
+        "headline": "Give it a second act.",
+        "primary_text": "Share your recycling service with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "E-waste disposal": {
+      "english": {
+        "headline": "That drawer of dead phones?",
+        "primary_text": "Ask us about e-waste pickup.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Water treatment": {
+      "english": {
+        "headline": "Clear water, clear conversation.",
+        "primary_text": "Talk to us about water treatment.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Environmental audits and compliance": {
+      "english": {
+        "headline": "Know your footprint.",
+        "primary_text": "Ask us about environmental audits.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "security_facility": {
+    "Security guards": {
+      "english": {
+        "headline": "Someone at the gate, on purpose.",
+        "primary_text": "Ask us about guard services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "CCTV and alarms": {
+      "english": {
+        "headline": "Blink. Your camera won't.",
+        "primary_text": "Send your CCTV question to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Housekeeping": {
+      "english": {
+        "headline": "Walk in to \"ahh\".",
+        "primary_text": "Ask us about housekeeping.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Building maintenance": {
+      "english": {
+        "headline": "Fix the drip before the flood.",
+        "primary_text": "Plan building upkeep with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pest control": {
+      "english": {
+        "headline": "Uninvited guests? Show them out.",
+        "primary_text": "Ask us about pest control.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Facility contracts": {
+      "english": {
+        "headline": "One number for the whole building.",
+        "primary_text": "Talk to us about facility contracts.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "events_weddings": {
+    "Corporate events": {
+      "english": {
+        "headline": "No more sleepy conferences.",
+        "primary_text": "Plan a livelier event with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Weddings": {
+      "english": {
+        "headline": "You cry happy. We carry lists.",
+        "primary_text": "Start planning your wedding with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Exhibitions": {
+      "english": {
+        "headline": "Make them stop at your stall.",
+        "primary_text": "Plan your stand with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Conferences": {
+      "english": {
+        "headline": "Big ideas need good chairs.",
+        "primary_text": "Plan your conference with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Catering and decor": {
+      "english": {
+        "headline": "Feast for the eyes too.",
+        "primary_text": "Ask us about catering and decor.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Venue booking": {
+      "english": {
+        "headline": "That date won't hold itself.",
+        "primary_text": "Ask us to check your venue date.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "furniture_interiors": {
+    "Custom furniture": {
+      "english": {
+        "headline": "Your corner is oddly shaped. Good.",
+        "primary_text": "Get pieces made to fit. Message us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Modular kitchens": {
+      "english": {
+        "headline": "A place for every spoon.",
+        "primary_text": "Plan your modular kitchen with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Office furniture": {
+      "english": {
+        "headline": "Your back filed a complaint.",
+        "primary_text": "Ask us about office furniture.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Home decor": {
+      "english": {
+        "headline": "Blank wall energy? Fix it.",
+        "primary_text": "Show decor buyers your pieces with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Interior design": {
+      "english": {
+        "headline": "Picture it, then live in it.",
+        "primary_text": "Start your design talk with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Installation": {
+      "english": {
+        "headline": "No leftover screws drama.",
+        "primary_text": "Ask us about installation help.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "jewellery_retail": {
+    "Gold and silver jewellery": {
+      "english": {
+        "headline": "Wear the moment.",
+        "primary_text": "Ask us to show you the collection.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Diamonds": {
+      "english": {
+        "headline": "Say it without speaking.",
+        "primary_text": "Message us to view diamond designs.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Custom design": {
+      "english": {
+        "headline": "Your sketch, in metal.",
+        "primary_text": "Bring your idea to us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Repairs": {
+      "english": {
+        "headline": "That broken clasp misses you.",
+        "primary_text": "Ask us about jewellery repairs.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Hallmarking": {
+      "english": {
+        "headline": "Look for the mark.",
+        "primary_text": "Ask us what hallmarking means.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "mining_minerals": {
+    "Iron ore": {
+      "english": {
+        "headline": "Where skylines begin.",
+        "primary_text": "Talk to us about iron ore supply.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Coal": {
+      "english": {
+        "headline": "Heat that keeps work moving.",
+        "primary_text": "Ask us about coal supply.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Limestone": {
+      "english": {
+        "headline": "The quiet rock in every wall.",
+        "primary_text": "Reach limestone buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Granite": {
+      "english": {
+        "headline": "Set it in stone.",
+        "primary_text": "Get granite enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Sand and aggregates": {
+      "english": {
+        "headline": "Every foundation has a start.",
+        "primary_text": "Ask us about sand and aggregates.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Mineral trading": {
+      "english": {
+        "headline": "Rocks to talk business over.",
+        "primary_text": "Start a mineral trade chat with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Mining equipment": {
+      "english": {
+        "headline": "Dig into your next lead.",
+        "primary_text": "Show your mining machines with us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "marine_shipping": {
+    "Ship chartering": {
+      "english": {
+        "headline": "Need a whole ship? Ask.",
+        "primary_text": "Talk to us about ship chartering.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Port services": {
+      "english": {
+        "headline": "Smooth from anchor to gate.",
+        "primary_text": "Ask us about port services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Ship repair": {
+      "english": {
+        "headline": "Even giants need a check-up.",
+        "primary_text": "Get ship repair enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Marine equipment": {
+      "english": {
+        "headline": "Gear that goes to sea.",
+        "primary_text": "Reach marine buyers with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Crew services": {
+      "english": {
+        "headline": "Good voyages start with people.",
+        "primary_text": "Ask us about crew services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Ship agency": {
+      "english": {
+        "headline": "Your person at the port.",
+        "primary_text": "Ask us about ship agency support.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "aviation_services": {
+    "Cargo charter": {
+      "english": {
+        "headline": "A plane with your name on the plan.",
+        "primary_text": "Ask us about cargo charter.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Aircraft maintenance": {
+      "english": {
+        "headline": "Every bolt gets a visit.",
+        "primary_text": "Talk to us about maintenance services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Airport ground services": {
+      "english": {
+        "headline": "The work before \"takeoff\".",
+        "primary_text": "Ask us about ground services.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Flight training": {
+      "english": {
+        "headline": "The window seat, promoted.",
+        "primary_text": "Ask us about flight training.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Aviation parts": {
+      "english": {
+        "headline": "The part number matters.",
+        "primary_text": "Send your parts enquiry to us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "pet_care": {
+    "Pet food": {
+      "english": {
+        "headline": "Bowl inspection in progress.",
+        "primary_text": "Share your pet food range with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Grooming": {
+      "english": {
+        "headline": "Muddy paws welcome.",
+        "primary_text": "Fill grooming slots with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Veterinary clinics": {
+      "english": {
+        "headline": "They can't say where it hurts.",
+        "primary_text": "Ask us about vet appointments.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pet boarding": {
+      "english": {
+        "headline": "You travel. They have a sleepover.",
+        "primary_text": "Take boarding enquiries with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pet supplies": {
+      "english": {
+        "headline": "The toy basket needs you.",
+        "primary_text": "Reach pet parents with us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Pet insurance referrals": {
+      "english": {
+        "headline": "Plan for the vet visit.",
+        "primary_text": "Ask us to connect you about pet cover.",
+        "cta": "WhatsApp us"
+      }
+    }
+  },
+  "nonprofit_donations": {
+    "Charity programmes": {
+      "english": {
+        "headline": "Many hands, one lamp.",
+        "primary_text": "Join our programmes. Message us.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Donation drives": {
+      "english": {
+        "headline": "Your spare can be someone's need.",
+        "primary_text": "Ask us how to give to the drive.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Volunteer recruitment": {
+      "english": {
+        "headline": "Got a spare Saturday?",
+        "primary_text": "Ask us about volunteering.",
+        "cta": "WhatsApp us"
+      }
+    },
+    "Community projects": {
+      "english": {
+        "headline": "Your street, your say.",
+        "primary_text": "Join a community project through us.",
+        "cta": "WhatsApp us"
+      }
+    }
+  }
+}
