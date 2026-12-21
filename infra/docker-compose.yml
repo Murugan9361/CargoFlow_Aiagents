@@ -161,6 +161,11 @@ services:
     build:
       context: ..
       dockerfile: services/outreach-agent/Dockerfile
+    # Optional SMTP and outreach settings (see services/outreach-agent/.env.example). Without the file the
+    # agent runs with safe defaults: simulation on, real sending off.
+    env_file:
+      - path: ../services/outreach-agent/.env
+        required: false
     environment:
       DB_HOST: mysql
       DB_PORT: "3306"
