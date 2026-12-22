@@ -5,6 +5,7 @@ duplicate, saving it) is the same for every source and every kind of organisatio
 A source that fails is reported and the next one is tried.
 """
 
+import asyncio
 from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
 from typing import Protocol
@@ -51,30 +52,55 @@ class MapSource:
 
 
 class SearchSource:
+    """Web search. The query variants are asked at the same time (up to `concurrency`), and each one's results
+    are handed on the moment that query answers, so the first organisations appear after the fastest query."""
+
     label = "Web search"
 
-    def __init__(self, search, queries: Iterable[tuple[str, int]], spend: Spend, max_searches: int) -> None:
+    def __init__(self, search, queries: Iterable[tuple[str, int]], spend: Spend, max_searches: int, concurrency: int = 4) -> None:
         self._search, self._queries, self._spend, self._max = search, queries, spend, max_searches
+        self._concurrency = max(1, concurrency)
 
     async def candidates(self, brief: SearchBrief, city: str | None, wanted: int) -> AsyncIterator[Candidate]:
-        failures = 0
+        gate = asyncio.Semaphore(self._concurrency)
+
+        async def ask(query: str, page: int) -> list[str]:
+            async with gate:
+                return await self._search.search(query, page)
+
+        tasks: list[asyncio.Task[list[str]]] = []
+        refused: Exception | None = None
         for number, (query, page) in enumerate(self._queries):
             if number >= self._max:
-                return
-            self._spend("searxng", "search")
+                break
             try:
-                urls = await self._search.search(query, page)
-            except ProviderAccessError:
-                raise
-            except AdapterError as exc:
-                failures += 1
-                if failures >= MAX_SEARCH_FAILURES_IN_A_ROW:
-                    raise AdapterError(f"Web search is not working: {exc}") from None
-                continue
-            failures = 0
-            # Government and recognised institution addresses first; otherwise the search order.
-            for url in sorted(urls, key=lambda u: not (urlsplit(u).hostname or "").endswith(OFFICIAL_SUFFIXES)):
-                yield Candidate(url)
+                self._spend("searxng", "search")  # recorded before the request, as always
+            except AdapterError as exc:  # the run's or the day's limit: keep what was already asked
+                refused = exc
+                break
+            tasks.append(asyncio.create_task(ask(query, page)))
+        failures, answered = 0, 0
+        try:
+            for done in asyncio.as_completed(tasks):
+                try:
+                    urls = await done
+                except ProviderAccessError:
+                    raise
+                except AdapterError as exc:
+                    failures += 1
+                    last = exc
+                    continue
+                answered += 1
+                # Government and recognised institution addresses first; otherwise the search order.
+                for url in sorted(urls, key=lambda u: not (urlsplit(u).hostname or "").endswith(OFFICIAL_SUFFIXES)):
+                    yield Candidate(url)
+            if not answered and failures:
+                raise AdapterError(f"Web search is not working: {last}") from None
+            if refused is not None:
+                raise refused
+        finally:
+            for task in tasks:
+                task.cancel()
 
 
 class GivenWebsites:

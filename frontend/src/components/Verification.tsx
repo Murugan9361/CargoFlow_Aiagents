@@ -1,4 +1,4 @@
-import type { Evidence, EvidenceField, Mode, VerificationLevel } from '../api/research'
+import type { Evidence, EvidenceField, VerificationLevel } from '../api/research'
 
 export const LEVELS: Record<VerificationLevel, [className: string, label: string]> = {
   verified: ['pill', '✓ Verified'],
@@ -7,8 +7,7 @@ export const LEVELS: Record<VerificationLevel, [className: string, label: string
   rejected: ['pill off', 'Rejected'],
 }
 
-export function VerificationBadge({ mode, level }: { mode: Mode; level?: VerificationLevel | null }) {
-  if (mode === 'mock') return <span className="pill warn">Mock, not real</span>
+export function VerificationBadge({ level }: { level?: VerificationLevel | null }) {
   const [className, label] = LEVELS[level ?? 'unverified']
   return <span className={className}>{label}</span>
 }

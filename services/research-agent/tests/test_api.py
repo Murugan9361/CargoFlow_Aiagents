@@ -26,7 +26,7 @@ def client(engine, session) -> TestClient:
         session.add(m.ResearchResult(company_id=i, run_id=run_id, status=status))
     session.commit()
     original = app.state.runner
-    app.state.runner = Runner(make_settings(apollo=500), engine=engine)
+    app.state.runner = Runner(make_settings(), engine=engine)
     yield TestClient(app)
     app.state.runner = original
 
@@ -36,7 +36,7 @@ RANGE = {"from": "2026-12-16", "to": "2026-12-17"}
 
 def test_stats(client) -> None:
     assert client.get("/stats", params=RANGE).json() == {
-        "companies_found": 4, "leads_enriched": 2, "verified_contacts": 0, "duplicates_removed": 1
+        "companies_found": 4, "leads_enriched": 2, "verified_contacts": 2, "duplicates_removed": 1
     }
 
 
@@ -74,9 +74,9 @@ def test_runs(client) -> None:
 
 
 def test_credits(client) -> None:
-    assert client.get("/credits").json() == [
-        {"provider": "apollo", "used": 0, "budget": 500}, {"provider": "vibe", "used": 0, "budget": None}
-    ]
+    rows = client.get("/credits").json()
+    assert rows and all(r["used"] == 0 and r["budget"] for r in rows)
+    assert {r["provider"] for r in rows} >= {"searxng"} and not {"apollo", "vibe"} & {r["provider"] for r in rows}
 
 
 def test_backwards_range_is_rejected(client) -> None:

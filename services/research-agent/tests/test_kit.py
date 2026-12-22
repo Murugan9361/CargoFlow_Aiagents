@@ -40,17 +40,17 @@ def test_kit_tables_are_part_of_this_services_own_metadata() -> None:
     assert KIT_TABLES <= set(Base.metadata.tables)
 
 
-def test_chat_runs_in_mock_mode_and_keeps_tamil(client: TestClient) -> None:
+def test_chat_without_a_key_says_so_and_returns_no_results(client: TestClient) -> None:
     sid = client.post("/chat/sessions", json={"title": "test", "lead_id": "L1"}).json()["id"]
-    body = client.post(f"/chat/sessions/{sid}/messages", json={"content": TAMIL}).text
-    assert "event: started" in body and '"mock": true' in body and "event: done" in body
-    messages = client.get(f"/chat/sessions/{sid}").json()["messages"]
-    assert [m["role"] for m in messages] == ["user", "assistant"] and messages[0]["content"] == TAMIL
+    body = client.post(f"/chat/sessions/{sid}/messages", json={"content": "find 10 hospitals in Chennai"}).text
+    assert "No API key set for the Research Agent" in body
+    assert "event: result" not in body and "event: action" not in body and "event: done" in body
 
 
-def test_settings_say_mock_mode_until_a_key_is_entered(client: TestClient) -> None:
+def test_settings_say_no_key_until_a_key_is_entered(client: TestClient) -> None:
     s = client.get("/agent/settings").json()
-    assert s["agent"] == "research" and s["llm_mode"] == "mock" and s["use_shared_key"] is False
+    assert s["agent"] == "research" and s["llm_mode"] == "no_key" and s["use_shared_key"] is False
+    assert s["llm_mode_note"] == "No API key set for the Research Agent"
 
 
 def test_existing_routes_still_work(client: TestClient) -> None:

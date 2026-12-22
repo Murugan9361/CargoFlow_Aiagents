@@ -60,13 +60,19 @@ def load_starter(prompt_dir: Path) -> ContextContent:
     return ContextContent(system_prompt=system, starter=True, **extra)
 
 
-def knowledge_text(files: list[str]) -> str:
-    """Reads only files inside shared/knowledge_base/ (English and Tamil)."""
+def knowledge_text(files: list[str], skip_missing: bool = False) -> str:
+    """Reads only files inside shared/knowledge_base/ (English and Tamil).
+
+    A saved context can still name a file that was later removed from the repo. When building a prompt
+    (skip_missing=True) such a file is left out so the chat keeps working; saving still refuses it.
+    """
     root = shared_file("knowledge_base").resolve()
     parts = []
     for name in files:
         path = (root / name).resolve()
         if root not in path.parents or not path.is_file():
+            if skip_missing:
+                continue
             raise ValueError(f"knowledge file {name!r} is not in shared/knowledge_base/")
         parts.append(f"### {name}\n{path.read_text('utf-8').strip()}")
     return "\n\n".join(parts)
@@ -123,10 +129,9 @@ def render_system(
             "Never describe a result you did not get: the service adds the real result after it runs."
         )
     sections.append("## You may pass a lead only to\n" + next_text)
-    if content.knowledge_files:
-        sections.append(
-            "## Knowledge base (answer only from this)\n" + knowledge_text(content.knowledge_files)
-        )
+    knowledge = knowledge_text(content.knowledge_files, skip_missing=True) if content.knowledge_files else ""
+    if knowledge:
+        sections.append("## Knowledge base (answer only from this)\n" + knowledge)
     if content.examples:
         shown = "\n\n".join(
             f"User: {e.get('user', '')}\nAgent: {e.get('assistant', '')}" for e in content.examples

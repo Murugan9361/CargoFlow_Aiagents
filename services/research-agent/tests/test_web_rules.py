@@ -131,7 +131,7 @@ def env(monkeypatch):
 def test_no_key_is_needed_by_default(env) -> None:
     web = WebSettings.from_env()
     assert web.extractor == "rules" and web.missing() == []
-    assert web.per_run_limits() == {"searxng": 10, "osm": 4, "wikidata": 4}
+    assert web.per_run_limits() == {"searxng": 20, "osm": 4, "wikidata": 4}  # 10 searches and 10 contact searches
     assert web.daily_limits() == {"searxng": 40, "osm": 100, "wikidata": 200}
 
 
@@ -159,7 +159,7 @@ def test_the_runner_builds_no_openrouter_client(monkeypatch, engine) -> None:
 
     used = []
 
-    async def fake_run(engine, run_id, settings, city, redis, search, fetcher, extractor, prefix):
+    async def fake_run(engine, run_id, settings, city, redis, search, fetcher, extractor, prefix, **_):
         used.append(type(extractor))
 
     def forbidden(*args, **kwargs):
@@ -202,7 +202,7 @@ async def test_from_search_result_to_saved_company_with_no_ai(run_web, session) 
     def searxng(request):
         return httpx.Response(200, json={"results": [{"url": "https://kaverifreight.in/"}], "unresponsive_engines": []})
 
-    search = SearXNGSearch("http://searxng.test", httpx.AsyncClient(transport=httpx.MockTransport(searxng)), pause=0)
+    search = SearXNGSearch("http://searxng.test", httpx.AsyncClient(transport=httpx.MockTransport(searxng)))
     fetcher = SafeFetcher(resolver=resolver, transport=httpx.MockTransport(website))
     run = await run_web(search, fetcher, RulesExtractor(), extractor="rules")
 

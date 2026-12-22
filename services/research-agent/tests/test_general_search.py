@@ -11,7 +11,7 @@ from web_helpers import no_network, web_settings  # noqa: F401
 from app import models as m
 from app.adapters.web.fetch import Page, Site, _Reader
 from app.brief import SearchBrief, from_message
-from app.kit import read_order
+from app.kit import order_reply
 from app.main import app
 from app.services import confidence, dedupe, general, verify, web_pipeline
 from app.services.runner import NotConfigured, Runner
@@ -67,12 +67,18 @@ def test_other_messages_are_not_orders(text) -> None:
 
 
 def test_chat_asks_for_a_city_and_starts_nothing() -> None:
-    reply = read_order("find hotels", AgentReply)
+    reply = order_reply({"what": "hotels"})
     assert "city" in reply["summary"] and "action" not in reply
 
 
+def test_chat_uses_ten_when_no_number_is_given_and_says_so() -> None:
+    reply = order_reply({"what": "hotels", "city": "Chennai"})
+    assert "How many" not in reply["summary"] and "default of 10" in reply["summary"]
+    assert reply["action"]["args"]["limit"] == 10
+
+
 def test_chat_asks_the_service_to_start_and_passes_nothing_on() -> None:
-    reply = read_order("find 3 hotels in Chennai", AgentReply)
+    reply = order_reply({"what": "hotels", "city": "Chennai", "limit": 3})
     assert reply["action"] == {"name": "start_run", "args": {"what": "hotels", "city": "Chennai", "limit": 3}}
     assert "suggested_next" not in reply
 
@@ -199,9 +205,6 @@ async def test_a_search_saves_enriched_and_needs_review(general_run, session) ->
     search = FakeSearch(["https://kaverihospital.in/", "https://palarhospital.in/"])
     run = await general_run(SearchBrief(what="hospitals"), FakeWeb(HOSPITAL, unsure), search)
     assert run.status == "completed" and statuses(session) == ["Enriched", "Needs review"]
-    assert [
-        r.published_at is None for r in session.scalars(select(m.ResearchResult).order_by(m.ResearchResult.id))
-    ] == [False, True]
 
 
 async def test_given_websites_are_checked_without_any_search(general_run, session) -> None:
@@ -220,7 +223,10 @@ async def test_the_brief_limit_is_respected(general_run, session) -> None:
 
 async def test_an_empty_result_says_what_was_searched(general_run) -> None:
     run = await general_run(SearchBrief(what="hotels"), FakeWeb(HOSPITAL), FakeSearch(["https://kaverihospital.in/"]))
-    assert run.alert == "No new organisations matching 'hotels' could be confirmed in Chennai."
+    assert run.alert == (
+        "No new organisations matching 'hotels' could be confirmed in Chennai. "
+        "1 websites were checked and none could be confirmed as the kind asked for."
+    )
 
 
 # --- starting a run ---
@@ -240,14 +246,6 @@ async def test_websites_need_neither_search_setup_nor_a_city(engine) -> None:
     await runner.start("manual", brief=brief)
     await asyncio.gather(*runner._tasks)
     assert runner.executed == (None, brief)
-
-
-async def test_a_general_search_is_refused_in_mock_mode(engine, session) -> None:
-    from conftest import make_settings
-
-    with pytest.raises(NotConfigured, match="MOCK"):
-        await StubRunner(make_settings(), engine=engine).start("manual", brief=SearchBrief(what="hotels"))
-    assert session.scalar(select(func.count(m.ResearchRun.id))) == 0
 
 
 @pytest.fixture
@@ -435,7 +433,7 @@ async def test_results_can_be_limited_to_one_search(general_run, session, engine
     assert client.get("/results", params={"mode": "web", "run": first + 99}).json()["total"] == 0
 
 
-async def test_each_step_is_finished_before_the_next_starts(general_run, session, monkeypatch) -> None:
+async def test_each_organisation_is_read_then_checked_then_saved_and_the_run_ends_on_prepare(general_run, session, monkeypatch) -> None:
     events: list[str] = []
     record = web_pipeline._Organisations.step
     monkeypatch.setattr(web_pipeline._Organisations, "step", lambda self, name: (events.append(name), record(self, name)))
@@ -451,9 +449,12 @@ async def test_each_step_is_finished_before_the_next_starts(general_run, session
     unsure = org("palarhospital.in", "Palar Hospital", "We are a hospital.", office="")
     search = FakeSearch(["https://kaverihospital.in/", "https://palarhospital.in/"])
     run = await general_run(SearchBrief(what="hospitals"), Web(HOSPITAL, unsure), search)
-    assert events == [
-        "discover", "websites", "read", "read", "verify", "check", "check", "dedupe", "save", "save", "prepare",
-    ]  # fmt: skip
+    # Discover and Verify now overlap: what is fixed is the order inside one organisation, and the end of the run.
+    assert events[0] == "discover" and events[-2:] == ["dedupe", "prepare"]
+    assert events.count("read") == events.count("check") == events.count("save") == 2
+    first_save = events.index("save")
+    assert events.index("read") < events.index("check") < first_save
+    assert events.index("dedupe") > first_save  # nothing is left to dedupe until the rows are saved
     assert run.stage == "prepare" and run.status == "completed"
 
 

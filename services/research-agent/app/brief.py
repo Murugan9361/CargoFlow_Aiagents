@@ -193,3 +193,23 @@ def from_conversation(said: list[str]) -> dict[str, Any] | None:
             order = {**pending, **order}
         pending = order if order is not None and not complete(order) else None
     return order
+
+
+# Vague or everyday phrases and the usual name of the category a website would use for itself.
+_USUAL_CATEGORY = (
+    (r"\b(?:tech(?:nical|nology)?|engineering)\s+(?:institutes?|colleges?|universit(?:y|ies)|campus(?:es)?|schools?)\b",
+     "engineering colleges"),
+    (r"\b(?:it|computer|software)\s+(?:institutes?|training\s+(?:institutes?|centres?|centers?)|colleges?)\b",
+     "computer training institutes"),
+    (r"\b(?:coaching|tuition)\s+(?:centres?|centers?|classes|institutes?)\b", "coaching centres"),
+    (r"\b(?:places?\s+where\s+students\s+study|degree\s+colleges?)\b", "colleges"),
+)
+
+
+def usual_category(text: str) -> str:
+    """The usual name of a category: "tech institutes" is "engineering colleges". Anything else is left as typed."""
+    cleaned = " ".join(text.split()).casefold()
+    for pattern, usual in _USUAL_CATEGORY:
+        if re.search(pattern, cleaned):
+            return usual
+    return cleaned

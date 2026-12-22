@@ -41,8 +41,8 @@ def test_areas_and_distances_are_understood(text, expected) -> None:
 
 @pytest.mark.parametrize("what", ["schools", "hotels", "restaurants", "manufacturers", "manufacturing companies", "real estate businesses", "IT companies"])
 def test_many_kinds_of_organisation(what) -> None:
-    reply = order_reply(from_message(f"find {what} in Pune"))
-    assert reply["action"]["args"] == {"what": what.casefold(), "city": "Pune"}
+    reply = order_reply(from_message(f"find 5 {what} in Pune"))
+    assert reply["action"]["args"] == {"what": what.casefold(), "city": "Pune", "limit": 5}
 
 
 @pytest.mark.parametrize(

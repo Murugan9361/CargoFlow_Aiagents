@@ -7,8 +7,6 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
-from cargoflow_shared.llm import ClaudeClient, LLMClient, get_llm_client
-
 from app.adapters import Contact, Enrichment
 from app.config import ICP
 
@@ -80,47 +78,6 @@ def outside_hard_rules(e: Enrichment, icp: ICP) -> list[str]:
     if e.business_type and e.business_type not in icp.business_types:
         reasons.append(f"business type {e.business_type} is not in the profile")
     return reasons
-
-
-class RuleBasedMockLLM:
-    """LLM_MODE=mock: answers the fit check from the same facts, with no network."""
-
-    def __init__(self, icp: ICP) -> None:
-        self.icp = icp
-
-    async def complete_json(self, *, system: str, user: str, schema: type[T]) -> T:
-        company = json.loads(user)["company"]
-        e = Enrichment(**{k: company.get(k) for k in FIELDS})
-        reasons = outside_hard_rules(e, self.icp)
-        return schema.model_validate(
-            {
-                "fit": not reasons,
-                "business_type": e.business_type if e.business_type in self.icp.business_types else None,
-                "reasons": reasons or ["matches the profile on the known fields"],
-            }
-        )
-
-
-def make_llm(icp: ICP) -> LLMClient:
-    client = get_llm_client()
-    return client if isinstance(client, ClaudeClient) else RuleBasedMockLLM(icp)
-
-
-async def check_fit(
-    llm: LLMClient, icp: ICP, name: str, e: Enrichment, signals: list[tuple[str, str]]
-) -> FitResult:
-    company = {"name": name, **asdict(e)}
-    user = json.dumps(
-        {"profile": icp.model_dump(), "company": company, "detected_signals": signals}, ensure_ascii=False
-    )
-    result = await llm.complete_json(system=PROMPT_PATH.read_text(encoding="utf-8"), user=user, schema=FitResult)
-    # The model may not add facts: signals and missing fields are computed here, not taken from it.
-    return result.model_copy(
-        update={
-            "signals": sorted({kind for kind, _ in signals}),
-            "missing": [f for f in FIELDS if company[f] in (None, "")],
-        }
-    )
 
 
 def decide_status(

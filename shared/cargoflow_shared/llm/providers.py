@@ -156,6 +156,7 @@ class OpenAIProvider:
     name = "openai"
     is_mock = False
     base_url = "https://api.openai.com/v1"
+    label = "OpenAI"
 
     def __init__(
         self,
@@ -166,7 +167,7 @@ class OpenAIProvider:
         attempts: int = 4,
     ) -> None:
         if not api_key:
-            raise ProviderAuthError("No OpenAI key is set")
+            raise ProviderAuthError(f"No {self.label} key is set")
         register_secret(api_key)
         self.model = model
         self._key = api_key
@@ -188,13 +189,13 @@ class OpenAIProvider:
                 await self._sleep(0.5 * 2**attempt)
                 continue
             if response is None:
-                raise ProviderError("OpenAI could not be reached")
+                raise ProviderError(f"{self.label} could not be reached")
             if response.status_code in (401, 403):
-                raise ProviderAuthError("OpenAI rejected the key")
+                raise ProviderAuthError(f"{self.label} rejected the key")
             if response.status_code >= 400:
-                raise ProviderError(f"OpenAI returned HTTP {response.status_code}")
+                raise ProviderError(f"{self.label} returned HTTP {response.status_code}")
             return dict(response.json())
-        raise ProviderError("OpenAI could not be reached")
+        raise ProviderError(f"{self.label} could not be reached")
 
     async def complete(
         self, *, system: str, messages: Sequence[Message], schema: type[T], max_tokens: int
@@ -217,7 +218,7 @@ class OpenAIProvider:
         try:
             parsed = json.loads(data["choices"][0]["message"]["content"])
         except (KeyError, IndexError, TypeError, json.JSONDecodeError):
-            raise ProviderError("OpenAI returned no JSON answer") from None
+            raise ProviderError(f"{self.label} returned no JSON answer") from None
         usage = data.get("usage") or {}
         return Completion(
             _validate(schema, parsed), Usage(usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))
@@ -231,6 +232,14 @@ class OpenAIProvider:
                 "messages": [{"role": "user", "content": "ping"}],
             }
         )
+
+
+class OpenRouterProvider(OpenAIProvider):
+    """OpenRouter speaks the same chat API as OpenAI, at its own address. UNVERIFIED until tested with a real key."""
+
+    name = "openrouter"
+    base_url = "https://openrouter.ai/api/v1"
+    label = "OpenRouter"
 
 
 class MockProvider:
@@ -259,6 +268,8 @@ def build_provider(provider: str, model: str, api_key: str, **kwargs: Any) -> LL
         return AnthropicProvider(model, api_key, **kwargs)
     if provider == "openai":
         return OpenAIProvider(model, api_key, **kwargs)
+    if provider == "openrouter":
+        return OpenRouterProvider(model, api_key, **kwargs)
     raise ProviderError(f"Unknown provider {provider!r}")
 
 

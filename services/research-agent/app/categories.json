@@ -1,30 +1,168 @@
 {
-  "college": ["college", "colleges", "institute of technology", "polytechnic"],
-  "university": ["university", "deemed university", "universities"],
-  "school": ["school", "schools", "matriculation school"],
-  "hospital": ["hospital", "hospitals", "medical centre", "medical center"],
-  "clinic": ["clinic", "clinics", "polyclinic"],
-  "dental clinic": ["dental clinic", "dental clinics", "dental care", "dental hospital", "dental centre"],
-  "hotel": ["hotel", "hotels", "resort", "resorts"],
-  "restaurant": ["restaurant", "restaurants"],
-  "logistics company": ["logistics", "freight forwarding", "freight forwarder", "cargo movers"],
-  "freight forwarder": ["freight forwarder", "freight forwarders", "freight forwarding"],
-  "software company": ["software company", "software development", "software solutions", "it services"],
-  "manufacturer": ["manufacturer", "manufacturers", "manufacturing company", "we manufacture"],
-  "healthcare centre": ["healthcare centre", "health centre", "health center", "healthcare", "medical centre"],
-  "manufacturing company": ["manufacturing company", "manufacturer", "manufacturers", "we manufacture"],
-  "factory": ["factory", "factories", "manufacturing unit", "we manufacture"],
-  "it company": ["it company", "it services", "software company", "software development", "it solutions"],
-  "software firm": ["software firm", "software company", "software development", "software solutions"],
-  "real estate company": ["real estate", "property developers", "builders and developers", "realty"],
-  "retail business": ["retail", "retail store", "showroom", "supermarket"],
-  "wholesale business": ["wholesale", "wholesaler", "wholesale dealer", "distributor"],
-  "courier company": ["courier", "courier services", "parcel delivery"],
-  "delivery company": ["delivery", "courier", "last mile delivery"],
-  "customs house agent": ["customs house agent", "custom house agent", "customs broker", "cha"],
-  "cha": ["cha", "custom house agent", "customs house agent", "customs broker"],
-  "nvocc": ["nvocc", "non vessel operating"],
-  "3pl": ["3pl", "third party logistics", "warehousing"],
-  "exporter": ["exporter", "exporters", "export house"],
-  "ngo": ["ngo", "non governmental organisation", "non profit", "charitable trust"]
+  "college": [
+    "college",
+    "colleges",
+    "institute of technology",
+    "polytechnic"
+  ],
+  "university": [
+    "university",
+    "deemed university",
+    "universities"
+  ],
+  "school": [
+    "school",
+    "schools",
+    "matriculation school"
+  ],
+  "hospital": [
+    "hospital",
+    "hospitals",
+    "medical centre",
+    "medical center"
+  ],
+  "clinic": [
+    "clinic",
+    "clinics",
+    "polyclinic"
+  ],
+  "dental clinic": [
+    "dental clinic",
+    "dental clinics",
+    "dental care",
+    "dental hospital",
+    "dental centre"
+  ],
+  "hotel": [
+    "hotel",
+    "hotels",
+    "resort",
+    "resorts"
+  ],
+  "restaurant": [
+    "restaurant",
+    "restaurants"
+  ],
+  "logistics company": [
+    "logistics",
+    "freight forwarding",
+    "freight forwarder",
+    "cargo movers"
+  ],
+  "freight forwarder": [
+    "freight forwarder",
+    "freight forwarders",
+    "freight forwarding"
+  ],
+  "software company": [
+    "software company",
+    "software development",
+    "software solutions",
+    "it services"
+  ],
+  "manufacturer": [
+    "manufacturer",
+    "manufacturers",
+    "manufacturing company",
+    "we manufacture"
+  ],
+  "healthcare centre": [
+    "healthcare centre",
+    "health centre",
+    "health center",
+    "healthcare",
+    "medical centre"
+  ],
+  "manufacturing company": [
+    "manufacturing company",
+    "manufacturer",
+    "manufacturers",
+    "we manufacture"
+  ],
+  "factory": [
+    "factory",
+    "factories",
+    "manufacturing unit",
+    "we manufacture"
+  ],
+  "it company": [
+    "it company",
+    "it services",
+    "software company",
+    "software development",
+    "it solutions"
+  ],
+  "software firm": [
+    "software firm",
+    "software company",
+    "software development",
+    "software solutions"
+  ],
+  "real estate company": [
+    "real estate",
+    "property developers",
+    "builders and developers",
+    "realty"
+  ],
+  "retail business": [
+    "retail",
+    "retail store",
+    "showroom",
+    "supermarket"
+  ],
+  "wholesale business": [
+    "wholesale",
+    "wholesaler",
+    "wholesale dealer",
+    "distributor"
+  ],
+  "courier company": [
+    "courier",
+    "courier services",
+    "parcel delivery"
+  ],
+  "delivery company": [
+    "delivery",
+    "courier",
+    "last mile delivery"
+  ],
+  "customs house agent": [
+    "customs house agent",
+    "custom house agent",
+    "customs broker",
+    "cha"
+  ],
+  "cha": [
+    "cha",
+    "custom house agent",
+    "customs house agent",
+    "customs broker"
+  ],
+  "nvocc": [
+    "nvocc",
+    "non vessel operating"
+  ],
+  "3pl": [
+    "3pl",
+    "third party logistics",
+    "warehousing"
+  ],
+  "exporter": [
+    "exporter",
+    "exporters",
+    "export house"
+  ],
+  "ngo": [
+    "ngo",
+    "non governmental organisation",
+    "non profit",
+    "charitable trust"
+  ],
+  "engineering college": [
+    "engineering college",
+    "engineering colleges",
+    "institute of technology",
+    "technical institute",
+    "polytechnic"
+  ]
 }

@@ -12,6 +12,7 @@ from typing import Any
 from app import cities
 from app.adapters.web.extract import Claim
 from app.adapters.web.fetch import Page, Site
+from app.services import contacts
 from app.services.fit import is_business_email
 
 ENRICHED = "Enriched"
@@ -126,37 +127,11 @@ def _name_on_site(site: Site, name: str | None) -> tuple[str, Page] | None:
 
 
 def _emails(site: Site) -> list[tuple[str, str]]:
-    found: dict[str, str] = {}
-    for page in site.pages:
-        for raw in (*page.emails, *_EMAIL.findall(page.text)):
-            address = raw.strip().lower().rstrip(".")
-            if not _EMAIL.fullmatch(address) or not is_business_email(address):
-                continue
-            host = address.rpartition("@")[2]
-            if host == site.domain or host.endswith("." + site.domain):
-                found.setdefault(address, page.url)
-
-    def rank(item: tuple[str, str]) -> int:
-        local = item[0].split("@")[0]
-        return ROLE_MAILBOXES.index(local) if local in ROLE_MAILBOXES else len(ROLE_MAILBOXES)
-
-    return sorted(found.items(), key=rank)
+    return [(h.value, h.source_url) for h in contacts.collect(site)[0]]
 
 
 def _phones(site: Site) -> list[tuple[str, str]]:
-    found: dict[str, str] = {}
-    for page in site.pages:
-        for raw in (*page.phones, *_PHONE.findall(page.text)):
-            digits = re.sub(r"\D", "", raw)
-            if digits.startswith("0091"):
-                digits = digits[4:]
-            elif len(digits) == 12 and digits.startswith("91"):
-                digits = digits[2:]
-            elif len(digits) == 11 and digits.startswith("0"):
-                digits = digits[1:]
-            if len(digits) == 10 and digits[0] != "0" and len(set(digits)) > 2 and digits not in ("1234567890", "9876543210"):
-                found.setdefault("+91" + digits, page.url)
-    return list(found.items())
+    return [(h.value, h.source_url) for h in contacts.collect(site)[1]]
 
 
 @dataclass(frozen=True)
@@ -176,6 +151,8 @@ class Company:
     phones: list[tuple[str, str]]  # (+91 number, page it is on)
     location_required: bool = True  # False when the owner gave websites and no city
     searched_for: str | None = None  # the category of a general search
+    email_hits: tuple[contacts.Hit, ...] = ()  # every email with its evidence, best first
+    phone_hits: tuple[contacts.Hit, ...] = ()
 
     def status(self) -> str:
         if (self.city_source or not self.location_required) and self.type_verified and (self.emails or self.phones):
@@ -194,6 +171,10 @@ class Company:
             "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "searched_city": city,
             **({"searched_for": self.searched_for} if self.searched_for else {}),
+            "contacts": {
+                "emails": [h.evidence() for h in self.email_hits],
+                "phones": [h.evidence() for h in self.phone_hits],
+            },
             "fields": {
                 "company_name": field(self.name, self.name_source),
                 "website": field(self.website, self.website),

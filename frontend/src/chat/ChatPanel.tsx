@@ -2,6 +2,7 @@ import { uid } from '../lib/id'
 import { LEAD_FILTER_KEY } from '../api/whatsapp'
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { AGENTS } from '../api/agents'
 import { formatIST } from '../lib/time'
 import { nodeById } from '../flow/flow'
@@ -81,9 +82,10 @@ export function ChatPanel({
   examples = [],
   keylessNote,
   greeting,
-  answer,
   suggestions = [],
+  restored,
   onReset,
+  onSession,
   footer,
   footerKey,
   plain,
@@ -96,11 +98,13 @@ export function ChatPanel({
   keylessNote?: string
   /** The agent's opening message, in place of the hint. */
   greeting?: string
-  /** Lets the page reply itself. null passes the message to the agent. */
-  answer?: (message: string, agentAsked: boolean) => Promise<string | null>
   /** One-click answers to the last question. They are sent. */
   suggestions?: string[]
+  /** An earlier conversation to show in place of the live one, such as the chat behind an old search. */
+  restored?: { key: string; lines: { role: 'user' | 'agent'; text: string; at: string }[] }
   onReset?: () => void
+  /** The chat session this panel is in, or null before the first message and after New chat. */
+  onSession?: (id: string | null) => void
   /** Shown at the end of the conversation, such as a question that needs a decision. */
   footer?: ReactNode
   /** Changing it scrolls the conversation to the footer. */
@@ -138,8 +142,14 @@ export function ChatPanel({
       .catch(() => {
         sessionRef.current = null
         sessionStorage.removeItem(storeKey(agent))
+        onSession?.(null)
       })
   }, [agent])
+
+  useEffect(() => {
+    if (!restored) return
+    setLines(restored.lines.map((l, i) => ({ key: `${restored.key}-${i}`, role: l.role, text: l.text, at: l.at })))
+  }, [restored?.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // A block body on purpose: an effect must not hand React a return value.
@@ -162,15 +172,10 @@ export function ChatPanel({
     setBusy(true)
     push({ role: 'user', text: message })
     try {
-      const last = lines.filter((l) => l.role === 'agent').at(-1)
-      const own = await answer?.(message, !!last?.reply && last.text.includes('?'))
-      if (own != null) {
-        push({ role: 'agent', text: own })
-        return
-      }
       if (!sessionRef.current) {
         sessionRef.current = await createSession(agent, leadRef.current)
         sessionStorage.setItem(storeKey(agent), sessionRef.current)
+        onSession?.(sessionRef.current)
       }
       for await (const item of sendMessage(agent, sessionRef.current, message, leadRef.current)) {
         if (item.event === 'result') push({ role: 'agent', text: item.data.summary, reply: item.data })
@@ -226,10 +231,12 @@ export function ChatPanel({
     sessionRef.current = null
     leadRef.current = newLead()
     setLines([])
+    onSession?.(null)
     onReset?.()
   }
 
-  const mock = !settings || settings.llm_mode === 'mock'
+  const noKey = settings?.llm_mode === 'no_key'
+  const mock = !settings || settings.llm_mode === 'mock' || noKey
   // The AI proposes what to ask next with each answer; before the first one, the ready questions.
   const followUps = [...lines].reverse().find((line) => line.reply)?.reply?.follow_ups
   const quickAsks = SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
@@ -241,6 +248,11 @@ export function ChatPanel({
           <small className={mock ? 'tone-text-warn' : 'tone-text-ok'}>
             {!settings ? 'demo mode (mock login)' : (mock && keylessNote) || settings.llm_mode_note}
           </small>
+          {noKey && (
+            <Link className="chip" to="/settings">
+              Set the API key
+            </Link>
+          )}
         </div>
         <button type="button" className="chip" onClick={reset} disabled={busy}>
           New chat

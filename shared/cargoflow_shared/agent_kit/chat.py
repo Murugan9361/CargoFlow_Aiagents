@@ -3,6 +3,7 @@
 import json
 import logging
 import uuid
+from contextvars import ContextVar
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -18,6 +19,8 @@ from cargoflow_shared.llm.providers import ProviderError
 from cargoflow_shared.logging import get_correlation_id, redact
 
 HISTORY = 20
+# The chat session an action is running for, so a run it starts can say which conversation it belongs to.
+current_chat_session: ContextVar[str | None] = ContextVar("current_chat_session", default=None)
 log = logging.getLogger(__name__)
 
 
@@ -166,7 +169,7 @@ class ChatEngine:
 
         action_event = None
         if reply.action is not None:
-            reply, action_event = await self._run_action(reply)
+            reply, action_event = await self._run_action(reply, session_id)
         if reply.lead_id is None:
             reply = reply.model_copy(update={"lead_id": ctxt["lead_id"]})
         data = reply.model_dump(mode="json")
@@ -207,7 +210,7 @@ class ChatEngine:
             yield event
         yield sse("done", {})
 
-    async def _run_action(self, reply: AgentReply) -> tuple[AgentReply, dict[str, Any]]:
+    async def _run_action(self, reply: AgentReply, session_id: str | None = None) -> tuple[AgentReply, dict[str, Any]]:
         """Runs the one action the agent asked for and records the real outcome on the reply."""
         call = reply.action
         assert call is not None
@@ -218,7 +221,11 @@ class ChatEngine:
         else:
             try:
                 args = action.params.model_validate(call.args).model_dump() if action.params else {}
-                result = await action.handler(args)
+                token = current_chat_session.set(session_id)
+                try:
+                    result = await action.handler(args)
+                finally:
+                    current_chat_session.reset(token)
                 event |= {"ok": True, "result": result, "refreshes": action.refreshes,
                           "message": str(result.get("message") or f"{action.name} started.")}  # fmt: skip
                 update = {k: v for k, v in (result.get("reply_update") or {}).items() if k in _REPLY_UPDATE_KEYS}
