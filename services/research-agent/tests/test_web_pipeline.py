@@ -99,16 +99,15 @@ async def test_no_people_or_decision_makers_are_created(run_web, session) -> Non
     assert session.scalar(select(func.count(m.DecisionMaker.id))) == 0
 
 
-async def test_only_companies_with_city_and_contact_are_saved_and_published(run_web, session, redis, prefix) -> None:
+async def test_only_companies_with_city_and_contact_are_saved_and_nothing_is_sent_before_approval(run_web, session, redis, prefix) -> None:
     quiet = site("vaigaicargo.in", "Vaigai Cargo Movers")
     ai = FakeAI(**{"vaigaicargo.in": claim(company_name="Vaigai Cargo Movers")})
     await run_web(FakeSearch(["https://kaverifreight.in/", "https://vaigaicargo.in/"]), FakeWeb(KAVERI, quiet), ai)
     assert ai.calls == 2
     assert [r.name for r in rows(session)] == ["Kaveri Freight Forwarders"] and statuses(session) == ["Enriched"]
+    # Nothing reaches Outreach until a person approves the result.
     stream = EventBus(redis, "t", prefix=prefix).stream(EventType.LEAD_CREATED)
-    events = [json.loads(fields[b"event"]) for _, fields in await redis.xrange(stream)]
-    assert [e["payload"]["company_name"] for e in events] == ["Kaveri Freight Forwarders"]
-    assert events[0]["payload"]["mock"] is False
+    assert await redis.xrange(stream) == []
 
 
 @pytest.mark.parametrize("website,answer", [
@@ -306,7 +305,7 @@ def client(status=200, body=None, seen=None):
 
 
 def searxng(**kwargs):
-    return SearXNGSearch("http://searxng.test:8080", client(**kwargs), pause=0)
+    return SearXNGSearch("http://searxng.test:8080", client(**kwargs))
 
 
 async def test_searxng_returns_urls_only() -> None:
@@ -339,7 +338,7 @@ async def test_searxng_not_running_is_explained() -> None:
     def handler(request):
         raise httpx.ConnectError("refused", request=request)
 
-    search = SearXNGSearch("http://searxng.test:8080", httpx.AsyncClient(transport=httpx.MockTransport(handler)), pause=0)
+    search = SearXNGSearch("http://searxng.test:8080", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     with pytest.raises(ProviderAccessError, match="container is running"):
         await search.search("q", 0)
 
@@ -405,16 +404,13 @@ async def test_the_official_free_router_is_allowed() -> None:
     assert sent["model"] == "openrouter/free" and sent["provider"]["max_price"] == {"prompt": 0, "completion": 0}
 
 
-async def test_requests_are_spaced_out() -> None:
+async def test_model_requests_are_spaced_out() -> None:
     waits = []
 
     async def sleep(seconds):
         waits.append(seconds)
 
     ai = OpenRouterExtractor("k", "m:free", client(body=completion(claim().model_dump_json())), pause=4, sleep=sleep)
-    search = SearXNGSearch("http://s", client(body={"results": []}), pause=6, sleep=sleep)
     for _ in range(2):
         await ai.extract(KAVERI)
-    for _ in range(2):
-        await search.search("q", 0)
-    assert len(waits) == 2 and 3.5 < waits[0] <= 4 and 5.5 < waits[1] <= 6
+    assert len(waits) == 1 and 3.5 < waits[0] <= 4

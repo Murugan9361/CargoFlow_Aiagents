@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from cargoflow_shared.schemas.lead import LeadPayload, LeadSource
+
 
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
@@ -14,4 +16,4 @@ class ReadyResponse(BaseModel):
     checks: dict[str, bool]
 
 
-__all__ = ["HealthResponse", "ReadyResponse"]
+__all__ = ["HealthResponse", "LeadPayload", "LeadSource", "ReadyResponse"]

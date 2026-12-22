@@ -23,17 +23,26 @@ search:
     - json
 
 outgoing:
-  request_timeout: 8.0
-  max_request_timeout: 15.0
+  # Short on purpose: a slow engine is dropped from that one search instead of making the run wait.
+  # Setting names checked against docs.searxng.org on 2026-12-22 (outgoing, engines and search sections).
+  request_timeout: 4.0
+  max_request_timeout: 6.0
 
+# Measured from this machine on 2026-12-22 for the query "colleges Chennai official website":
+#   bing 10 results in 0.4 s, yahoo 7 in 1.2 s, startpage answered, duckduckgo CAPTCHA, google access denied.
+# duckduckgo and google are therefore switched off. Turn one back on here if it answers where you run this;
+# the research agent also skips any engine that keeps failing and shows that under "Sources used".
 engines:
   - name: bing
     disabled: false
-  - name: duckduckgo
-    disabled: false
-  - name: google
-    disabled: false
+    timeout: 4.0
   - name: yahoo
     disabled: false
+    timeout: 4.0
   - name: startpage
     disabled: false
+    timeout: 4.0
+  - name: duckduckgo
+    disabled: true
+  - name: google
+    disabled: true

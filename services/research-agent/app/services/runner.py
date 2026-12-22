@@ -1,4 +1,4 @@
-"""Starts runs (from the UI, the schedule.weekly event or the Monday timer) and owns the on/off switch."""
+"""Starts runs (only when the owner asks in the chat or on the page) and owns the on/off switch."""
 import asyncio
 import logging
 import re
@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from cargoflow_shared.db import make_engine, utcnow
+from cargoflow_shared.agent_kit import current_chat_session
 from cargoflow_shared.events.bus import EventBus
 from cargoflow_shared.events.models import Event, EventType
 
@@ -19,14 +20,15 @@ from app import cities
 from app import models as m
 from app.brief import SearchBrief
 from app.adapters.web.extract import OpenRouterExtractor
+from app.adapters.web.cache import CachedFetcher
 from app.adapters.web.fetch import SafeFetcher
 from app.adapters.web.localmap import LocalMap
 from app.adapters.web.osm import OpenStreetMap
 from app.adapters.web.rules import RulesExtractor
-from app.adapters.web.search import SearXNGSearch
+from app.adapters.web.search import SearchStats, SearXNGSearch
 from app.adapters.web.wikidata import WikidataPlaces
-from app.config import SERVICE_NAME, Settings, load_icp
-from app.services import fit, pipeline, privacy, web_pipeline
+from app.config import SERVICE_NAME, Settings
+from app.services import pipeline, privacy, web_pipeline
 
 log = logging.getLogger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30), "IST")  # India has no daylight saving time
@@ -71,6 +73,9 @@ class Runner:
         self._redis = redis
         self._start_lock = threading.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
+        # Set by the API: approves a finished run's Verified rows. Only used when auto-approve was switched on.
+        self.after_run: Any = None
+        self.search_stats = SearchStats()  # which search engines answer, kept between runs
 
     @property
     def engine(self) -> Engine:
@@ -90,6 +95,18 @@ class Runner:
     def enabled_key(self) -> str:
         return f"{self.prefix}:research-agent:enabled"
 
+    @property
+    def auto_approve_key(self) -> str:
+        return f"{self.prefix}:research-agent:auto-approve"
+
+    async def auto_approve(self) -> bool:
+        """Off unless someone switched it on. A person approves every row by default."""
+        return await self.redis.get(self.auto_approve_key) in (b"1", "1")
+
+    async def set_auto_approve(self, value: bool, actor: str = "owner") -> None:
+        await self.redis.set(self.auto_approve_key, "1" if value else "0")
+        await pipeline.audit(self.redis, self.prefix, "auto_approve_switched", enabled=value, by=actor)
+
     async def is_enabled(self) -> bool:
         return await self.redis.get(self.enabled_key) not in (b"0", "0")
 
@@ -102,7 +119,8 @@ class Runner:
             if session.scalar(select(m.ResearchRun.id).where(m.ResearchRun.status == "running").limit(1)):
                 raise RunInProgress
             run = m.ResearchRun(
-                trigger=trigger, trigger_key=trigger_key, adapter_mode=self.settings.adapter_mode, query=query
+                trigger=trigger, trigger_key=trigger_key, adapter_mode=self.settings.adapter_mode, query=query,
+                session_id=current_chat_session.get(),
             )
             session.add(run)
             try:
@@ -145,21 +163,38 @@ class Runner:
     ) -> m.ResearchRun:
         if not await self.is_enabled():
             raise AgentOff
-        if self.settings.adapter_mode == "web":
-            city = self._check_web_request(city, brief)
-        elif brief:
-            raise NotConfigured(
-                "A search for a chosen kind of organisation needs real search. The Research Agent is in MOCK mode."
-            )
+        city = self._check_web_request(city, brief)
         query = None
         if brief:
             query = brief.model_dump(exclude_defaults=True) | {"city": city}
         run = self._create_run(trigger, trigger_key, query)
         args = (run.id, city, brief) if brief else (run.id, city)
-        task = asyncio.create_task(asyncio.to_thread(self._execute, *args))
+        task = asyncio.create_task(self._run_then_review(run.id, args))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return run
+
+    async def _run_then_review(self, run_id: int, args: tuple) -> None:
+        await asyncio.to_thread(self._execute, *args)
+        if self.after_run is None:
+            return
+        try:
+            if await self.auto_approve():
+                await pipeline.audit(self.redis, self.prefix, "auto_approve_ran", run_id=run_id)
+                await self.after_run(run_id)
+        except Exception:
+            log.exception("auto-approve failed for run %s; the rows wait for a person", run_id)
+
+    def _contact_provider(self) -> Any:
+        """The model for the one batched contact-reading call, or None (no key, or it cannot be built)."""
+        from app.kit import kit  # here: the kit imports this module's neighbours
+
+        try:
+            with Session(self.engine) as session:
+                return kit.contact_provider(session, self.settings.web.extraction_model)
+        except Exception:
+            log.warning("no model for reading contacts; code-only extraction is used")
+            return None
 
     async def _execute_web(
         self, run_id: int, city: str | None, redis: Redis, brief: SearchBrief | None = None
@@ -167,13 +202,28 @@ class Runner:
         web = self.settings.web
         # With the owner's own websites nothing is searched, so SearXNG need not be set up.
         searching = not (brief and brief.websites) and web.searxng_enabled and (web.searxng_url or not brief)
-        search = SearXNGSearch(web.searxng_url, redis=redis) if searching else None
+        search = (
+            SearXNGSearch(
+                web.searxng_url, redis=redis, timeout=web.search_timeout, engines=web.search_engines,
+                failures_before_skip=web.engine_failures_before_skip, rest_seconds=web.engine_rest_seconds,
+                cache_seconds=web.cache_days * 86400, stats=self.search_stats,
+            )
+            if searching
+            else None
+        )
+        fetcher = CachedFetcher(
+            SafeFetcher(timeout=web.page_timeout, max_subpages=web.site_pages, page_pause=web.site_page_pause),
+            redis, self.prefix, web.cache_days,
+        )
         places = None
         if brief and city and not brief.websites and web.osm_enabled:
             places = LocalMap(self.engine, OpenStreetMap(web.nominatim_url, web.overpass_url, redis, prefix=self.prefix))
         wikidata = None
         if places and web.wikidata_enabled:
             wikidata = WikidataPlaces(places.locate, redis)
+        contact_model = None
+        if brief and not brief.websites:
+            contact_model = await asyncio.to_thread(self._contact_provider)
         extractor = (
             OpenRouterExtractor(web.openrouter_api_key, web.openrouter_model)
             if web.extractor == "openrouter" and not brief
@@ -181,10 +231,11 @@ class Runner:
         )
         try:
             await web_pipeline.execute_web_run(
-                self.engine, run_id, self.settings, city, redis, search, SafeFetcher(), extractor, prefix=self.prefix,
+                self.engine, run_id, self.settings, city, redis, search, fetcher, extractor, prefix=self.prefix,
                 **({"brief": brief} if brief else {}),
                 **({"places": places} if places else {}),
                 **({"wikidata": wikidata} if wikidata else {}),
+                contact_model=contact_model,
             )
         finally:
             if search:
@@ -199,38 +250,16 @@ class Runner:
         # Runs in a worker thread with its own event loop, so a long run never blocks the API.
         async def main() -> None:
             redis = Redis.from_url(self.settings.redis_url or "")
-            icp = load_icp()
             try:
-                if self.settings.adapter_mode == "web":
-                    await self._execute_web(run_id, city, redis, brief)
-                    return
-                try:
-                    llm = fit.make_llm(icp)
-                except Exception as exc:
-                    log.exception("LLM client could not be created")
-                    with Session(self.engine) as session:
-                        run = session.get_one(m.ResearchRun, run_id)
-                        run.status, run.alert, run.finished_at = "failed", str(exc), utcnow()
-                        session.commit()
-                    return
-                await pipeline.execute_run(self.engine, run_id, self.settings, icp, redis, llm, prefix=self.prefix)
+                await self._execute_web(run_id, city, redis, brief)
             finally:
                 await redis.aclose()
 
         asyncio.run(main())
 
-    async def run_weekly(self, moment: datetime) -> None:
-        if self.settings.adapter_mode != "mock":
-            return  # real searches use a limited free allowance and only start when someone clicks
-        try:
-            await self.start("weekly", weekly_key(moment))
-        except AlreadyRan:
-            pass
-        except AgentOff:
-            log.info("research agent is switched off; weekly run skipped")
-
     async def on_schedule(self, event: Event) -> None:
-        await self.run_weekly(event.occurred_at)  # RunInProgress propagates, so the bus retries later
+        """Real searches use a limited free allowance and only start when someone asks in the chat."""
+        log.info("schedule.weekly ignored: the Research Agent never starts a search on its own")
 
     async def on_deletion(self, event: Event) -> None:
         deleted = await privacy.delete_person(self.engine, self.redis, self.prefix, event.payload)
@@ -245,24 +274,8 @@ class Runner:
             )
             session.commit()
 
-    async def monday_timer(self, stop: asyncio.Event) -> None:
-        while not stop.is_set():
-            now = datetime.now(IST)
-            if now.weekday() == 0 and now.hour >= self.settings.weekly_hour_ist:
-                try:
-                    await self.run_weekly(now)
-                except RunInProgress:
-                    pass
-                except Exception:
-                    log.exception("weekly timer failed; will retry")
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=600)
-            except TimeoutError:
-                pass
-
     async def consume(self, stop: asyncio.Event) -> None:
         handlers: dict[EventType, Any] = {
-            EventType.SCHEDULE_WEEKLY: self.on_schedule,
             EventType.LEAD_DELETION_REQUESTED: self.on_deletion,
         }
         await EventBus(self.redis, SERVICE_NAME, prefix=self.prefix).run(handlers, stop)

@@ -21,6 +21,8 @@ import httpx
 
 from cargoflow_shared.adapters import AdapterError
 
+from app.timing import timed
+
 log = logging.getLogger(__name__)
 
 USER_AGENT = "CargoFlowResearch/0.1"
@@ -28,6 +30,8 @@ ATTRIBUTION = "© OpenStreetMap contributors"
 CITY_RADIUS_KM = 10.0
 AREA_RADIUS_KM = 2.0
 SECONDS_BETWEEN = {"nominatim": 1.1, "overpass": 5.0}
+SERVER_REST_SECONDS = 600.0  # a public Overpass server that just failed is not asked again for ten minutes
+OVERPASS_WAIT_SECONDS = 20.0  # no point waiting longer: another server or the web search will answer sooner
 CACHE_SECONDS = {"nominatim": 30 * 86400, "overpass": 86400}
 RETRY_STATUSES = (429, 502, 503, 504)
 
@@ -140,9 +144,64 @@ class OpenStreetMap:
             "nominatim": [nominatim_url.rstrip("/") + "/search"],
             "overpass": [u.strip() for u in overpass_url.split(",") if u.strip()],
         }
-        self._client = client or httpx.AsyncClient(timeout=40.0, trust_env=False)
+        self._client = client or httpx.AsyncClient(timeout=OVERPASS_WAIT_SECONDS, trust_env=False)
         self._redis, self._sleep, self._prefix = redis, sleep, prefix
         self._last: dict[str, float] = {}
+        self._down: dict[str, float] = {}
+
+    async def _ask(self, service: str, url: str, params: dict[str, str]) -> tuple[Any, str | None]:
+        """One request to one server: (answer, None) or (None, what went wrong)."""
+        with timed(f"{service}.request", host=httpx.URL(url).host) as t:
+            data, why = await self._ask_once(service, url, params)
+            t.error = why
+            t.n = len(data.get("elements", [])) if isinstance(data, dict) and "elements" in data else None
+            return data, why
+
+    async def _ask_once(self, service: str, url: str, params: dict[str, str]) -> tuple[Any, str | None]:
+        headers = {"User-Agent": USER_AGENT}
+        try:
+            if service == "overpass":
+                response = await self._client.post(url, data=params, headers=headers)
+            else:
+                response = await self._client.get(url, params=params, headers=headers)
+        except httpx.TransportError as exc:
+            return None, f"could not be reached ({type(exc).__name__})"
+        kind = response.headers.get("content-type", "no type").split(";")[0].strip().lower()
+        if response.status_code != 200:
+            return None, f"returned {response.status_code}"
+        try:
+            if "json" not in kind and kind != "no type":
+                raise ValueError(kind)  # an HTML page with status 200 is a busy or blocking server
+            data = response.json()
+        except ValueError:
+            return None, f"returned an unreadable answer ({kind})"
+        # Overpass reports a query it gave up on as a remark beside partial or no results.
+        remark = data.get("remark") if isinstance(data, dict) else None
+        if remark and "runtime error" in str(remark):
+            return None, f"gave up on the query ({str(remark)[:120]})"
+        return data, None
+
+    async def _race(self, urls: list[str], params: dict[str, str], spend: Callable[[str], None]) -> tuple[Any, str]:
+        """Asks the Overpass servers at the same time and takes the first good answer. A server that failed is
+        left alone for a while, so a run is not delayed by the same dead server again and again."""
+        now = time.monotonic()
+        live = [u for u in urls if self._down.get(u, 0.0) <= now] or urls
+        spend("overpass")
+        tasks = {asyncio.create_task(self._ask("overpass", u, params)): u for u in live}
+        problem = "did not answer"
+        try:
+            for finished in asyncio.as_completed(list(tasks)):
+                data, why = await finished
+                if why is None:
+                    return data, ""
+                problem = why
+        finally:
+            for task, url in tasks.items():
+                if task.done() and not task.cancelled() and task.result()[1] is not None:
+                    self._down[url] = time.monotonic() + SERVER_REST_SECONDS
+                    log.warning("overpass server %s %s", httpx.URL(url).host, task.result()[1])
+                task.cancel()
+        return None, problem
 
     async def _fetch(self, service: str, params: dict[str, str], spend: Callable[[str], None]) -> Any:
         digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
@@ -151,41 +210,29 @@ class OpenStreetMap:
             return json.loads(cached)
         problem = "did not answer"
         urls = self._urls[service]
+        if service == "overpass" and len(urls) > 1:
+            data, problem = await self._race(urls, params, spend)
+            if not problem:
+                if self._redis is not None:
+                    await self._redis.set(key, json.dumps(data), ex=CACHE_SECONDS[service])
+                return data
+            raise AdapterError(f"{service} {problem}")
         attempts = max(2, len(urls))
         for attempt in range(attempts):
             if service in self._last:
                 await self._sleep(max(0.0, self._last[service] + SECONDS_BETWEEN[service] - time.monotonic()))
             spend(service)
             self._last[service] = time.monotonic()
-            try:
-                headers = {"User-Agent": USER_AGENT}
-                if service == "overpass":
-                    response = await self._client.post(urls[attempt % len(urls)], data=params, headers=headers)
-                else:
-                    response = await self._client.get(urls[attempt % len(urls)], params=params, headers=headers)
-            except httpx.TransportError as exc:
-                problem = f"could not be reached ({type(exc).__name__})"
-            else:
-                if response.status_code == 200:
-                    try:
-                        data = response.json()
-                    except ValueError:  # a busy server may send an error page with 200: try the next
-                        kind = response.headers.get("content-type", "no type").split(";")[0]
-                        problem = f"returned an unreadable answer ({kind})"
-                    else:
-                        # Overpass reports a query it gave up on as a remark beside partial or no results.
-                        remark = data.get("remark") if isinstance(data, dict) else None
-                        if remark and "runtime error" in str(remark):
-                            problem = f"gave up on the query ({str(remark)[:120]})"
-                        else:
-                            if self._redis is not None:
-                                await self._redis.set(key, json.dumps(data), ex=CACHE_SECONDS[service])
-                            return data
-                else:
-                    problem = f"returned {response.status_code}"
-                    if response.status_code not in RETRY_STATUSES and len(urls) == 1:
-                        break
-            log.warning("%s server %s %s", service, httpx.URL(urls[attempt % len(urls)]).host, problem)
+            url = urls[attempt % len(urls)]
+            data, why = await self._ask(service, url, params)
+            if why is None:
+                if self._redis is not None:
+                    await self._redis.set(key, json.dumps(data), ex=CACHE_SECONDS[service])
+                return data
+            problem = why
+            if why.startswith("returned ") and why[9:12].isdigit() and int(why[9:12]) not in RETRY_STATUSES and len(urls) == 1:
+                break
+            log.warning("%s server %s %s", service, httpx.URL(url).host, problem)
             if attempt < attempts - 1:
                 await self._sleep(SECONDS_BETWEEN[service] * 2)
         raise AdapterError(f"{service} {problem}")

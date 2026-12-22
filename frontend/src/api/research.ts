@@ -1,15 +1,15 @@
-/** Data for the Research Agent page: the research-agent service through the gateway, or mock data. */
+/** Data for the Research Agent page: the research-agent service through the gateway. Nothing here is made up. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useSession } from '../auth/session'
-import { mockResearch } from '../mocks/research'
 import { gateway } from './client'
-import { USE_MOCKS } from './config'
+import { GATEWAY_URL } from './config'
+import { parseEvents } from './sse'
 
 export const CITIES = ['Chennai', 'Tuticorin', 'Mumbai', 'Nhava Sheva'] as const
 
-/** `mock` is generated development data. `web` is real companies found by web search. */
-export type Mode = 'mock' | 'web'
+/** `web` is real organisations found by real search. There is no other mode. */
+export type Mode = 'web'
 
 export interface ServerMode {
   mode: Mode
@@ -128,37 +128,20 @@ export interface ResearchRun {
 
 const base = '/api/research'
 
-/** A real sign-in talks to the backend. A mock session (USE_MOCKS only) stays on mock data. */
-function useMockMode(): boolean {
-  const session = useSession()
-  return USE_MOCKS && session?.mode !== 'gateway'
-}
-
-/** The demo session has no backend, so it has no real companies. Sample data must never stand in for them. */
-const NO_DATA: ResearchData = {
-  stats: { companies_found: 0, leads_enriched: 0, verified_contacts: 0, duplicates_removed: 0 },
-  perDay: [],
-  byType: [],
-  recent: [],
-}
-
 /** Which mode the Research Agent is running in. */
 export function useServerMode() {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'mode', mock],
+    queryKey: ['research', 'mode'],
     refetchInterval: 15_000,
-    queryFn: (): Promise<ServerMode> =>
-      mock ? Promise.resolve({ mode: 'mock', missing: [] }) : gateway.pending<ServerMode>(`${base}/mode`),
+    queryFn: (): Promise<ServerMode> => gateway.pending<ServerMode>(`${base}/mode`),
   })
 }
 
 /** The cities a real search can be run for. */
 export function useSearchCities(enabled: boolean) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'cities', mock],
-    enabled: enabled && !mock,
+    queryKey: ['research', 'cities'],
+    enabled,
     staleTime: Infinity,
     queryFn: () => gateway.pending<string[]>(`${base}/cities`),
   })
@@ -177,37 +160,16 @@ async function fetchData(f: ResearchFilters, mode: Mode): Promise<ResearchData> 
 }
 
 export function useResearch(filters: ResearchFilters, mode: Mode, enabled: boolean, live = false) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'data', mode, mock, filters],
+    queryKey: ['research', 'data', mode, filters],
     enabled,
     // While a run is going, show companies as they are saved.
     refetchInterval: live ? DATA_POLL_MS : false,
-    // Keep the old numbers on screen while a filter loads, but never across mock and real.
+    // Keep the old numbers on screen while a filter loads.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === mode ? previous : undefined,
-    queryFn: () => {
-      if (!mock) return fetchData(filters, mode)
-      return mode === 'mock' ? mockResearch.data(filters) : Promise.resolve(NO_DATA)
-    },
+    queryFn: () => fetchData(filters, mode),
   })
-}
-
-/** The demo session has no server, so it searches and pages its sample rows here. */
-function demoPage(rows: ResultRow[], q: string, review: ReviewFilter, page: number): ResultPage {
-  const text = q.trim().toLowerCase()
-  const found = rows.filter(
-    (r) =>
-      (!text || `${r.company} ${r.city} ${r.business_type}`.toLowerCase().includes(text)) &&
-      (review === 'all' || (review === 'open' ? !r.review_status : r.review_status === review)),
-  )
-  return {
-    items: found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-    total: found.length,
-    page,
-    page_size: PAGE_SIZE,
-    approved_unsent: [],
-  }
 }
 
 export type ContactFilter = 'any' | 'website' | 'phone'
@@ -228,19 +190,14 @@ export function useResultPage(
   live: boolean,
   enabled = true,
 ) {
-  const mock = useMockMode()
   const { q, review, page, contact = 'any', verification = 'all', run, size = PAGE_SIZE } = options
   return useQuery({
-    queryKey: ['research', 'results', mode, mock, filters, q, review, page, contact, verification, run, size],
+    queryKey: ['research', 'results', mode, filters, q, review, page, contact, verification, run, size],
     enabled,
     refetchInterval: live ? DATA_POLL_MS : false,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === mode ? previous : undefined,
     queryFn: async (): Promise<ResultPage> => {
-      if (mock) {
-        const data = mode === 'mock' ? await mockResearch.data(filters) : NO_DATA
-        return demoPage(data.recent, q, review, page)
-      }
       const query = new URLSearchParams({
         from: filters.from,
         to: filters.to,
@@ -261,25 +218,19 @@ export function useResultPage(
 
 /** The latest searches and what each was asked for. */
 export function useRunHistory(mode: Mode) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'history', mode, mock],
+    queryKey: ['research', 'history', mode],
     refetchInterval: 15_000,
-    queryFn: () => (mock ? Promise.resolve([]) : gateway.pending<ResearchRun[]>(`${base}/runs?mode=${mode}`)),
+    queryFn: () => gateway.pending<ResearchRun[]>(`${base}/runs?mode=${mode}`),
   })
 }
 
 export function useLatestRun(mode: Mode) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'run', mode, mock],
+    queryKey: ['research', 'run', mode],
     refetchInterval: (query) => (query.state.data?.status === 'running' ? RUN_POLL_MS : 15_000),
     queryFn: async (): Promise<ResearchRun | null> =>
-      mock
-        ? mode === 'mock'
-          ? mockResearch.latestRun()
-          : null
-        : ((await gateway.pending<ResearchRun[]>(`${base}/runs?mode=${mode}`))[0] ?? null),
+      (await gateway.pending<ResearchRun[]>(`${base}/runs?mode=${mode}`))[0] ?? null,
   })
 }
 
@@ -299,13 +250,21 @@ export function useRefreshWhenFinished(run: ResearchRun | null | undefined) {
 }
 
 export function useStartRun() {
-  const mock = useMockMode()
   const client = useQueryClient()
   return useMutation({
     // Without `what`, this is the logistics search.
     mutationFn: (
       search?: { city?: string | null; what?: string; area?: string; limit?: number } | ResearchRun['query'],
-    ) => (mock ? mockResearch.startRun() : gateway.send<ResearchRun>('POST', `${base}/runs`, search)),
+    ) => gateway.send<ResearchRun>('POST', `${base}/runs`, search),
+    onSettled: () => client.invalidateQueries({ queryKey: ['research'] }),
+  })
+}
+
+/** "Stop and use what's found": the run keeps what it saved and finishes with a note. */
+export function useStopRun() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (runId: number) => gateway.send<{ stopping: boolean }>('POST', `${base}/runs/${runId}/stop`),
     onSettled: () => client.invalidateQueries({ queryKey: ['research'] }),
   })
 }
@@ -342,18 +301,17 @@ export interface RunProgress {
 }
 
 export function useRunProgress(runId: number | null, live = true) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'progress', runId, mock],
-    enabled: !mock && runId !== null,
+    queryKey: ['research', 'progress', runId],
+    enabled: runId !== null,
     refetchInterval: live ? RUN_POLL_MS : false,
     queryFn: () => gateway.pending<RunProgress>(`${base}/runs/${runId}/progress`),
   })
 }
 
-/** False in the demo session: it has no backend, so a decision there would be pretend. */
+/** False in the demo login: it has no backend, so a decision there would be pretend. */
 export function useCanReview(): boolean {
-  return !useMockMode()
+  return useSession()?.mode === 'gateway'
 }
 
 export function useReview() {
@@ -444,17 +402,15 @@ export interface RunReport {
   found: Found[]
   /** Skipped because an earlier search, or this one, already had them. */
   known: { name: string; url: string | null; why: string }[]
+  /** Every source and search engine this run asked, and whether it answered, failed or was skipped. */
+  sources?: { name: string; state: string; reason?: string | null; results?: number }[]
 }
 
 export function useRunReport(runId: number, live: boolean) {
-  const mock = useMockMode()
   return useQuery({
-    queryKey: ['research', 'report', runId, mock],
+    queryKey: ['research', 'report', runId],
     refetchInterval: live ? RUN_POLL_MS : false,
-    queryFn: (): Promise<RunReport> =>
-      mock
-        ? Promise.resolve({ recorded: false, found: [], known: [] })
-        : gateway.pending<RunReport>(`${base}/runs/${runId}/report`),
+    queryFn: (): Promise<RunReport> => gateway.pending<RunReport>(`${base}/runs/${runId}/report`),
   })
 }
 
@@ -478,25 +434,196 @@ export interface SavedHistory {
   }
 }
 
-const NO_HISTORY: SavedHistory = {
-  searches: [],
-  totals: {
-    searches: 0,
-    organisations: 0,
-    verified: 0,
-    partial: 0,
-    unverified: 0,
-    rejected: 0,
-    approved: 0,
-    sent: 0,
-  },
+export function useSavedHistory() {
+  return useQuery({
+    queryKey: ['research', 'saved'],
+    refetchInterval: 15_000,
+    queryFn: () => gateway.pending<SavedHistory>(`${base}/history`),
+  })
 }
 
-export function useSavedHistory() {
-  const mock = useMockMode()
+export type StageState = 'pending' | 'running' | 'done' | 'failed'
+export interface StageView {
+  key: 'query' | 'discover' | 'verify' | 'review' | 'outreach'
+  name: string
+  state: StageState
+  counts: Record<string, number>
+}
+export interface RowView {
+  id: number
+  name: string
+  city: string | null
+  verified: boolean
+  review_status: string | null
+}
+/** The whole state of one run, as GET /runs/{id} returns it. Events move it forward. */
+export interface RunSnapshot {
+  run_id: number
+  session_id: string | null
+  status: ResearchRun['status']
+  stage: ResearchRun['stage']
+  alert: string | null
+  query: { organisation_type: string | null; place: string | null; city: string | null; count: number }
+  started_at: string | null
+  stages: StageView[]
+  counts: { organisations: number; with_contact: number; verified: number; duplicates_removed: number; approved: number; sent: number }
+  rows: RowView[]
+  finished: boolean
+  /** The chat's answer about a finished run, written from the counts by the server. */
+  summary: string | null
+}
+
+export type RunEventType =
+  | 'run.started'
+  | 'stage.started'
+  | 'stage.progress'
+  | 'row.added'
+  | 'row.updated'
+  | 'stage.done'
+  | 'stage.failed'
+  | 'run.finished'
+const EVENT_TYPES: RunEventType[] = [
+  'run.started', 'stage.started', 'stage.progress', 'row.added', 'row.updated', 'stage.done', 'stage.failed', 'run.finished',
+]
+
+/** One typed event applied to the snapshot. Applying the same event twice changes nothing more. */
+export interface RunEventData {
+  run_id: number
+  stage?: string
+  counts?: Record<string, number>
+  row?: RowView
+  reason?: string
+  status?: ResearchRun['status']
+  summary?: string | null
+}
+
+export function applyEvent(snap: RunSnapshot, type: string, data: RunEventData): RunSnapshot {
+  if (data.run_id !== snap.run_id) return snap
+  const stages = (change: (s: StageView) => StageView) =>
+    snap.stages.map((s) => (s.key === data.stage ? change(s) : s))
+  switch (type) {
+    case 'stage.started':
+      return { ...snap, stages: stages((s) => ({ ...s, state: 'running' })) }
+    case 'stage.progress':
+      return { ...snap, stages: stages((s) => ({ ...s, counts: data.counts ?? s.counts })) }
+    case 'stage.done':
+      return { ...snap, stages: stages((s) => ({ ...s, state: 'done', counts: data.counts ?? s.counts })) }
+    case 'stage.failed':
+      return { ...snap, alert: data.reason ?? null, stages: stages((s) => ({ ...s, state: 'failed' })) }
+    case 'row.added': {
+      const row = data.row
+      return !row || snap.rows.some((r) => r.id === row.id) ? snap : { ...snap, rows: [...snap.rows, row] }
+    }
+    case 'row.updated': {
+      const row = data.row
+      return row ? { ...snap, rows: snap.rows.map((r) => (r.id === row.id ? row : r)) } : snap
+    }
+    case 'run.finished':
+      return { ...snap, finished: true, status: data.status ?? snap.status, summary: data.summary ?? null, counts: snap.counts }
+    default:
+      return snap
+  }
+}
+
+/** The run a chat session started, if any. A new session has none, so the left panel starts empty. */
+export function useSessionRun(sessionId: string | null) {
   return useQuery({
-    queryKey: ['research', 'saved', mock],
-    refetchInterval: 15_000,
-    queryFn: () => (mock ? Promise.resolve(NO_HISTORY) : gateway.pending<SavedHistory>(`${base}/history`)),
+    queryKey: ['research', 'run', 'session', sessionId],
+    enabled: !!sessionId,
+    refetchInterval: (query) => (query.state.data?.status === 'running' ? RUN_POLL_MS : 15_000),
+    queryFn: async (): Promise<ResearchRun | null> =>
+      (await gateway.pending<ResearchRun[]>(`${base}/runs?mode=web&session=${encodeURIComponent(sessionId!)}`))[0] ?? null,
   })
+}
+
+/** GET /runs/{id}: how a reload (or a page opened late) gets the same state the events would have built. */
+export function useRunSnapshot(runId: number | null) {
+  return useQuery({
+    queryKey: ['research', 'snapshot', runId],
+    enabled: runId !== null,
+    queryFn: () => gateway.pending<RunSnapshot>(`${base}/runs/${runId}`),
+  })
+}
+
+/**
+ * Follows a run live with server-sent events (read with fetch so the sign-in header can be sent).
+ * SSE, not WebSocket: the page only listens. Every event is applied to the cached snapshot, with no page refresh.
+ */
+export function useRunEvents(runId: number | null, running: boolean) {
+  const client = useQueryClient()
+  const session = useSession()
+  const token = session?.mode === 'gateway' ? session.token : null
+  useEffect(() => {
+    if (!running || runId === null || !token) return
+    const stop = new AbortController()
+    void (async () => {
+      try {
+        const response = await fetch(`${GATEWAY_URL}${base}/runs/${runId}/events`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: stop.signal,
+        })
+        if (!response.ok || !response.body) return
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) return
+          buffer += decoder.decode(value, { stream: true })
+          const parsed = parseEvents<RunEventData>(buffer)
+          buffer = parsed.rest
+          for (const item of parsed.events) {
+            if (!EVENT_TYPES.includes(item.event as RunEventType)) continue
+            client.setQueryData<RunSnapshot | undefined>(['research', 'snapshot', runId], (old) =>
+              old ? applyEvent(old, item.event, item.data) : old,
+            )
+            if (item.event === 'run.finished') {
+              void client.invalidateQueries({ queryKey: ['research', 'run'] })
+              void client.invalidateQueries({ queryKey: ['research', 'snapshot', runId] })
+            }
+            if (item.event.startsWith('row.') || item.event === 'run.finished') {
+              for (const part of ['results', 'data', 'progress', 'report']) {
+                void client.invalidateQueries({ queryKey: ['research', part] })
+              }
+            }
+          }
+        }
+      } catch {
+        // The poll of the run is still running, so a dropped stream loses nothing.
+      }
+    })()
+    return () => stop.abort()
+  }, [client, runId, running, token])
+}
+
+export interface RestoredChat {
+  key: string
+  lines: { role: 'user' | 'agent'; text: string; at: string }[]
+}
+
+/**
+ * The conversation behind an earlier search, for the chat box while that search is open. A search that was
+ * not started from the chat has none, so its request is shown from what the search recorded.
+ */
+export function useRunChat(runId: number | undefined, query: ResearchRun['query']): RestoredChat | undefined {
+  const saved = useQuery({
+    queryKey: ['research', 'chat', runId],
+    enabled: runId !== undefined,
+    queryFn: () => gateway.pending<{ role: string; content: string; at: string }[]>(`${base}/runs/${runId}/chat`),
+  })
+  const open = useSavedHistory().data?.searches.find((s) => s.id === runId)
+  if (runId === undefined || !saved.data) return undefined
+  if (saved.data.length) {
+    return {
+      key: `run-${runId}`,
+      lines: saved.data.map((l) => ({ role: l.role === 'user' ? 'user' : 'agent', text: l.content, at: l.at })),
+    }
+  }
+  const q = open?.query ?? query
+  if (!q || !open) return undefined
+  const place = [q.area, q.city].filter(Boolean).join(', ')
+  return {
+    key: `run-${runId}`,
+    lines: [{ role: 'user', text: `find ${q.limit ?? ''} ${q.what}${place ? ` in ${place}` : ''}`.replace(/\s+/g, ' '), at: open.started_at }],
+  }
 }

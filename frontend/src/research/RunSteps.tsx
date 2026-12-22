@@ -1,22 +1,30 @@
-import type { ResearchRun } from '../api/research'
+import type { ResearchRun, RunSnapshot, StageState } from '../api/research'
 import { MODULES, type Module } from './modules'
 
-type State = 'waiting' | 'active' | 'done' | 'failed'
-const LABEL: Record<State, string> = {
-  waiting: 'Waiting...',
-  active: 'Processing...',
+const LABEL: Record<StageState, string> = {
+  pending: 'Pending',
+  running: 'Running...',
   done: 'Done',
   failed: 'Failed',
 }
 
-/** Each step as the server reports it. Nothing is timed or guessed here. */
-function stateOf(run: ResearchRun | null, i: number): State {
-  if (!run) return 'waiting'
-  if (run.status === 'completed') return 'done'
-  const at = MODULES.findIndex(([key]) => key === run.stage)
-  if (at < 0 || i > at) return 'waiting'
-  if (i < at) return 'done'
-  return run.status === 'running' ? 'active' : 'failed'
+/** Each stage's own counts, in words. Every number comes from the server. */
+function countsOf(key: Module, c: Record<string, number> | undefined, wanted?: number): string {
+  if (!c) return ''
+  switch (key) {
+    case 'query':
+      return `${c.requested} requested`
+    case 'discover':
+      return c.sources_total
+        ? `Found ${c.found}${wanted ? ` of ${wanted}` : ''} · ${c.seconds ?? 0} s · sources: ${c.sources_ok} of ${c.sources_total} answering`
+        : `${c.found} found`
+    case 'verify':
+      return `${c.verified} verified · ${c.with_contact} with contact`
+    case 'review':
+      return `${c.ready} ready · ${c.duplicates_removed} duplicates removed`
+    default:
+      return `${c.approved} approved · ${c.sent} sent`
+  }
 }
 
 /** The sentences of a finished search's note that say part of it did not work. */
@@ -26,13 +34,15 @@ const problems = (alert: string | null) =>
     ?.join('')
     .trim()
 
-/** The five modules. Choosing one only changes what is shown below: it starts nothing. */
+/** The five stages. Choosing one only changes what is shown below: it starts nothing. */
 export function RunSteps({
   run,
+  snapshot,
   selected,
   onSelect,
 }: {
   run: ResearchRun | null
+  snapshot: RunSnapshot | undefined
   selected: Module
   onSelect: (module: Module) => void
 }) {
@@ -40,9 +50,10 @@ export function RunSteps({
   const partly = run?.status === 'completed' ? problems(run.alert) : undefined
   return (
     <section className="runsteps" aria-label="Research progress">
-      <div className="runtabs" role="tablist" aria-label="Research modules">
-        {MODULES.map(([key, name, icon], i) => {
-          const state = stateOf(run, i)
+      <div className="runtabs" role="tablist" aria-label="Research stages">
+        {MODULES.map(([key, name, icon]) => {
+          const stage = snapshot?.stages.find((s) => s.key === key)
+          const state: StageState = stage?.state ?? 'pending'
           return (
             <button
               key={key}
@@ -51,7 +62,7 @@ export function RunSteps({
               id={`tab-${key}`}
               aria-selected={selected === key}
               aria-controls="module-dashboard"
-              className={`runstep runstep-${state}${selected === key ? ' on' : ''}`}
+              className={`runstep runstep-${state === 'running' ? 'active' : state === 'pending' ? 'waiting' : state}${selected === key ? ' on' : ''}`}
               onClick={() => onSelect(key)}
             >
               <span className="runicon" aria-hidden="true">
@@ -61,8 +72,9 @@ export function RunSteps({
               </span>
               <b>{name}</b>
               <small>
-                {state === 'active' && <span className="runspin" aria-hidden="true" />}
-                {LABEL[state]}
+                {state === 'running' && <span className="runspin" aria-hidden="true" />}
+                <span className="runlabel">{LABEL[state]}</span>
+                {stage && state !== 'pending' && <span className="runcount"> · {countsOf(key, stage.counts, snapshot?.query.count)}</span>}
               </small>
             </button>
           )

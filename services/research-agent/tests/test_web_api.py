@@ -34,21 +34,14 @@ def env(monkeypatch):
     return monkeypatch
 
 
-def test_mock_is_the_default_mode(env) -> None:
-    assert Settings.from_env().adapter_mode == "mock"
-
-
-def test_real_search_must_be_switched_on_explicitly(env) -> None:
-    env.setenv("SEARXNG_URL", "http://searxng:8080")
-    env.setenv("OPENROUTER_API_KEY", "y")
-    assert Settings.from_env().adapter_mode == "mock"
-    env.setenv("RESEARCH_ADAPTER_MODE", "web")
+def test_real_search_is_the_default_and_only_mode(env) -> None:
     assert Settings.from_env().adapter_mode == "web"
 
 
-def test_apollo_mode_is_refused(env) -> None:
-    env.setenv("RESEARCH_ADAPTER_MODE", "live")
-    with pytest.raises(ValueError, match="Apollo.*disabled"):
+@pytest.mark.parametrize("mode", ["mock", "live", "anything"])
+def test_there_is_no_mock_mode(env, mode) -> None:
+    env.setenv("RESEARCH_ADAPTER_MODE", mode)
+    with pytest.raises(ValueError, match="only mode"):
         Settings.from_env()
 
 
@@ -59,11 +52,10 @@ def test_the_running_service_never_loads_apollo_or_vibe() -> None:
     assert out.stdout.strip() == "[]"
 
 
-@pytest.mark.parametrize("mode", ["web", "live", "anything"])
-def test_fake_companies_cannot_be_generated_outside_mock_mode(mode) -> None:
-    settings = Settings(adapter_mode=mode, redis_url=None, weekly_hour_ist=9, budgets={}, costs={})
-    with pytest.raises(RuntimeError, match="mock companies cannot be generated"):
-        pipeline.make_adapters(settings, 1)
+def test_no_mock_code_is_left_in_the_service() -> None:
+    root = Path(__file__).resolve().parents[1] / "app"
+    assert not (root / "adapters" / "mock.py").exists()
+    assert not hasattr(pipeline, "make_adapters") and not hasattr(pipeline, "execute_run")
 
 
 def test_api_keys_do_not_appear_when_settings_are_printed() -> None:
@@ -107,18 +99,18 @@ async def test_a_real_run_starts_with_the_canonical_city(engine) -> None:
     assert run.adapter_mode == "web" and runner.executed == (run.id, "Bengaluru")
 
 
-async def test_the_monday_schedule_never_starts_a_real_run(engine, session) -> None:
+async def test_the_weekly_schedule_never_starts_a_real_run(engine, session) -> None:
     runner = OnRunner(web_settings(), engine=engine)
-    await runner.run_weekly(datetime(2026, 12, 21, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata")))
+    await runner.on_schedule(None)
     assert session.scalar(select(func.count(m.ResearchRun.id))) == 0
 
 
 @pytest.fixture
 def client(engine, session):
-    for i, (mode, source, name) in enumerate([("mock", "apollo", "Made Up Freight"), ("web", "web", "Kaveri Freight")], start=1):
+    for i, (mode, source, name) in enumerate([("web", "web", "Kaveri Freight")], start=1):
         session.add(m.ResearchRun(id=i, trigger="manual", status="completed", adapter_mode=mode))
         session.flush()
-        extra = {"fields": {"company_name": {"status": "verified"}}} if mode == "web" else None
+        extra = {"fields": {"company_name": {"status": "verified"}}}
         session.add(m.CompanyFound(id=i, run_id=i, source=source, external_id=str(i), name=name, city="Chennai", found_at=datetime(2026, 12, 16, 6, 0), extra=extra))
         session.flush()
         session.add(m.ResearchResult(company_id=i, run_id=i, status="Enriched"))
@@ -136,23 +128,20 @@ def client(engine, session):
 RANGE = {"from": "2026-12-16", "to": "2026-12-17"}
 
 
-@pytest.mark.parametrize("settings,name,run_id", [(make_settings(), "Made Up Freight", 1), (web_settings(), "Kaveri Freight", 2)], ids=["mock", "web"])
-def test_the_dashboard_shows_only_the_current_modes_companies_and_runs(client, settings, name, run_id) -> None:
-    api = client(settings)
-    assert [r["company"] for r in api.get("/recent", params=RANGE).json()] == [name]
-    assert api.get("/stats", params=RANGE).json()["companies_found"] == 1
-    assert [r["id"] for r in api.get("/runs").json()] == [run_id]
-
-
-def test_the_other_modes_data_is_still_there_on_request(client) -> None:
+def test_the_dashboard_shows_only_real_companies_and_runs(client) -> None:
     api = client(web_settings())
-    assert [r["company"] for r in api.get("/recent", params={**RANGE, "mode": "mock"}).json()] == ["Made Up Freight"]
+    assert [r["company"] for r in api.get("/recent", params=RANGE).json()] == ["Kaveri Freight"]
+    assert api.get("/stats", params=RANGE).json()["companies_found"] == 1
+    assert [r["id"] for r in api.get("/runs").json()] == [1]
+
+
+def test_a_mock_mode_request_is_refused(client) -> None:
+    assert client(web_settings()).get("/recent", params={**RANGE, "mode": "mock"}).status_code == 422
 
 
 def test_company_detail_includes_evidence_for_real_companies_only(client) -> None:
     api = client(web_settings())
-    assert api.get("/companies/2").json()["evidence"]["fields"]["company_name"]["status"] == "verified"
-    assert api.get("/companies/1").json()["evidence"] is None
+    assert api.get("/companies/1").json()["evidence"]["fields"]["company_name"]["status"] == "verified"
 
 
 def test_credits_show_todays_free_requests_in_web_mode(client) -> None:
@@ -161,8 +150,8 @@ def test_credits_show_todays_free_requests_in_web_mode(client) -> None:
     ]
 
 
-def test_mode_endpoint_reports_mock(client) -> None:
-    assert client(make_settings()).get("/mode").json()["mode"] == "mock"
+def test_mode_endpoint_reports_web(client) -> None:
+    assert client(web_settings()).get("/mode").json()["mode"] == "web"
 
 
 def test_mode_endpoint_names_missing_settings_without_revealing_values(client) -> None:
@@ -174,7 +163,6 @@ def test_mode_endpoint_names_missing_settings_without_revealing_values(client) -
 def test_recent_rows_carry_evidence_for_real_companies_only(client) -> None:
     api = client(web_settings())
     assert api.get("/recent", params=RANGE).json()[0]["evidence"]["fields"]["company_name"]["status"] == "verified"
-    assert api.get("/recent", params={**RANGE, "mode": "mock"}).json()[0]["evidence"] is None
 
 
 def test_cities_endpoint(client) -> None:

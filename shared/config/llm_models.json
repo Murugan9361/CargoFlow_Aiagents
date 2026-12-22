@@ -19,6 +19,15 @@
         "gpt-4.1": { "price_per_mtok_usd": null },
         "gpt-4.1-mini": { "price_per_mtok_usd": null }
       }
+    },
+    "openrouter": {
+      "verified": false,
+      "default_model": "anthropic/claude-sonnet-5.5",
+      "models": {
+        "anthropic/claude-sonnet-5.5": { "price_per_mtok_usd": null },
+        "anthropic/claude-haiku-4.5": { "price_per_mtok_usd": null },
+        "openai/gpt-4.1-mini": { "price_per_mtok_usd": null }
+      }
     }
   }
 }

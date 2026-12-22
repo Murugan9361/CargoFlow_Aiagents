@@ -76,6 +76,34 @@ def level(evidence: dict[str, Any] | None, review_status: str | None) -> tuple[s
     return result, reasons
 
 
+def approvable(evidence: dict[str, Any] | None) -> str | None:
+    """None if a person may approve this result, else the reason it is Unverified and cannot be approved.
+
+    Verified means the organisation's official website was opened and confirms its name, and at least
+    one email or phone was read from that site, with the page it came from. When the search was for a
+    city, the site must also show that city: a hospital in another city is not a lead for this search
+    (real data showed Hyderabad hospitals coming back for a Chennai search).
+    """
+    fields = (evidence or {}).get("fields")
+    if not fields:
+        return "No evidence was stored for it, so it cannot be approved."
+    if _directory(fields):
+        return "Its website is a directory or listing site, not the organisation's official site."
+    if evidence.get("website_not_opened"):
+        return "Its official website could not be opened."
+    if (fields.get("company_name") or {}).get("status") != "verified":
+        return "Its official website does not confirm the organisation's name."
+    if evidence.get("searched_city") and (fields.get("location") or {}).get("status") != "verified":
+        return f"Its official website does not show {evidence['searched_city']}."
+    found = [
+        f for key in ("email", "phone")
+        if (f := fields.get(key) or {}).get("status") == "verified" and f.get("value") and f.get("source_url")
+    ]
+    if not found:
+        return "No email or phone was found on its official website."
+    return None
+
+
 def score(evidence: dict[str, Any] | None) -> tuple[int | None, list[str]]:
     fields = (evidence or {}).get("fields")
     if not fields:

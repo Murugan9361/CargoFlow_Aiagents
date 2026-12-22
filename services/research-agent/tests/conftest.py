@@ -58,17 +58,28 @@ async def redis(prefix: str) -> AsyncIterator[Redis]:
 
 
 def make_settings(**budgets: int | None) -> Settings:
-    return Settings(
-        adapter_mode="mock",
-        redis_url=None,
-        weekly_hour_ist=9,
-        budgets={"apollo": budgets.get("apollo"), "vibe": budgets.get("vibe")},
-        costs={},
-    )
+    return Settings(adapter_mode="web", redis_url=None, weekly_hour_ist=9, budgets={}, costs={})
+
+
+class FakeModel:
+    """A stand-in for the agent's own model in tests only. The running app never loads this."""
+
+    name, model, is_mock = "anthropic", "claude-sonnet-5-5", False
+
+    def __init__(self, reply: dict | None = None) -> None:
+        self.reply = reply or {"summary": "ok", "suggested_next": "outreach"}
+
+    async def complete(self, *, system, messages, schema, max_tokens):
+        from cargoflow_shared.llm.providers import Completion, Usage
+
+        return Completion(schema.model_validate(self.reply), Usage(1, 1))
+
+    async def ping(self) -> None:
+        return None
 
 
 def new_run(session: Session) -> int:
-    run = m.ResearchRun(trigger="manual", adapter_mode="mock")
+    run = m.ResearchRun(trigger="manual", adapter_mode="web")
     session.add(run)
     session.commit()
     return run.id

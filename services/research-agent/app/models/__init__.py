@@ -33,6 +33,8 @@ class ResearchRun(Base):
     stage: Mapped[str | None] = mapped_column(String(16))
     # What became of everything the search found. NULL for runs from before 0010.
     report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # The chat session that started the run: one run per session, and the session's messages are its chat.
+    session_id: Mapped[str | None] = mapped_column(String(36), index=True)
     started_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(TS)
 

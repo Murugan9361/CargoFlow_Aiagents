@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useRunReport, type Found, type ResearchRun, type ResultRow, type RunReport } from '../api/research'
 import { ErrorState, Loading } from '../components/States'
 import { EvidencePanel } from '../components/Verification'
@@ -71,9 +71,17 @@ function Discover({ run, report, rows }: Data) {
         of={[
           ['Organisations discovered', report.found.length],
           ['Already known, skipped', report.known.length],
-          ['Sources used', new Set(report.found.map((f) => f.source)).size],
+          ['Sources used', report.sources?.length ? report.sources.filter((x) => x.state === 'answering').length : new Set(report.found.map((f) => f.source)).size],
         ]}
       />
+      {report.sources?.some((x) => x.state === 'skipped' || x.state === 'failed') && (
+        <p className="mut" role="note">
+          {report.sources
+            .filter((x) => x.state === 'skipped' || x.state === 'failed')
+            .map((x) => `${x.name}: ${x.state}${x.reason ? ` (${x.reason})` : ''}`)
+            .join(' · ')}
+        </p>
+      )}
       <Grid
         head={['Organisation', 'Category and city', 'Discovery source', 'Status']}
         rows={report.found.map((f, i) => ({
@@ -298,7 +306,7 @@ function Prepare({ run, rows }: Data) {
     return (
       <p className="mut">
         {run.status === 'running'
-          ? 'The final list appears when all five steps are done.'
+          ? 'The final list appears when the review stage is done.'
           : 'The research was not completed, so there is nothing to approve. Please try again.'}
       </p>
     )
@@ -326,12 +334,22 @@ function Prepare({ run, rows }: Data) {
   )
 }
 
-const DASHBOARDS = {
+const DASHBOARDS: Record<Module, (d: Data) => ReactNode> = {
+  query: Discover,
   discover: Discover,
-  websites: Websites,
-  verify: Verify,
-  dedupe: Dedupe,
-  prepare: Prepare,
+  verify: (d) => (
+    <>
+      <Websites {...d} />
+      <Verify {...d} />
+    </>
+  ),
+  review: (d) => (
+    <>
+      <Dedupe {...d} />
+      <Prepare {...d} />
+    </>
+  ),
+  outreach: Prepare,
 }
 
 function Body({ run, module }: { run: ResearchRun; module: Module }) {
@@ -340,8 +358,7 @@ function Body({ run, module }: { run: ResearchRun; module: Module }) {
   const failed = report.isError ? report : leads.isError ? leads : null
   if (failed) return <ErrorState error={failed.error!} onRetry={() => void failed.refetch()} />
   if (!report.data || (run.status === 'completed' && leads.isPending)) return <Loading />
-  const Dashboard = DASHBOARDS[module]
-  return <Dashboard run={run} report={report.data} rows={leads.data?.items ?? []} />
+  return <>{DASHBOARDS[module]({ run, report: report.data, rows: leads.data?.items ?? [] })}</>
 }
 
 /** The dashboard of the chosen module, for the latest search. */

@@ -7,10 +7,11 @@ from pydantic import BaseModel, Field, ValidationError
 
 from cargoflow_shared.agent_kit import Action, ActionError, AgentSpec
 
-from app.brief import SearchBrief, from_message, websites_in
+from app.brief import SearchBrief, websites_in
 from app.config import SERVICE_NAME
 from app.db import Base
 from app.handoff import ResearchKit
+from app.services.progress import DEFAULT_COUNT
 
 
 
@@ -47,17 +48,8 @@ async def start_run(args: dict) -> dict:
         raise ActionError("The Research Agent is switched off. Turn it on from the Agents page.") from None
     except RunInProgress:
         raise ActionError("A research run is already in progress.") from None
-    note = " (made-up development data)" if run.adapter_mode == "mock" else ""
     return {"run_id": run.id, "mode": run.adapter_mode,
-            "message": f"Research run #{run.id} started in {run.adapter_mode} mode{note}. Companies appear on the page as they are found."}  # fmt: skip
-
-
-def read_order(text: str, schema: type[BaseModel]) -> dict[str, Any]:
-    """The chat's brain while no AI key is set: fixed rules that read a work order. Free, and calls nobody."""
-    order = from_message(text)
-    if order is None:
-        return kit.default_mock(text, schema)
-    return order_reply(order)
+            "message": f"Research run #{run.id} started. Organisations appear on the page as each step finishes."}  # fmt: skip
 
 
 def order_reply(order: dict[str, Any]) -> dict[str, Any]:
@@ -70,10 +62,15 @@ def order_reply(order: dict[str, Any]) -> dict[str, Any]:
         return {"summary": f"Which city is {area} in? For example: Chennai."}
     if not order.get("city") and not order.get("websites"):
         return {"summary": f"Which Indian city should I search for {what}? For example: find {what} in Chennai."}
+    # No number given: the default is used and the chat says so. A count is never asked for.
+    defaulted = not order.get("limit") and not order.get("websites")
+    if defaulted:
+        order = {**order, "limit": DEFAULT_COUNT}
     radius = f" within {order['radius_km']:g} km of" if order.get("radius_km") else (" near" if area else " in")
     where = f"{radius} {area + ', ' if area else ''}{order['city']}" if order.get("city") else " on the websites you gave"
+    note = f" You gave no number, so I used the default of {DEFAULT_COUNT}. Say another number to change it." if defaulted else ""
     return {
-        "summary": f"Looking for {what}{where}.",
+        "summary": f"Looking for {order['limit'] if order.get('limit') else ''} {what}{where}.{note}".replace("  ", " "),
         "action": {"name": "start_run", "args": order},
     }
 
@@ -82,7 +79,6 @@ spec = AgentSpec(
     agent_id="research",
     service=SERVICE_NAME,
     name="Research Agent",
-    mock_responder=read_order,
     # The owner orders searches here: "cost accountants" or "managers" is not a request for a salesperson.
     detect_triggers=False,
     prompt_dir=Path(__file__).resolve().parents[1] / "prompts",

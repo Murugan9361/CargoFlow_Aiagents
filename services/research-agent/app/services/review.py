@@ -11,6 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from cargoflow_shared.db import utcnow
+from cargoflow_shared.logging import get_correlation_id
+from cargoflow_shared.schemas import LeadPayload
 
 from app import models as m
 from app.services import confidence
@@ -45,13 +47,17 @@ def find(session: Session, company_id: int) -> tuple[m.CompanyFound, m.ResearchR
 
 
 def contacts(session: Session, company: m.CompanyFound) -> tuple[str | None, str | None]:
-    """(email, phone) published on the company's website, or for mock data verified ones."""
+    """(email, phone) read from the organisation's own pages, each with its source in the evidence."""
     if company.source == "web":
         fields = (company.extra or {}).get("fields") or {}
         return tuple((fields.get(k) or {}).get("value") for k in ("email", "phone"))
     people = list(session.scalars(select(m.DecisionMaker).where(m.DecisionMaker.company_id == company.id)))
     email = next((p.email for p in people if p.email and p.email_verified), None)
     return email, next((p.phone for p in people if p.phone and p.phone_verified), None)
+
+
+def _proof(hit: dict[str, Any]) -> dict[str, Any]:
+    return {k: hit.get(k) for k in ("source_url", "fetched_at", "snippet", "method")}
 
 
 def sources(evidence: dict[str, Any] | None) -> list[str]:
@@ -66,6 +72,8 @@ def blocker(session: Session, company: m.CompanyFound, result: m.ResearchResult)
         return f"A result marked '{result.status}' cannot be approved or sent."
     if not any(contacts(session, company)):
         return "There is no email or phone for this organisation, so it cannot be approved or sent."
+    if reason := confidence.approvable(company.extra if company.source == "web" else None):
+        return f"Cannot be approved: {reason}"
     return None
 
 
@@ -92,31 +100,44 @@ def outreach_payload(session: Session, company_id: int) -> dict[str, Any]:
         raise ReviewError(f"{company.name} {state}, so it cannot be sent to Outreach.")
     _require_sendable(session, company, result)
     enrichment = session.get(m.CompanyEnrichment, company_id)
-    run = session.get_one(m.ResearchRun, company.run_id)
     evidence = (company.extra if company.source == "web" else None) or {}
     fields = evidence.get("fields") or {}
     email, phone = contacts(session, company)
     value, reasons = confidence.score(evidence)
-    return {
-        "company_id": company.id,
+    fetched = evidence.get("checked_at")
+    found = evidence.get("contacts") or {}
+    lead = LeadPayload(
+        place=evidence.get("place"),
+        emails=[{"value": h["value"], "kind": h.get("kind", "role"), "evidence": _proof(h)}
+                for h in found.get("emails", [])],
+        phones=[{"value": h["value"], "evidence": _proof(h)} for h in found.get("phones", [])],
+        contact_role=evidence.get("contact_role"),
+        organisation=company.name,
+        organisation_type=enrichment.business_type if enrichment else None,
+        city=company.city,
+        address=(fields.get("address") or {}).get("value"),
+        website=(enrichment.website if enrichment else None) or company.domain,
+        email=email,
+        phone=phone,
+        sources=[{"url": url, "fetched_at": fetched} for url in sources(evidence)],
+        verified=True,  # approvable() above has just checked it
+        run_id=company.run_id,
+        approved_by=result.reviewed_by,
+        approved_at=result.reviewed_at,
+        correlation_id=get_correlation_id(),
+        company_id=company.id,
+    )
+    return lead.model_dump(mode="json") | {
+        # Kept beside the shared lead for the Outreach intake that already reads them.
         "company": company.name,
-        "website": (enrichment.website if enrichment else None) or company.domain,
-        "category": enrichment.business_type if enrichment else None,
-        "city": company.city,
-        "address": (fields.get("address") or {}).get("value"),
+        "category": lead.organisation_type,
         "coordinates": evidence.get("coordinates"),
-        "email": email,
-        "phone": phone,
-        "sources": sources(evidence),
         "verification": {
             "status": result.status,
             "confidence": value,
             "reasons": reasons,
-            "retrieved_at": evidence.get("checked_at"),
+            "retrieved_at": fetched,
             "fields": {k: f.get("status") for k, f in fields.items()},
         },
-        "mock": run.adapter_mode == "mock",
-        "approved_by": result.reviewed_by,
-        "approved_at": result.reviewed_at.isoformat(timespec="seconds") + "Z",
         "details": f"/companies/{company.id}",
     }

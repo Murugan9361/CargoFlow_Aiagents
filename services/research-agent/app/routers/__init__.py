@@ -4,7 +4,11 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
 
+import asyncio
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
@@ -14,12 +18,13 @@ from app import cities
 from app import models as m
 from app.brief import SearchBrief
 from app.kit import kit
-from app.services import confidence, review
+from app.services import web_pipeline
+from app.services import confidence, progress, review
 from app.services.fit import Status
 from app.services.pipeline import credits_used
 from app.services.runner import IST, AgentOff, InvalidCity, NotConfigured, RunInProgress, Runner
 
-Mode = Literal["mock", "web"]
+Mode = Literal["web"]
 
 router = APIRouter(tags=["research"])
 
@@ -51,7 +56,6 @@ class Window(BaseModel):
         stmt = stmt.where(
             m.CompanyFound.found_at >= utc(self.start),
             m.CompanyFound.found_at < utc(self.end + timedelta(days=1)),
-            # Made-up development data and real companies are never counted together.
             m.CompanyFound.run_id.in_(select(m.ResearchRun.id).where(m.ResearchRun.adapter_mode == self.mode)),
         )
         return stmt.where(m.CompanyFound.city == self.city) if self.city else stmt
@@ -182,6 +186,7 @@ class ResultPage(BaseModel):
 
 
 class ReviewOut(BaseModel):
+    message: str | None = None
     id: int
     review_status: str | None
     reviewed_by: str | None
@@ -218,6 +223,8 @@ class CreditRow(BaseModel):
 
 class AgentSettings(BaseModel):
     enabled: bool
+    # "Auto-approve verified rows". Off by default; switching it on is written to the audit log.
+    auto_approve_verified: bool = False
 
 
 @router.post("/runs", response_model=RunOut, status_code=202)
@@ -242,14 +249,16 @@ async def create_run(body: RunIn | None = None, runner: Runner = Depends(get_run
 
 @router.get("/runs", response_model=list[RunOut])
 def list_runs(
-    mode: Mode | None = None, runner: Runner = Depends(get_runner), session: Session = Depends(get_session)
+    mode: Mode | None = None,
+    chat_session: str | None = Query(None, alias="session", max_length=36),
+    runner: Runner = Depends(get_runner),
+    session: Session = Depends(get_session),
 ) -> list[RunOut]:
-    runs = session.scalars(
-        select(m.ResearchRun)
-        .where(m.ResearchRun.adapter_mode == (mode or runner.settings.adapter_mode))
-        .order_by(m.ResearchRun.id.desc())
-        .limit(20)
-    )
+    """Recent runs, newest first. With `session`, only the runs that chat session started: a new session has none."""
+    stmt = select(m.ResearchRun).where(m.ResearchRun.adapter_mode == (mode or runner.settings.adapter_mode))
+    if chat_session:
+        stmt = stmt.where(m.ResearchRun.session_id == chat_session)
+    runs = session.scalars(stmt.order_by(m.ResearchRun.id.desc()).limit(20))
     return [RunOut.of(r) for r in runs]
 
 
@@ -310,6 +319,86 @@ def list_cities(runner: Runner = Depends(get_runner)) -> list[str]:
     return sorted(runner.settings.web.allowed_cities or cities.load())
 
 
+@router.get("/runs/{run_id}")
+def read_run(run_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
+    """The whole state of one run: its query, its five stages with counts, and the rows found so far."""
+    run = session.get(m.ResearchRun, run_id)
+    if run is None:
+        raise HTTPException(404, "Run not found")
+    return progress.snapshot(session, run)
+
+
+@router.post("/runs/{run_id}/stop")
+async def stop_run(run_id: int, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    """"Stop and use what's found": Discover ends now, and what was found so far is verified and kept."""
+    def read() -> str | None:
+        with Session(runner.engine) as session:
+            run = session.get(m.ResearchRun, run_id)
+            return run.status if run else None
+
+    status = await asyncio.to_thread(read)
+    if status is None:
+        raise HTTPException(404, "Run not found")
+    if status != "running":
+        raise HTTPException(409, "This run is not running.")
+    web_pipeline.STOP_REQUESTS.add(run_id)
+    return {"stopping": True, "message": "Stopping. What was found so far is kept."}
+
+
+@router.get("/runs/{run_id}/events")
+async def run_events(run_id: int, request: Request, runner: Runner = Depends(get_runner)) -> StreamingResponse:
+    """Live events as server-sent events (run.started, stage.started, stage.progress, row.added, row.updated,
+    stage.done, stage.failed, run.finished), each numbered. SSE rather than WebSocket: the page only listens, the
+    browser-side parser reconnects, and it passes through the gateway as an ordinary streamed response. A client
+    that connects (or reconnects after a reload) is replayed the run from the start, so it ends in the same state."""
+    def read() -> dict[str, Any] | None:
+        with Session(runner.engine) as session:
+            run = session.get(m.ResearchRun, run_id)
+            return progress.snapshot(session, run) if run else None
+
+    if await asyncio.to_thread(read) is None:
+        raise HTTPException(404, "Run not found")
+
+    async def stream() -> Any:
+        last, number = None, 0
+        while not await request.is_disconnected():
+            snap = await asyncio.to_thread(read)
+            if snap is None:
+                return
+            for kind, data in progress.diff(last, snap):
+                number += 1
+                yield f"id: {number}\nevent: {kind}\ndata: {json.dumps(data, default=str)}\n\n"
+            last = snap
+            if snap["finished"]:
+                return
+            await asyncio.sleep(0.5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+class ChatLine(BaseModel):
+    role: str
+    content: str
+    at: str
+
+
+@router.get("/runs/{run_id}/chat", response_model=list[ChatLine])
+async def run_chat(run_id: int, runner: Runner = Depends(get_runner)) -> list[ChatLine]:
+    """The conversation of the chat session that started this run. Empty if the run was not
+    started from the chat (or is older than the link), so nothing is ever made up."""
+    def read(s: Session) -> list[ChatLine]:
+        run = s.get(m.ResearchRun, run_id)
+        if run is None:
+            raise HTTPException(404, "Run not found")
+        if not run.session_id:
+            return []
+        msg = kit.m.ChatMessage
+        rows = s.scalars(select(msg).where(msg.session_id == run.session_id).order_by(msg.id))
+        return [ChatLine(role=r.role, content=r.content, at=iso(r.created_at) or "") for r in rows]
+
+    return await kit.db(read)
+
+
 @router.get("/runs/{run_id}/report")
 def run_report(run_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
     """What became of everything a search found. `recorded` is False for searches from before it was kept."""
@@ -317,7 +406,8 @@ def run_report(run_id: int, session: Session = Depends(get_session)) -> dict[str
     if run is None:
         raise HTTPException(404, "Run not found")
     report = run.report or {}
-    return {"recorded": run.report is not None, "found": report.get("found", []), "known": report.get("known", [])}
+    return {"recorded": run.report is not None, "found": report.get("found", []), "known": report.get("known", []),
+            "sources": report.get("sources", [])}
 
 
 @router.get("/runs/{run_id}/progress", response_model=Progress)
@@ -347,12 +437,14 @@ def run_progress(run_id: int, session: Session = Depends(get_session)) -> Progre
 
 @router.get("/settings", response_model=AgentSettings)
 async def read_settings(runner: Runner = Depends(get_runner)) -> AgentSettings:
-    return AgentSettings(enabled=await runner.is_enabled())
+    return AgentSettings(enabled=await runner.is_enabled(), auto_approve_verified=await runner.auto_approve())
 
 
 @router.put("/settings", response_model=AgentSettings)
 async def write_settings(body: AgentSettings, runner: Runner = Depends(get_runner)) -> AgentSettings:
     await runner.set_enabled(body.enabled)
+    if body.auto_approve_verified != await runner.auto_approve():
+        await runner.set_auto_approve(body.auto_approve_verified, ACTOR)
     return body
 
 
@@ -553,9 +645,56 @@ async def _decide(company_id: int, decision: str) -> ReviewOut:
     return await kit.db(lambda s: _review_out(s, company_id))
 
 
+async def _approve_and_send(company_id: int) -> ReviewOut:
+    """Approving is the only way a lead reaches Outreach, so approving sends it. Sending twice sends once."""
+    out = await _decide(company_id, review.APPROVED)
+    try:
+        await kit.send_to_outreach(company_id, ACTOR)
+    except review.ReviewError as exc:
+        raise HTTPException(exc.status, str(exc)) from None
+    out = await kit.db(lambda s: _review_out(s, company_id))
+    out.message = "Approved. 1 lead sent to the Outreach Agent."
+    return out
+
+
 @router.post("/results/{company_id}/approve", response_model=ReviewOut)
 async def approve_result(company_id: int) -> ReviewOut:
-    return await _decide(company_id, review.APPROVED)
+    return await _approve_and_send(company_id)
+
+
+class ApproveAllOut(BaseModel):
+    approved: int
+    skipped: list[SendRow]
+    message: str
+
+
+@router.post("/results/approve-verified", response_model=ApproveAllOut)
+async def approve_all_verified(run: int | None = Query(None, ge=1)) -> ApproveAllOut:
+    """Approve and send every Verified result nobody has decided yet. Unverified ones are left alone."""
+    def waiting(s: Session) -> list[int]:
+        stmt = (
+            select(m.CompanyFound.id).join(m.ResearchResult, m.ResearchResult.company_id == m.CompanyFound.id)
+            .where(m.ResearchResult.review_status.is_(None), m.ResearchResult.status.in_(review.REVIEWABLE))
+            .order_by(m.CompanyFound.id)
+        )
+        if run is not None:
+            stmt = stmt.where(m.ResearchResult.run_id == run)
+        found = []
+        for company_id in s.scalars(stmt):
+            company, result = review.find(s, company_id)
+            if review.blocker(s, company, result) is None:
+                found.append(company_id)
+        return found
+
+    approved, skipped = 0, []
+    for company_id in await kit.db(waiting):
+        try:
+            await _approve_and_send(company_id)
+            approved += 1
+        except HTTPException as exc:
+            skipped.append(SendRow(id=company_id, sent=False, detail=str(exc.detail)))
+    noun = "lead" if approved == 1 else "leads"
+    return ApproveAllOut(approved=approved, skipped=skipped, message=f"Approved. {approved} {noun} sent to the Outreach Agent.")
 
 
 @router.post("/results/{company_id}/reject", response_model=ReviewOut)
@@ -579,15 +718,9 @@ async def send_to_outreach(body: SendIn) -> list[SendRow]:
 
 @router.get("/credits", response_model=list[CreditRow])
 def credits(runner: Runner = Depends(get_runner), session: Session = Depends(get_session)) -> list[CreditRow]:
-    if runner.settings.adapter_mode == "web":
-        return [
-            CreditRow(provider=p, used=credits_used(session, p, is_mock=False, today=True), budget=limit)
-            for p, limit in runner.settings.web.daily_limits().items()
-        ]
-    is_mock = True
     return [
-        CreditRow(provider=p, used=credits_used(session, p, is_mock), budget=b)
-        for p, b in runner.settings.budgets.items()
+        CreditRow(provider=p, used=credits_used(session, p, is_mock=False, today=True), budget=limit)
+        for p, limit in runner.settings.web.daily_limits().items()
     ]
 
 

@@ -1,4 +1,4 @@
-from cargoflow_shared.agent_kit.chat import ChatEngine
+from cargoflow_shared.agent_kit.chat import ChatEngine, current_chat_session
 from cargoflow_shared.agent_kit.actions import (
     call_permission_action,
     draft_action,
@@ -16,6 +16,7 @@ __all__ = [
     "AgentReply", "funnel_report_action", "prepare_handoff_action", "score_lead_action",
     "AgentSpec",
     "ChatEngine",
+    "current_chat_session",
     "KitError",
     "KitModels",
     "ResultCard",

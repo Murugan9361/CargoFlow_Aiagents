@@ -65,6 +65,24 @@ let refuse: string | null
 let asked: URLSearchParams
 let report: Record<string, unknown>
 
+/** What GET /runs/{id} returns for the run the page is showing, worked out the way the server does. */
+function snapshotOf(r: Record<string, unknown>) {
+  const at = ({ discover: 1, websites: 2, verify: 2, dedupe: 3, prepare: 3 } as Record<string, number>)[r.stage as string] ?? 1
+  const names = ['User query', 'Discover', 'Verify', 'Review', 'Outreach']
+  const keys = ['query', 'discover', 'verify', 'review', 'outreach']
+  const stages = keys.map((key, i) => {
+    let state = 'pending'
+    if (key === 'query') state = 'done'
+    else if (key === 'outreach') state = 'pending'
+    else if (r.status === 'completed' || i < at) state = 'done'
+    else if (i === at) state = r.status === 'running' ? 'running' : 'failed'
+    return { key, name: names[i], state, counts: { requested: 10, found: 3, with_contact: 1, verified: 1, duplicates_removed: 1, ready: 2, approved: 0, sent: 0 } }
+  })
+  return { run_id: r.id, session_id: 's1', status: r.status, stage: r.stage ?? null, alert: r.alert,
+    query: { organisation_type: 'hospitals', place: 'Adyar', city: 'Chennai', count: 10 }, started_at: r.started_at,
+    stages, counts: {}, rows: [], finished: r.status !== 'running', summary: null }
+}
+
 function respond(path: string): unknown {
   switch (path) {
     case '/mode':
@@ -90,6 +108,8 @@ function respond(path: string): unknown {
           sent: 0,
         },
       }
+    case '/runs/7':
+      return snapshotOf(run!)
     case '/runs/7/report':
       return report
     case '/results':
@@ -102,6 +122,7 @@ function respond(path: string): unknown {
 /** What the server records, so that the page reads it back. */
 function post(path: string, body: string | null): Response {
   posts.push({ path, body })
+  if (path === '/chat/sessions') return Response.json({ id: 's1' }, { status: 201 })
   if (refuse === path) return Response.json({ detail: 'This cannot be approved.' }, { status: 409 })
   if (path === '/outreach') {
     const ids: number[] = JSON.parse(body!).company_ids
@@ -122,9 +143,11 @@ beforeEach(() => {
   posts = []
   refuse = null
   report = recorded
+  sessionStorage.setItem('cargoflow.chat.research', 's1')
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
-    const url = new URL(input)
+    const url = new URL(input, 'http://localhost')
     const path = url.pathname.replace('/api/research', '')
+    if (path.startsWith('/chat/sessions/') && !init?.method) return Response.json({ id: 's1', messages: [] })
     if (init?.method === 'POST') return post(path, (init.body as string | undefined) ?? null)
     if (path === '/results') asked = url.searchParams
     return Response.json(respond(path))
@@ -144,7 +167,7 @@ function show() {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <Research />
+        <Research initialView="chat" />
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -166,7 +189,7 @@ describe('one simple page', () => {
     show()
     const box = await output()
     expect(await within(box).findByText('Silent Clinic')).toBeTruthy()
-    expect(within(box).getByRole('heading').textContent).toContain('Prepare Results for Approval')
+    expect(within(box).getByRole('heading').textContent).toContain('Review')
     expect(within(box).getByRole('heading').textContent).toContain('Hospitals in Adyar, Chennai')
     for (const gone of [/API pending/i, /Companies found/, /by source/]) {
       expect(screen.queryByText(gone)).toBeNull()
@@ -246,39 +269,24 @@ describe('approval', () => {
 })
 
 describe('research by chat', () => {
-  it('asks for the kind, the place and the number, then starts the search itself', async () => {
+  it('sends every message to the agent: the page answers none of them itself, and starts nothing itself', async () => {
     run = null
     show()
     expect(await screen.findByText(/What would you like me to research/)).toBeTruthy()
-    await say('hospitals')
-    expect(await screen.findByText(/Which city should I search for hospitals/)).toBeTruthy()
-    await say('Adyar, chennai')
-    expect(await screen.findByText(/How many hospitals/)).toBeTruthy()
-    await say('500')
-    expect(await screen.findByText(/a number from 1 to 50/)).toBeTruthy()
-    expect(posts).toEqual([])
-    await say('10')
-    expect(await screen.findByText(/Started: up to 10 hospitals in Adyar, Chennai/)).toBeTruthy()
-    expect(posts.map((p) => [p.path, JSON.parse(p.body!)])).toEqual([
-      ['/runs', { what: 'hospitals', city: 'Chennai', limit: 10, area: 'Adyar' }],
-    ])
-  })
-
-  it('does not guess a city it cannot search', async () => {
-    run = null
-    show()
-    await screen.findByText(/What would you like me to research/)
-    await say('hotels')
-    await say('Atlantis')
-    expect(await screen.findByText(/I can.t search .Atlantis. yet/)).toBeTruthy()
-    expect(posts).toEqual([])
+    for (const text of ['hospitals', 'Adyar, Chennai', '10']) {
+      await say(text)
+      await waitFor(() => expect(posts.filter((p) => p.path.endsWith('/messages'))).toHaveLength(['hospitals', 'Adyar, Chennai', '10'].indexOf(text) + 1))
+    }
+    const sent = posts.filter((p) => p.path.endsWith('/messages')).map((p) => JSON.parse(p.body!).content)
+    expect(sent).toEqual(['hospitals', 'Adyar, Chennai', '10'])
+    expect(posts.some((p) => p.path === '/runs')).toBe(false)
   })
 })
 
 describe('the five steps', () => {
   const states = async () => {
     const tabs = await screen.findAllByRole('tab')
-    return tabs.map((tab) => tab.querySelector('small')!.textContent)
+    return tabs.map((tab) => tab.querySelector('.runlabel')!.textContent)
   }
   const running = { ...finished, status: 'running', finished_at: null }
 
@@ -287,19 +295,19 @@ describe('the five steps', () => {
     show()
     const panel = await screen.findByRole('region', { name: 'Research progress' })
     expect([...panel.querySelectorAll('[role=tab] b')].map((b) => b.textContent)).toEqual([
-      'Discover Organisations',
-      'Check Official Websites',
-      'Verify Company Details & Contacts',
-      'Remove Duplicates',
-      'Prepare Results for Approval',
+      'User query',
+      'Discover',
+      'Verify',
+      'Review',
+      'Outreach',
     ])
-    expect(await states()).toEqual(Array(5).fill('Waiting...'))
+    expect(await states()).toEqual(Array(5).fill('Pending'))
   })
 
   it.each([
-    ['discover', ['Processing...', 'Waiting...', 'Waiting...', 'Waiting...', 'Waiting...']],
-    ['verify', ['Done', 'Done', 'Processing...', 'Waiting...', 'Waiting...']],
-    ['prepare', ['Done', 'Done', 'Done', 'Done', 'Processing...']],
+    ['discover', ['Done', 'Running...', 'Pending', 'Pending', 'Pending']],
+    ['verify', ['Done', 'Done', 'Running...', 'Pending', 'Pending']],
+    ['prepare', ['Done', 'Done', 'Done', 'Running...', 'Pending']],
   ])('follows the step the server is on: %s', async (stage, expected) => {
     run = { ...running, stage }
     show()
@@ -309,14 +317,14 @@ describe('the five steps', () => {
 
   it('marks every step done only when the search has completed', async () => {
     show()
-    await waitFor(async () => expect(await states()).toEqual(Array(5).fill('Done')))
+    await waitFor(async () => expect(await states()).toEqual(['Done', 'Done', 'Done', 'Done', 'Pending']))
   })
 
   it('shows where it failed and asks for no approval', async () => {
     run = { ...finished, status: 'failed', stage: 'websites', alert: 'The connection dropped.' }
     show()
     await waitFor(async () =>
-      expect(await states()).toEqual(['Done', 'Failed', 'Waiting...', 'Waiting...', 'Waiting...']),
+      expect(await states()).toEqual(['Done', 'Done', 'Failed', 'Pending', 'Pending']),
     )
     expect(screen.getByRole('alert').textContent).toContain('The connection dropped.')
     expect(screen.getByText(/I am not asking for approval/)).toBeTruthy()
@@ -343,7 +351,7 @@ describe('the five dashboards', () => {
 
   it('opens the clicked module and starts nothing', async () => {
     show()
-    await shown(/Discover Organisations/, 'https://closed.example/')
+    await shown(/Discover/, 'https://closed.example/')
     expect(screen.getByRole('tab', { name: /Discover/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(1)
     expect(posts).toEqual([])
@@ -362,7 +370,7 @@ describe('the five dashboards', () => {
 
   it('websites: what happened to each one', async () => {
     show()
-    const box = await shown(/Official Websites/, 'Could not be opened')
+    const box = await shown(/Verify/, 'Could not be opened')
     expect([tile(box, 'Checked'), tile(box, 'Failed'), tile(box, 'No website')]).toEqual(['1', '1', '1'])
     expect(within(box).getByText('No official website listed')).toBeTruthy()
   })
@@ -370,7 +378,7 @@ describe('the five dashboards', () => {
   it('verification: contacts, level and evidence, and what was not kept', async () => {
     rows = [{ ...kaveri, evidence: { fields: {} } }, palar]
     show()
-    const box = await shown(/Verify Company/, /info@kaveri\.example/)
+    const box = await shown(/Verify/, /info@kaveri\.example/)
     expect(within(box).getByText('✓ Verified')).toBeTruthy()
     expect(tile(box, 'Not kept')).toBe('1')
     fireEvent.click(within(box).getByRole('button', { name: 'View evidence for Kaveri Hospital' }))
@@ -379,7 +387,7 @@ describe('the five dashboards', () => {
 
   it('duplicates: what matched what, and on what', async () => {
     show()
-    const box = await shown(/Remove Duplicates/, 'Same phone number')
+    const box = await shown(/Review/, 'Same phone number')
     expect([tile(box, 'Records checked'), tile(box, 'Duplicates detected')]).toEqual(['3', '2'])
     expect(tile(box, 'Unique organisations')).toBe('1')
     expect(within(box).getByText('An earlier record')).toBeTruthy()
@@ -387,7 +395,7 @@ describe('the five dashboards', () => {
 
   it('approval: status per lead, and its buttons use the same handoff', async () => {
     show()
-    const box = await shown(/Prepare Results/, 'Cannot be approved')
+    const box = await shown(/Review/, 'Cannot be approved')
     expect(tile(box, 'Sent to Outreach')).toBe('0')
     fireEvent.click(await within(box).findByRole('button', { name: 'APPROVE' }))
     await waitFor(() => expect(tile(box, 'Sent to Outreach')).toBe('2'))

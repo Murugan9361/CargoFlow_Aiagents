@@ -15,7 +15,7 @@ from app import cities
 from app.adapters.web.fetch import Page, Site
 from app.adapters.web.rules import _ABOUT_OTHERS, _IS, _NAME, _NEGATED, _WE, _belongs_to, _clean, _sentences
 from app.brief import SearchBrief
-from app.services import verify
+from app.services import contacts, verify
 
 _LEGAL_ENDINGS = {"pvt", "private", "ltd", "limited", "llp", "inc", "p", "opc"}
 # Words ending in "ics" that are not plurals.
@@ -140,10 +140,13 @@ def _named_as(name: str, kinds: list[str]) -> bool:
     while len(tokens) > 1 and tokens[-1] in places:
         tokens.pop()
     text = " ".join(tokens)
+    name_words = verify.words(name)
     return any(
         text == k
         or text.endswith(" " + k)
         or f" {k} of " in f" {text} "
+        or (" " in k and f" {k} " in f" {text} ")  # "Hindustan Institute of Technology and Science"
+        or (" " in k and f" {k} " in f" {name_words} ")
         or (k == "hotel" and text.startswith("hotel "))
         for k in map(verify.words, kinds)
     )
@@ -225,6 +228,7 @@ def check(site: Site, brief: SearchBrief, city: str | None) -> verify.Company | 
         verified, quote = False, mentioned
         source = next(p.url for p in site.pages if verify._contains(p.text, mentioned))
 
+    found = contacts.collect(site)
     return verify.Company(
         name=name,
         name_source=name_page.url,
@@ -237,8 +241,10 @@ def check(site: Site, brief: SearchBrief, city: str | None) -> verify.Company | 
         type_source=source,
         address=address,
         address_source=address_source,
-        emails=verify._emails(site),
-        phones=verify._phones(site),
+        emails=[(h.value, h.source_url) for h in found[0]],
+        phones=[(h.value, h.source_url) for h in found[1]],
+        email_hits=tuple(found[0]),
+        phone_hits=tuple(found[1]),
         location_required=city is not None,
         searched_for=brief.what,
     )

@@ -12,11 +12,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from cargoflow_shared.agent_kit import AgentKit
+from cargoflow_shared.agent_kit import AgentKit, KitError
 from cargoflow_shared.flow import RouteNotAllowed
 
 from app import ai
-from app.brief import from_conversation
 from app.services import review
 
 OUTREACH = "outreach"
@@ -40,34 +39,36 @@ class ResearchKit(AgentKit):
 
     # ---- the chat's AI -------------------------------------------------------------------------
 
-    def _rules(self, said: list[str], schema: Any) -> Any:
-        """Fixed rules over the conversation, so an answer to "which city?" finishes the order."""
-        order = from_conversation(said)
-        if order is not None:
-            return self.order_reply(order)
-        return (self.spec.mock_responder or self.default_mock)(said[-1] if said else "", schema)
-
-    def _openai_in_use(self, s: Session) -> bool:
-        """A key stored from the Settings page wins over OPENAI_API_KEY."""
-        return bool(ai.enabled() and ai.api_key() and self.order_reply and self.websites) and self.resolve_key(s)[0] is None
-
     def make_provider(self, s: Session) -> Any:
-        if not self._openai_in_use(s):
-            provider = super().make_provider(s)
-            return ai.RulesReader(self._rules) if provider.is_mock and self.order_reply else provider
-        return ai.OpenAIReader(
-            ai.api_key(),
-            order_reply=self.order_reply,
-            websites=self.websites,
-            rules=self._rules,
-            used_up=self.spend_today(s)[0] >= ai.daily_token_limit(),
+        """The agent's own key reads the owner's message. With no key there is no reader at all:
+        the chat says so and returns no results. Nothing falls back to fixed rules or made-up data."""
+        row = self.settings(s)
+        key, _ = self.resolve_key(s)
+        if key is None:
+            raise KitError(409, ai.NO_KEY)
+        return ai.ModelReader(
+            self.provider_factory(row.provider, row.model, key), order_reply=self.order_reply, websites=self.websites
         )
+
+    def contact_provider(self, s: Session, model: str = "") -> Any:
+        """The agent's own key and provider, for reading fetched page text. `model` (from config) may name a
+        faster, cheaper model of the same provider. None if there is no key: then no model is used at all."""
+        from cargoflow_shared.llm import providers as llm
+
+        row = self.settings(s)
+        key, _ = self.resolve_key(s)
+        if key is None:
+            return None
+        chosen = model if model and model in llm.models_for(row.provider) else row.model
+        return self.provider_factory(row.provider, chosen, key)
 
     def settings_view(self, s: Session) -> dict[str, Any]:
         view = super().settings_view(s)
-        if self._openai_in_use(s):
-            view |= {"llm_mode": "live", "llm_mode_note": f"OpenAI ({ai.model_name()}) reads your message"}
-        return view
+        keyed = self.resolve_key(s)[0] is not None
+        return view | {
+            "llm_mode": "live" if keyed else "no_key",
+            "llm_mode_note": "using the agent key" if keyed else ai.NO_KEY,
+        }
 
     def passes(self, s: Session, lead: str) -> list[Any]:
         """This lead's passes to Outreach, newest first."""

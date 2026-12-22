@@ -61,7 +61,7 @@ export interface StoredMessage {
 }
 
 export interface AgentSettingsView {
-  llm_mode: 'mock' | 'live'
+  llm_mode: 'mock' | 'live' | 'no_key'
   llm_mode_note: string
   provider: string
   model: string

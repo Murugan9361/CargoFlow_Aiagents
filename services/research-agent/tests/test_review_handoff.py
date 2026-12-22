@@ -1,5 +1,6 @@
 """Approve and reject, and the rule that only approved research results ever reach Outreach."""
 
+import time as _time
 from datetime import datetime
 
 import pytest
@@ -17,7 +18,25 @@ from app.services.runner import Runner
 from cargoflow_shared.agent_kit import AgentKit, AgentSpec
 from cargoflow_shared.events.bus import EventBus
 from cargoflow_shared.events.models import EventType
-from conftest import make_settings
+from conftest import FakeModel, make_settings
+
+
+def evidence(name, email):
+    """What a verified organisation looks like in the database: the official site confirmed the name,
+    and the email came from that site, with the page it was read from."""
+    page = "https://example.in/contact"
+
+    def field(value, status="verified"):
+        return {"status": status, "value": value, "source_url": page} if value else {"status": "not_found", "value": None, "source_url": None}
+
+    return {
+        "checked_at": "2026-12-16T06:00:00+00:00",
+        "searched_city": "Chennai",
+        "fields": {
+            "company_name": field(name), "website": field("https://example.in/"), "location": field("Chennai"),
+            "email": field(email), "phone": field(None),
+        },
+    }
 
 
 def company(session, number, name, category="hospitals", status="Enriched", email="info@example.in"):
@@ -31,7 +50,7 @@ def company(session, number, name, category="hospitals", status="Enriched", emai
             city="Chennai",
             domain="example.in",
             found_at=datetime(2026, 12, 16, 6, 0),
-            extra={"fields": {"email": {"value": email}, "phone": {"value": None}}},
+            extra=evidence(name, email),
         )
     )
     session.flush()
@@ -55,10 +74,15 @@ def rig(tmp_path):
     redis = FakeAsyncRedis()
     old = (kit._engine, kit._redis, app.state.runner)
     kit._engine, kit._redis = engine, redis
+    kit.make_provider = lambda s: FakeModel()  # tests only: the app has no fake model
     app.state.runner = Runner(make_settings(), engine=engine)
     with TestClient(app) as client:
+        # The service's retry loop makes its first pass on the one shared test connection right at startup.
+        # Let it finish, so it cannot cut into a test's own first statement.
+        _time.sleep(0.4)
         yield client, engine, redis
     kit._engine, kit._redis, app.state.runner = old
+    del kit.make_provider
     engine.dispose()
 
 
@@ -90,10 +114,12 @@ def generic_handoff(client, lead, **extra):
 def test_approve_and_reject_record_who_and_when(rig) -> None:
     client, *_ = rig
     approved = client.post("/results/1/approve").json()
-    assert (approved["review_status"], approved["reviewed_by"], approved["handoff"]) == ("approved", "owner", None)
-    assert approved["reviewed_at"].endswith("Z")
-    assert client.post("/results/1/reject").json()["review_status"] == "rejected"
-    assert client.get("/companies/1").json()["review_status"] == "rejected"
+    # Approving is what sends the lead: one click, one pass.
+    assert (approved["review_status"], approved["reviewed_by"], approved["handoff"]) == ("approved", "owner", "sent")
+    assert approved["reviewed_at"].endswith("Z") and approved["message"] == "Approved. 1 lead sent to the Outreach Agent."
+    assert client.post("/results/1/reject").status_code == 409  # already with Outreach
+    assert client.post("/results/3/reject").json()["review_status"] == "rejected"
+    assert client.get("/companies/3").json()["review_status"] == "rejected"
 
 
 @pytest.mark.parametrize("number,code", [(4, 409), (5, 409), (99, 404)], ids=["no-contact", "duplicate", "unknown"])
@@ -150,7 +176,7 @@ def test_a_made_up_lead_id_reaches_nobody(rig, lead) -> None:
     client, _, redis = rig
     client.post("/results/1/approve")
     assert generic_handoff(client, lead).status_code == 422
-    assert published(client, redis) == []
+    assert [p["lead_id"] for p in published(client, redis)] == ["R-1"]  # only the real approval was sent
 
 
 def test_chat_and_the_generic_endpoint_send_an_approved_lead_with_database_facts(rig) -> None:
@@ -198,7 +224,7 @@ def test_when_the_connection_needs_approval_the_send_button_is_that_approval(rig
 def test_rejecting_cancels_a_pass_still_waiting_for_approval(rig) -> None:
     client, _, redis = rig
     client.put("/agent/settings", json={"edge_modes": {"research>outreach": "needs_approval"}})
-    client.post("/results/1/approve")
+    client.portal.call(kit.decide_result, 1, "approved", "owner")  # the decision alone, without the send
     waiting = generic_handoff(client, "R-1").json()
     assert waiting["status"] == "pending_approval"
     assert client.post("/results/1/reject").status_code == 200

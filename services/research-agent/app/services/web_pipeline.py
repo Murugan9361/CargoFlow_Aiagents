@@ -5,12 +5,14 @@ written only for a company whose name, city, business type and a contact detail 
 on its own website. With a brief (any kind of organisation) a company whose name and website are
 confirmed but which is missing a proof is also saved, as "Needs review", and is never published.
 """
+import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from redis.asyncio import Redis
 from sqlalchemy import Engine, select
@@ -18,7 +20,6 @@ from sqlalchemy.orm import Session
 
 from cargoflow_shared.adapters import AdapterError
 from cargoflow_shared.db import utcnow
-from cargoflow_shared.events.bus import EventBus
 
 from app import models as m
 from app.adapters import Contact, ProviderAccessError, QuotaExhausted
@@ -29,9 +30,10 @@ from app.adapters.web.wikidata import WikidataPlaces, classes_for
 from app.adapters.web.sources import Candidate, DiscoverySource, GivenWebsites, MapSource, SearchSource
 from app.config import SERVICE_NAME, Settings
 from app.brief import SearchBrief
-from app.services import dedupe, fit, general, pipeline, privacy, verify
+from app.services import contacts, dedupe, fit, general, model_contacts, pipeline, privacy, verify
 
 log = logging.getLogger(__name__)
+timing = logging.getLogger("timing")
 
 SOURCE = "web"
 QUERIES = (
@@ -43,6 +45,7 @@ QUERIES = (
     "customs clearance agents {city} contact",
 )
 RESULT_PAGES = 5
+WEBSITES_AT_ONCE = 6
 # A hard ceiling. WEB_MAX_COMPANIES_PER_RUN can lower it but not raise it.
 MAX_COMPANIES_PER_RUN = 10
 # A search for a chosen kind of organisation may ask for more: the map answers many in one request.
@@ -99,7 +102,12 @@ async def _without_suppressed_contacts(redis: Redis, prefix: str, company: verif
 
     emails = [e for e in company.emails if await allowed(Contact("", "", email=e[0]))]
     phones = [p for p in company.phones if await allowed(Contact("", "", phone=p[0]))]
-    return replace(company, emails=emails, phones=phones)
+    kept_emails, kept_phones = {e[0] for e in emails}, {p[0] for p in phones}
+    return replace(
+        company, emails=emails, phones=phones,
+        email_hits=tuple(h for h in company.email_hits if h.value in kept_emails),
+        phone_hits=tuple(h for h in company.phone_hits if h.value in kept_phones),
+    )
 
 
 def _save(
@@ -248,6 +256,7 @@ STEPS = ("discover", "websites", "verify", "dedupe", "prepare")
 # Candidates gathered for each organisation wanted: some turn out unreadable, something else or already known.
 CANDIDATES_PER_ORGANISATION = 3
 MAX_CANDIDATES = 150
+MODEL_BATCH = 12  # organisations in the one batched contact-extraction call
 
 
 @dataclass
@@ -260,6 +269,7 @@ class _Lead:
     place: Place | None = None
     site: Site | None = None
     not_opened: bool = False
+    tried: bool = False  # its website was actually requested (not switched off, not over the run's limit)
     company: verify.Company | None = None
     evidence: dict | None = None
     entry: dict = field(default_factory=dict)  # its line in the run's report
@@ -280,13 +290,50 @@ class _Organisations:
         self.index = pipeline.load_index(session, run.adapter_mode)
         self.seen: set[str] = set()
         self.saved = self.sites_read = 0
+        self.stage_name, self.stage_started = None, 0.0
         self.unopened: list[str] = []  # searched websites that could not be read
         # What became of everything found, for the page. Names, addresses of pages and outcomes: no contacts.
-        self.report: dict[str, list[dict]] = {"found": [], "known": []}
+        self.report: dict[str, Any] = {"found": [], "known": []}
+        self._blocked = tuple(d.lower() for d in self.web.blocked_domains)
+        self.leads: list[_Lead] = []
+        self.search: Any = None  # set by the run: used for the "site:domain contact" search
+        self.spend: Any = None
 
     def record(self) -> None:
         self.run.report = json.loads(json.dumps(self.report))
         self.session.commit()
+
+    def blocked(self, domain: str | None) -> bool:
+        """A directory, news, social, Q&A or aggregator site, by the configured list. Decided in code."""
+        return bool(domain) and any(domain == d or domain.endswith("." + d) for d in self._blocked)
+
+    def phase(self, **phases: str) -> None:
+        """Discover and Verify run together, so each reports its own state."""
+        self.report.setdefault("phase", {}).update(phases)
+        self.record()
+
+    def live(self, state: "_Live", search: Any, sources: list, failures: list) -> None:
+        """What the card shows while the run goes on: time, first row, and which sources answer."""
+        now = time.monotonic()
+        failed = {label for label, _ in failures}
+        listing = []
+        for source in sources:
+            label = source.label
+            if label in failed:
+                listing.append({"name": label, "state": "failed", "reason": state.failed.get(label)})
+            elif state.offered.get(label):
+                listing.append({"name": label, "state": "answering", "results": state.offered[label]})
+            else:
+                listing.append({"name": label, "state": "waiting"})
+        for engine in search.sources() if search is not None and hasattr(search, "sources") else []:
+            listing.append({"name": f"Search engine {engine['engine']}", "state": {
+                "answering": "answering", "skipped": "skipped", "failing": "failed"}.get(engine["state"], "waiting"),
+                "reason": engine["reason"], "results": engine["results"]})
+        self.report["sources"] = listing
+        self.report["elapsed_s"] = round(now - state.started, 1)
+        if state.first_row_at is not None:
+            self.report["first_row_s"] = round(state.first_row_at - state.started, 1)
+        self.record()
 
     def _known_already(self, name: str, url: str | None, why: str) -> None:
         if not any(k["name"] == name and k["why"] == why for k in self.report["known"]):
@@ -298,18 +345,25 @@ class _Organisations:
             "website_status": "pending" if lead.domain else "none", "outcome": None,
         }  # fmt: skip
         self.report["found"].append(lead.entry)
+        self.leads.append(lead)
+        self.record()  # the row is on the page as soon as it is found
         return lead
 
     def step(self, name: str) -> None:
         """Recorded before the step starts, so the page never shows one as done early."""
+        now = time.monotonic()
+        if self.stage_name:
+            timing.info("timing step=stage.%s ms=%d", self.stage_name, round((now - self.stage_started) * 1000))
+        self.stage_name, self.stage_started = name, now
         self.run.stage = name
         self.record()
 
-    async def _read(self, url: str) -> Site | None:
+    async def _read(self, url: str, lead: "_Lead") -> Site | None:
         """The website, or None if it cannot or may not be read."""
         if not self.web.websites_enabled or self.sites_read >= self.web.max_sites_per_run:
             return None
         self.sites_read += 1
+        lead.tried = True
         try:
             return await self.fetcher.read_site(url)
         except FetchError:
@@ -322,7 +376,7 @@ class _Organisations:
         place = candidate.place
         if not place:
             domain = domain_of(candidate.url or "")
-            if not verify.is_company_domain(domain, any_organisation=True):
+            if not verify.is_company_domain(domain, any_organisation=True) or self.blocked(domain):
                 return None
             if domain in self.index.domains:
                 self._known_already(domain, candidate.url, "Saved by an earlier search (same website)")
@@ -344,7 +398,7 @@ class _Organisations:
         if url and "://" not in url:
             url = f"https://{url}"
         domain = domain_of(url) if url else None
-        if domain and not verify.is_company_domain(domain, any_organisation=True):
+        if domain and (not verify.is_company_domain(domain, any_organisation=True) or self.blocked(domain)):
             domain = None  # a social or listing page is not the organisation's own website
         if domain:
             if domain in self.index.domains:
@@ -363,18 +417,17 @@ class _Organisations:
             return
         lead.entry["website_status"] = "processing"
         self.record()
-        tried = self.sites_read
         try:
-            await self._open(lead, tried)
+            await self._open(lead)
         finally:
-            if self.sites_read == tried:
+            if not lead.tried:
                 lead.entry["website_status"] = "not_tried"  # reading is off, or the run's limit is reached
             else:
                 lead.entry["website_status"] = "opened" if lead.site else "failed"
             self.record()
 
-    async def _open(self, lead: _Lead, tried: int) -> None:
-        site = await self._read(lead.url)
+    async def _open(self, lead: _Lead) -> None:
+        site = await self._read(lead.url, lead)
         if lead.place:
             # A blocked or missing website leaves the listing, shown as not confirmed.
             lead.not_opened = site is None
@@ -382,7 +435,7 @@ class _Organisations:
                 lead.site = site
             return
         if site is None:
-            if self.sites_read > tried:  # tried, rather than switched off or over the limit
+            if lead.tried:  # tried, rather than switched off or over the limit
                 self.unopened.append(lead.url)
             return
         if site.domain != lead.domain:  # redirected somewhere else
@@ -393,6 +446,70 @@ class _Organisations:
             self.seen.add(site.domain)
             lead.domain = site.domain
         lead.site = site
+
+    async def contact_search(self, lead: _Lead) -> None:
+        """The site shows no contact: one more search for that domain's contact page, then read what it finds.
+        Only pages on the organisation's own domain are read, and robots.txt is obeyed."""
+        if not (lead.site and self.search is not None and self.spend is not None):
+            return
+        if any(contacts.collect(lead.site)):
+            return
+        domain = lead.site.domain
+        try:
+            self.spend("searxng", "search")
+            urls = await self.search.search(f"site:{domain} contact", 0)
+        except (AdapterError, pipeline.BudgetExceeded):
+            return
+        have = {p.url for p in lead.site.pages}
+        pages = []
+        for url in urls:
+            if len(pages) >= 2:
+                break
+            if domain_of(url) != domain or url in have:
+                continue
+            try:
+                pages.append(await self.fetcher.read_page(url))
+            except (FetchError, AttributeError):
+                continue
+        if pages:
+            lead.site = Site(domain=domain, pages=(*lead.site.pages, *pages))
+            lead.entry["contact_search"] = len(pages)
+
+    async def enrich_with_model(self, provider: Any) -> None:
+        """For saved organisations whose pages gave code no email or phone: one batched model call over their
+        fetched text. Every value it returns is checked against the page by code before it is kept."""
+        todo = []
+        for lead in self.leads:
+            row_id = lead.entry.get("company_id")
+            if not (row_id and lead.site and lead.entry.get("outcome") == "saved"):
+                continue
+            row = self.session.get(m.CompanyFound, row_id)
+            fields = ((row.extra or {}).get("fields") or {}) if row else {}
+            if row and row.source == "web" and not (fields.get("email", {}).get("value") or fields.get("phone", {}).get("value")):
+                todo.append((lead, row))
+        if not todo or provider is None:
+            return
+        found = await model_contacts.extract_batch(provider, [lead.site for lead, _ in todo][:MODEL_BATCH])
+        for lead, row in todo[:MODEL_BATCH]:
+            hits = found.get(lead.site.domain)
+            if not hits:
+                continue
+            emails = sorted((h for h in hits if h.kind == "email"), key=lambda h: not h.role)
+            phones = [h for h in hits if h.kind == "phone"]
+            evidence = dict(row.extra)
+            fields = dict(evidence["fields"])
+            for name, group in (("email", emails), ("phone", phones)):
+                if group:
+                    top = group[0]
+                    fields[name] = {"status": verify.VERIFIED, "value": top.value, "source_url": top.source_url,
+                                    "method": top.method, "snippet": top.snippet}
+            evidence["fields"] = fields
+            evidence["contacts"] = {"emails": [h.evidence() for h in emails], "phones": [h.evidence() for h in phones]}
+            row.extra = evidence
+            if phones:
+                row.phone = phones[0].value[:32]
+            lead.entry["contact_method"] = "model"
+            self.session.commit()
 
     # --- step 3 ---
 
@@ -462,6 +579,37 @@ class _Organisations:
         return False
 
 
+# Runs whose owner pressed "Stop and use what's found". The agent is one process, so this is enough.
+STOP_REQUESTS: set[int] = set()
+_DONE = object()
+
+
+@dataclass
+class _Live:
+    """Timing and reasons of the run in progress, for the card and the chat."""
+
+    max_seconds: float
+    started: float = field(default_factory=time.monotonic)
+    first_row_at: float | None = None
+    reason: str | None = None  # enough, time_limit, stopped
+    offered: dict[str, int] = field(default_factory=dict)  # candidates each source has given so far
+    failed: dict[str, str] = field(default_factory=dict)
+
+
+def _why_nothing(search: Any, failures: list[tuple[str, Exception]], out: "_Organisations") -> str:
+    """The reasons nothing was found, from what really happened: never a guess."""
+    parts = []
+    engines = search.sources() if search is not None and hasattr(search, "sources") else []
+    bad = [f"{e['engine']} ({e['reason']})" for e in engines if e["state"] in ("skipped", "failing") and e["reason"]]
+    if bad:
+        parts.append("Search engines not answering: " + ", ".join(bad) + ".")
+    if out.report["found"] and not out.saved:
+        parts.append(f"{len(out.report['found'])} websites were checked and none could be confirmed as the kind asked for.")
+    elif not out.report["found"] and not failures:
+        parts.append("The sources returned no results for this search.")
+    return (" " + " ".join(parts)) if parts else ""
+
+
 def _sources(
     settings: Settings, city: str | None, brief: SearchBrief, budget: Budget,
     search: Search | None, places: OpenStreetMap | None, wikidata: WikidataPlaces | None = None,
@@ -476,14 +624,14 @@ def _sources(
         found.append(MapSource(wikidata, general.terms(brief.what), budget.spend, "wikidata"))
     # A web search cannot show how far away something is, so it must not answer a distance search.
     if search and city and web.searxng_enabled and web.websites_enabled and not brief.radius_km:
-        found.append(SearchSource(search, queries(city, brief), budget.spend, web.max_searches_per_run))
+        found.append(SearchSource(search, queries(city, brief), budget.spend, web.max_searches_per_run, web.search_concurrency))
     return found
 
 
 async def _discover_organisations(
     session: Session, run: m.ResearchRun, settings: Settings, city: str | None, redis: Redis, prefix: str,
     search: Search | None, fetcher: Fetcher, brief: SearchBrief, places: OpenStreetMap | None,
-    wikidata: WikidataPlaces | None = None,
+    wikidata: WikidataPlaces | None = None, contact_model: Any = None,
 ) -> str | None:
     limit = min(brief.limit or settings.web.max_companies_per_run, MAX_ORGANISATIONS_PER_RUN)
     budget = Budget(session, settings, run)
@@ -493,45 +641,110 @@ async def _discover_organisations(
         raise pipeline.TooManyFailures(f"This search needs {need}, which is switched off. Nothing was made up.")
 
     out = _Organisations(session, run, settings, city, redis, prefix, fetcher, brief, limit)
+    out.search, out.spend = search, budget.spend
+    web = settings.web
     failures: list[tuple[str, Exception]] = []
     gave = {source.label: 0 for source in sources}
+    state = _Live(web.discover_max_seconds)
 
+    out.phase(discover="running", verify="pending")
     out.step("discover")
-    wanted = min(limit * CANDIDATES_PER_ORGANISATION, MAX_CANDIDATES)
-    leads: list[_Lead] = []
-    active = [(source.label, source.candidates(brief, city, limit)) for source in sources]
-    # One from each in turn, so no single source decides what is found.
-    while active and len(leads) < wanted:
-        for label, candidates in list(active):
-            if len(leads) >= wanted:
-                break
-            try:
-                if lead := out.candidate(label, await anext(candidates)):
-                    leads.append(lead)
-            except StopAsyncIteration:
-                active.remove((label, candidates))
-            except (AdapterError, pipeline.BudgetExceeded) as exc:
-                session.rollback()
-                failures.append((label, exc))
-                active.remove((label, candidates))
-    for _, candidates in active:
-        await candidates.aclose()
+    wanted = min(limit * web.candidate_multiplier, MAX_CANDIDATES)
+    queue: asyncio.Queue = asyncio.Queue()
+    stop = asyncio.Event()
+    accepted = 0
 
-    out.step("websites")
-    for lead in leads:
-        await out.open_website(lead)
+    async def produce(source: DiscoverySource) -> None:
+        try:
+            async for candidate in source.candidates(brief, city, limit):
+                if stop.is_set():
+                    return
+                state.offered[source.label] = state.offered.get(source.label, 0) + 1
+                await queue.put((source.label, candidate))
+        except (AdapterError, pipeline.BudgetExceeded) as exc:
+            failures.append((source.label, exc))
+            state.failed[source.label] = str(exc).rstrip(".")
 
-    out.step("verify")
-    checked = [lead for lead in leads if await out.check(lead)]
+    async def work() -> None:
+        nonlocal accepted
+        while True:
+            item = await queue.get()
+            if item is _DONE:
+                queue.put_nowait(_DONE)  # the next worker must see it too
+                return
+            if stop.is_set() or accepted >= wanted:
+                continue  # enough candidates were taken; what is left is not looked at
+            label, candidate = item
+            lead = out.candidate(label, candidate)
+            if lead is None:
+                continue
+            accepted += 1
+            state.first_row_at = state.first_row_at or time.monotonic()
+            out.phase(verify="running")
+            if run.stage == "discover":
+                out.step("verify")  # the step the run is on: Discover goes on beside it
+            await out.open_website(lead)
+            kept = await out.check(lead)
+            if lead.company and lead.company.type_verified and not (lead.company.emails or lead.company.phones):
+                await out.contact_search(lead)
+                if lead.entry.get("contact_search"):
+                    kept = await out.check(lead)
+            if not kept:
+                continue
+            if out.saved >= limit:
+                lead.entry["outcome"] = "over_limit"
+                continue
+            before = out.saved
+            out.save(lead)
+            gave[lead.source] += out.saved - before
+            out.record()
+            if out.saved >= limit:
+                state.reason = state.reason or "enough"
+                stop.set()  # as many as were asked for: stop looking
 
+    async def finish_discovery(tasks: list[asyncio.Task]) -> None:
+        await asyncio.gather(*tasks, return_exceptions=True)
+        out.phase(discover="done")
+        queue.put_nowait(_DONE)
+
+    async def watch() -> None:
+        while not stop.is_set():
+            await asyncio.sleep(0.25)
+            if run.id in STOP_REQUESTS:
+                state.reason = "stopped"
+                stop.set()
+            elif time.monotonic() - state.started > web.discover_max_seconds:
+                state.reason = "time_limit"
+                stop.set()
+            out.live(state, search, sources, failures)
+
+    producers = [asyncio.create_task(produce(source)) for source in sources]
+    finisher = asyncio.create_task(finish_discovery(producers))
+    workers = [asyncio.create_task(work()) for _ in range(max(1, web.verify_workers))]
+    watcher = asyncio.create_task(watch())
+    everyone = asyncio.gather(*workers)
+    stopped = asyncio.create_task(stop.wait())
+    try:
+        await asyncio.wait({everyone, stopped}, return_when=asyncio.FIRST_COMPLETED)
+        if not everyone.done():
+            for task in producers:
+                task.cancel()
+            try:  # organisations already being verified get a short grace to finish
+                await asyncio.wait_for(asyncio.shield(everyone), web.verify_grace_seconds)
+            except TimeoutError:
+                pass
+        if everyone.done() and not everyone.cancelled() and everyone.exception() is not None:
+            raise everyone.exception()  # a real failure in a worker is the run's failure, not a quiet gap
+    finally:
+        stop.set()
+        for task in (watcher, stopped, finisher, *producers, *workers):
+            task.cancel()
+        await asyncio.gather(watcher, stopped, finisher, *producers, *workers, return_exceptions=True)
+        STOP_REQUESTS.discard(run.id)
+    out.phase(discover="done", verify="done")
+    out.live(state, search, sources, failures)
     out.step("dedupe")
-    for lead in checked:
-        if out.saved >= limit:
-            lead.entry["outcome"] = "over_limit"
-            continue
-        before = out.saved
-        out.save(lead)
-        gave[lead.source] += out.saved - before
+    await out.enrich_with_model(contact_model)
 
     out.step("prepare")
     notes = [f"{label} was unavailable: {str(exc).rstrip('.')}." for label, exc in failures]
@@ -542,8 +755,13 @@ async def _discover_organisations(
         raise pipeline.TooManyFailures(" ".join([*notes, "Nothing was made up to fill the gap."]))
 
     where = f" in {city}" if city else " on those websites"
+    if state.reason == "time_limit":
+        notes.insert(0, f"Stopped after {web.discover_max_seconds:g} s, the time limit for finding organisations. What was found is kept.")
+    elif state.reason == "stopped":
+        notes.insert(0, "Stopped at your request. What was found is kept.")
     if not out.saved:
-        notes.insert(0, f"No new organisations matching '{brief.what}' could be confirmed{where}.")
+        why = _why_nothing(search, failures, out)
+        notes.insert(0, f"No new organisations matching '{brief.what}' could be confirmed{where}.{why}")
     elif brief.limit and out.saved < limit:
         notes.insert(0, f"Found {out.saved} of the {limit} asked for. The free sources may not list every one.")
     elif places and not brief.limit:
@@ -653,9 +871,8 @@ async def execute_web_run(
     engine: Engine, run_id: int, settings: Settings, city: str | None, redis: Redis,
     search: Search, fetcher: Fetcher, extractor: Extractor, prefix: str = "cargoflow",
     brief: SearchBrief | None = None, places: OpenStreetMap | None = None,
-    wikidata: WikidataPlaces | None = None,
+    wikidata: WikidataPlaces | None = None, contact_model: Any = None,
 ) -> None:
-    bus = EventBus(redis, SERVICE_NAME, prefix=prefix)
     with Session(engine) as session:
         run = session.get_one(m.ResearchRun, run_id)
         status, alert = "completed", None
@@ -668,7 +885,7 @@ async def execute_web_run(
             )
             if brief:
                 alert = await _discover_organisations(
-                    session, run, settings, city, redis, prefix, search, fetcher, brief, places, wikidata
+                    session, run, settings, city, redis, prefix, search, fetcher, brief, places, wikidata, contact_model
                 )
             else:
                 alert = await _discover(session, run, settings, city, redis, prefix, search, fetcher, extractor)
@@ -684,11 +901,11 @@ async def execute_web_run(
             log.exception("web research run failed", extra={"run_id": run_id})
 
         try:
-            published = await pipeline.publish_pending(session, bus)
-            await pipeline.audit(redis, prefix, "run_finished", run_id=run_id, status=status, published=published)
+            # Nothing is sent to Outreach here. A person approves each result first (see handoff.py).
+            await pipeline.audit(redis, prefix, "run_finished", run_id=run_id, status=status)
         except Exception:
             session.rollback()
-            status, alert = "failed", "Events or the audit log could not be written. See the logs."
-            log.exception("could not publish research events", extra={"run_id": run_id})
+            status, alert = "failed", "The audit log could not be written. See the logs."
+            log.exception("could not write the audit log", extra={"run_id": run_id})
         run.status, run.alert, run.finished_at = status, alert, utcnow()
         session.commit()
