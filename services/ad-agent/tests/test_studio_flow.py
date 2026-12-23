@@ -187,7 +187,14 @@ def test_reject_keeps_the_reason(client: TestClient) -> None:
     assert post(client, vid, "facebook").status_code == 409
 
 
-@pytest.mark.parametrize("platform", [p for p in data.platforms()["platforms"] if p != "google_business"])
+@pytest.fixture(autouse=True)
+def _fresh_google_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.social import google_business
+
+    monkeypatch.setattr(adapters, "_google", google_business.GoogleBusinessAdapter())  # it remembers versions it sent
+
+
+@pytest.mark.parametrize("platform", list(data.platforms()["platforms"]))
 def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: TestClient, caplog, monkeypatch, platform) -> None:
     def no_network(*args, **kwargs):
         raise AssertionError("an adapter tried to use the network")
@@ -202,9 +209,23 @@ def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: Test
     assert row["payload"]["version_id"] == vid and "nothing posted" in caplog.text
 
 
-def test_google_business_is_blocked_while_the_account_is_not_verified(client: TestClient) -> None:
+def test_google_business_dry_run_is_accepted_while_the_account_is_not_verified(client: TestClient, caplog) -> None:
+    with caplog.at_level(logging.INFO, logger="social.dryrun"):
+        row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert (row["status"], row["link"]) == ("dry_run", None)
+    assert "nothing posted" in caplog.text and "not_verified" in caplog.text
+
+
+def test_google_business_is_blocked_again_when_the_unverified_allowance_is_off(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(adapters, "GOOGLE_UNVERIFIED_DRY_RUN", False)
     row = version(post(client, approved(client), "google_business").json())["posts"][0]
     assert row["status"] == "failed" and "not verified" in row["error"]
+
+
+def test_the_unverified_allowance_never_applies_outside_dry_run(monkeypatch) -> None:
+    monkeypatch.setattr(adapters, "DRY_RUN", False)
+    with pytest.raises(RuntimeError, match="not verified"):
+        adapters.get_adapter("google_business")._post_google({"version_id": 1, "text": "x"})
 
 
 def test_google_business_once_verified_only_logs(client: TestClient, caplog, monkeypatch) -> None:

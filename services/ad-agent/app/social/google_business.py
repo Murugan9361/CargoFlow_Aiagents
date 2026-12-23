@@ -34,15 +34,20 @@ class GoogleBusinessAdapter:
         self.account = account or get_account()
         self._posted: set[int] = set()
 
-    def post(self, version_id: int, version_status: str, text: str) -> str:
-        """Returns "dry_run" or "blocked". Raises ValueError for an unapproved version or one already posted."""
+    def post(self, version_id: int, version_status: str, text: str, *, allow_unverified_dry_run: bool = False) -> str:
+        """Returns "dry_run" or "blocked". Raises ValueError for an unapproved version or one already posted.
+
+        An account that is not verified is "blocked", unless the caller says a dry run is fine. Even then
+        nothing is published: this method only ever logs.
+        """
         if version_status != "approved":
             raise ValueError("Only approved versions can be posted")
-        if self.account["status"] != "verified":
+        if self.account["status"] != "verified" and not allow_unverified_dry_run:
             return "blocked"
         if version_id in self._posted:
             raise ValueError("This version was already posted")
         log.info("dry run, nothing posted: %s", json.dumps(
-            {"platform": PLATFORM, "account_id": self.account["account_id"], "version_id": version_id, "text": text}, ensure_ascii=False))
+            {"platform": PLATFORM, "account_id": self.account["account_id"], "account_status": self.account["status"],
+             "version_id": version_id, "text": text}, ensure_ascii=False))
         self._posted.add(version_id)
         return "dry_run"

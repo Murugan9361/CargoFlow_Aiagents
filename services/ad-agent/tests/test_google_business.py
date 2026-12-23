@@ -36,6 +36,18 @@ def test_not_verified_is_blocked() -> None:
     assert adapter.post(1, "approved", "Hello") == "blocked"
 
 
+def test_unverified_can_be_allowed_as_a_dry_run_that_only_logs(caplog) -> None:
+    adapter = gb.GoogleBusinessAdapter()
+    with caplog.at_level(logging.INFO, logger="social.dryrun"):
+        assert adapter.post(1, "approved", "Hello", allow_unverified_dry_run=True) == "dry_run"
+    assert "nothing posted" in caplog.text and "not_verified" in caplog.text
+
+
+def test_allowing_unverified_does_not_let_an_unapproved_draft_through() -> None:
+    with pytest.raises(ValueError, match="approved"):
+        gb.GoogleBusinessAdapter().post(1, "draft", "Hello", allow_unverified_dry_run=True)
+
+
 def test_verified_in_dry_run_only_logs(caplog) -> None:
     adapter = gb.GoogleBusinessAdapter(VERIFIED)
     with caplog.at_level(logging.INFO, logger="social.dryrun"):
