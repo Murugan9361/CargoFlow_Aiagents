@@ -4,11 +4,7 @@ export const STEPS = [
   { id: 'text', name: 'Build AD text' },
   { id: 'poster', name: 'Poster and Preview' },
   { id: 'approved', name: 'Approved version' },
-  {
-    id: 'accounts',
-    name: 'Accounts',
-    planned: 'Connect the social media accounts your ads will go out from.',
-  },
+  { id: 'accounts', name: 'Accounts' },
   { id: 'post', name: 'Post', planned: 'Send an approved ad to your connected accounts.' },
   { id: 'leads', name: 'Collect leads', planned: 'See the people who replied to your ads.' },
   {

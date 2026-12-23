@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gateway } from '../api/client'
-import type { Ad, Options } from '../api/studio'
+import type { Account, Ad, Options } from '../api/studio'
 import { AdWorkspace } from '../components/studio/AdWorkspace'
 
 const copy = (language: string) => ({
@@ -41,6 +41,17 @@ const ad: Ad = {
   ],
 }
 
+const googleAccount: Account = {
+  platform: 'google_business_profile',
+  label: 'Google Business Profile',
+  name: 'Ad Agent Demo (temporary)',
+  account_id: 'PENDING',
+  owner_email: 'PENDING',
+  status: 'not_verified',
+  credentials_set: false,
+  missing: ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET'],
+}
+
 const options: Options = {
   ui: {
     saved_ads: 'Ads',
@@ -61,6 +72,7 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
       if (path.includes('/options')) return Promise.resolve(options as never)
       if (path.includes('/poster')) return Promise.resolve({ svg: '<svg/>' } as never)
+      if (path.includes('/accounts')) return Promise.resolve([googleAccount] as never)
       return Promise.resolve([ad] as never)
     })
   })
@@ -185,6 +197,17 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     expect(within(left).getByText(/planned and not built yet/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('lists the Google account on the Accounts screen, not verified yet, with no secret shown', async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }))
+    const card = await screen.findByRole('region', { name: 'Google Business Profile' })
+    expect(within(card).getByText('Ad Agent Demo (temporary)')).toBeTruthy()
+    expect(within(card).getByText('Not verified')).toBeTruthy()
+    expect(within(card).getByText('Not added yet')).toBeTruthy()
+    expect(within(card).getByText(/GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET/)).toBeTruthy()
+    expect(screen.queryByText(/planned and not built yet/)).toBeNull()
   })
 
   it('makes an ad from the form, then shows its text', async () => {

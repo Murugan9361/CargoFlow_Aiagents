@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { useStudioAction, type Ad, type Language, type Options } from '../../api/studio'
+import { useAccounts, useStudioAction, type Ad, type Language, type Options } from '../../api/studio'
 import { Segmented } from '../Segmented'
-import { Empty } from '../States'
+import { Empty, ErrorState, Loading } from '../States'
 import { STEPS, type StepId } from './AdSteps'
 import { Poster } from './Poster'
 import { Review, Status } from './Review'
@@ -39,6 +39,7 @@ export function AdPanel({
   let body
   if ('planned' in info) body = <Empty>{info.planned} This is planned and not built yet.</Empty>
   else if (step === 'generate') body = <Generate options={options} onMade={(id) => show(id, 'text')} />
+  else if (step === 'accounts') body = <Accounts note={ui.dry_run_note} />
   else if (!ad || !version || !shown) body = <Empty>No ads yet. Make one with Generate AD.</Empty>
   else if (step === 'dashboard') {
     const count = (status: string) => ads.filter((a) => a.versions[0]?.status === status).length
@@ -128,6 +129,47 @@ export function AdPanel({
       <h2 className="ad-panel-title">{info.name}</h2>
       {body}
     </div>
+  )
+}
+
+const VERIFICATION = { verified: 'Verified', not_verified: 'Not verified' } as const
+
+/** The social accounts the ads will go out from. Nothing secret is shown, only whether it is added. */
+function Accounts({ note }: { note?: string }) {
+  const accounts = useAccounts()
+  if (accounts.isError) return <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
+  if (!accounts.data) return <Loading />
+  if (accounts.data.length === 0) return <Empty>No account is added yet.</Empty>
+  return (
+    <>
+      {note && <p className="small mut">{note}</p>}
+      {accounts.data.map((a) => (
+        <section key={a.platform} className="card stack" aria-label={a.label}>
+          <div className="filters">
+            <b>{a.label}</b>
+            <span className={`pill${a.status === 'verified' ? '' : ' warn'}`}>{VERIFICATION[a.status]}</span>
+          </div>
+          <dl className="studio-brief">
+            {[
+              ['Account name', a.name],
+              ['Account ID', a.account_id],
+              ['Owner email', a.owner_email],
+              ['Google sign-in details', a.credentials_set ? 'Added' : 'Not added yet'],
+            ].map(([name, value]) => (
+              <div key={name}>
+                <dt className="small mut">{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {!a.credentials_set && (
+            <p className="small mut">
+              To finish connecting, add {a.missing.join(' and ')} to infra/.env, then verify the account with Google.
+            </p>
+          )}
+        </section>
+      ))}
+    </>
   )
 }
 

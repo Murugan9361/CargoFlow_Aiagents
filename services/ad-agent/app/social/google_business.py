@@ -29,6 +29,13 @@ def connect() -> dict[str, Any]:
     return {"connected": not missing, "missing": missing}
 
 
+def accounts() -> list[dict[str, Any]]:
+    """The registered accounts for the Accounts screen. Credentials are only reported as added or missing, never returned."""
+    found = connect()
+    return [{**account, "label": "Google Business Profile", "credentials_set": found["connected"], "missing": found["missing"]}
+            for account in json.loads(REGISTRY.read_text("utf-8"))["accounts"]]
+
+
 class GoogleBusinessAdapter:
     def __init__(self, account: dict[str, Any] | None = None) -> None:
         self.account = account or get_account()

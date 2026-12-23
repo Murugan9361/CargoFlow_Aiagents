@@ -31,6 +31,19 @@ def test_connect_never_exposes_the_secret_values(monkeypatch: pytest.MonkeyPatch
     assert "xyz" not in str(result)
 
 
+def test_the_accounts_list_shows_status_and_whether_credentials_are_added(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in gb.SECRETS:
+        monkeypatch.delenv(name, raising=False)
+    [account] = gb.accounts()
+    assert (account["label"], account["status"], account["credentials_set"]) == ("Google Business Profile", "not_verified", False)
+    assert account["missing"] == list(gb.SECRETS)
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_ID", "id-value-xyz")
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_SECRET", "secret-value-xyz")
+    [account] = gb.accounts()
+    assert account["credentials_set"] is True and account["missing"] == []
+    assert "xyz" not in str(account)
+
+
 def test_not_verified_is_blocked() -> None:
     adapter = gb.GoogleBusinessAdapter()
     assert adapter.post(1, "approved", "Hello") == "blocked"

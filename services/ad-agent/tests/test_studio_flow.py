@@ -238,6 +238,16 @@ def test_google_business_once_verified_only_logs(client: TestClient, caplog, mon
     assert (row["status"], row["link"]) == ("dry_run", None) and "nothing posted" in caplog.text
 
 
+def test_the_accounts_endpoint_lists_google_without_any_secret(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_ID", "id-value-xyz")
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_SECRET", "secret-value-xyz")
+    response = client.get("/studio/accounts", headers=ANN)
+    assert response.status_code == 200
+    [account] = response.json()
+    assert (account["platform"], account["status"], account["credentials_set"]) == ("google_business_profile", "not_verified", True)
+    assert "xyz" not in response.text
+
+
 def test_duplicate_posts_are_blocked(client: TestClient) -> None:
     vid = approved(client)
     assert post(client, vid, "facebook").status_code == 200

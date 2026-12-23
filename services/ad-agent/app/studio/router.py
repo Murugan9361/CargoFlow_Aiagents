@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from app.catalog import load_catalog
 from app.models import AdDraft
 from app.social import adapters
+from app.social import google_business
 from app.studio import ai, chat, creative, data, photos, poster, service, wording
 from app.studio import models as m
 
@@ -124,6 +125,12 @@ def options(language: Language = "english") -> dict[str, Any]:
                       for k, v in rules["platforms"].items()],
         "dry_run": adapters.DRY_RUN,
     }
+
+
+@router.get("/accounts")
+def accounts(w: Who = Depends(who)) -> list[dict[str, Any]]:
+    """The social accounts added to the Ad Agent, with their verification status. No secret is ever returned."""
+    return google_business.accounts()
 
 
 @router.get("/ads")
