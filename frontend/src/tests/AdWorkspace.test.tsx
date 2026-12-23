@@ -48,8 +48,25 @@ const googleAccount: Account = {
   account_id: 'PENDING',
   owner_email: 'PENDING',
   status: 'not_verified',
+  connected: false,
   credentials_set: false,
   missing: ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET'],
+  details: {},
+  note: 'To finish connecting, add GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET to infra/.env, then verify the account with Google.',
+}
+
+const instagramAccount: Account = {
+  platform: 'instagram',
+  label: 'Instagram',
+  name: 'AD_Agent',
+  account_id: 'PENDING',
+  owner_email: 'PENDING',
+  status: 'not_verified',
+  connected: false,
+  credentials_set: false,
+  missing: ['META_APP_ID', 'META_APP_SECRET'],
+  details: { Username: 'ad_agent_demo', 'Linked Facebook Page': 'AD.Agent' },
+  note: 'To finish connecting, add META_APP_ID and META_APP_SECRET to infra/.env, then verify the account with Meta.',
 }
 
 const options: Options = {
@@ -72,7 +89,7 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
       if (path.includes('/options')) return Promise.resolve(options as never)
       if (path.includes('/poster')) return Promise.resolve({ svg: '<svg/>' } as never)
-      if (path.includes('/accounts')) return Promise.resolve([googleAccount] as never)
+      if (path.includes('/accounts')) return Promise.resolve([googleAccount, instagramAccount] as never)
       return Promise.resolve([ad] as never)
     })
   })
@@ -199,15 +216,35 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('lists the Google account on the Accounts screen, not verified yet, with no secret shown', async () => {
+  it('lists each account on the Accounts screen as not connected and not verified, with no secret shown', async () => {
     show()
     fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }))
-    const card = await screen.findByRole('region', { name: 'Google Business Profile' })
-    expect(within(card).getByText('Ad Agent Demo (temporary)')).toBeTruthy()
-    expect(within(card).getByText('Not verified')).toBeTruthy()
-    expect(within(card).getByText('Not added yet')).toBeTruthy()
-    expect(within(card).getByText(/GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET/)).toBeTruthy()
+    const google = await screen.findByRole('region', { name: 'Google Business Profile' })
+    expect(within(google).getByText('Ad Agent Demo (temporary)')).toBeTruthy()
+    expect(within(google).getByText('Not connected')).toBeTruthy()
+    expect(within(google).getByText('Not verified')).toBeTruthy()
+    expect(within(google).getByText('Not added yet')).toBeTruthy()
+    expect(within(google).getByText(/GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET/)).toBeTruthy()
+    const instagram = screen.getByRole('region', { name: 'Instagram' })
+    expect(within(instagram).getByText('AD_Agent')).toBeTruthy()
+    expect(within(instagram).getByText('ad_agent_demo')).toBeTruthy()
+    expect(within(instagram).getByText('AD.Agent')).toBeTruthy()
+    expect(within(instagram).getByText('Not connected')).toBeTruthy()
     expect(screen.queryByText(/planned and not built yet/)).toBeNull()
+  })
+
+  it('shows an account as Connected once its credentials are added', async () => {
+    vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
+      if (path.includes('/options')) return Promise.resolve(options as never)
+      if (path.includes('/accounts'))
+        return Promise.resolve([{ ...instagramAccount, connected: true, credentials_set: true, missing: [], note: null }] as never)
+      return Promise.resolve([ad] as never)
+    })
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }))
+    const card = await screen.findByRole('region', { name: 'Instagram' })
+    expect(within(card).getByText('Connected')).toBeTruthy()
+    expect(within(card).getByText('Added')).toBeTruthy()
   })
 
   it('makes an ad from the form, then shows its text', async () => {

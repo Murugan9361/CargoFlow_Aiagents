@@ -66,8 +66,14 @@ export interface Account {
   account_id: string;
   owner_email: string;
   status: "verified" | "not_verified";
+  /** The credentials are added (and, for Instagram, a Facebook Page is linked). */
+  connected: boolean;
   credentials_set: boolean;
   missing: string[];
+  /** Extra rows to show, such as the Instagram username. */
+  details: Record<string, string>;
+  /** What is still to do, or null when nothing is. */
+  note: string | null;
 }
 
 export interface ChatAnswer {

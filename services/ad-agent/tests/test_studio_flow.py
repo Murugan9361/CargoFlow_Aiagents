@@ -243,8 +243,9 @@ def test_the_accounts_endpoint_lists_google_without_any_secret(client: TestClien
     monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_SECRET", "secret-value-xyz")
     response = client.get("/studio/accounts", headers=ANN)
     assert response.status_code == 200
-    [account] = response.json()
-    assert (account["platform"], account["status"], account["credentials_set"]) == ("google_business_profile", "not_verified", True)
+    assert [a["platform"] for a in response.json()] == ["google_business_profile", "meta", "instagram"]
+    google = response.json()[0]
+    assert (google["status"], google["credentials_set"]) == ("not_verified", True)
     assert "xyz" not in response.text
 
 

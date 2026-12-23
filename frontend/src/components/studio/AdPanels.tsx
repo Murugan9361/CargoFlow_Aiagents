@@ -145,28 +145,28 @@ function Accounts({ note }: { note?: string }) {
       {note && <p className="small mut">{note}</p>}
       {accounts.data.map((a) => (
         <section key={a.platform} className="card stack" aria-label={a.label}>
-          <div className="filters">
+          <div className="pills">
             <b>{a.label}</b>
+            <span className={`pill${a.connected ? '' : ' warn'}`}>{a.connected ? 'Connected' : 'Not connected'}</span>
             <span className={`pill${a.status === 'verified' ? '' : ' warn'}`}>{VERIFICATION[a.status]}</span>
           </div>
           <dl className="studio-brief">
-            {[
-              ['Account name', a.name],
-              ['Account ID', a.account_id],
-              ['Owner email', a.owner_email],
-              ['Google sign-in details', a.credentials_set ? 'Added' : 'Not added yet'],
-            ].map(([name, value]) => (
+            {(
+              [
+                ['Account name', a.name],
+                ...Object.entries(a.details),
+                ['Account ID', a.account_id],
+                ['Owner email', a.owner_email],
+                ['Credentials', a.credentials_set ? 'Added' : 'Not added yet'],
+              ] as [string, string][]
+            ).map(([name, value]) => (
               <div key={name}>
                 <dt className="small mut">{name}</dt>
                 <dd>{value}</dd>
               </div>
             ))}
           </dl>
-          {!a.credentials_set && (
-            <p className="small mut">
-              To finish connecting, add {a.missing.join(' and ')} to infra/.env, then verify the account with Google.
-            </p>
-          )}
+          {a.note && <p className="small mut">{a.note}</p>}
         </section>
       ))}
     </>
