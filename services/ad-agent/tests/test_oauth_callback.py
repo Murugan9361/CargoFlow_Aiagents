@@ -43,3 +43,21 @@ def test_the_meta_callback_accepts_a_code_and_returns_the_simple_page() -> None:
 def test_the_meta_callback_also_answers_without_a_code() -> None:
     with TestClient(app) as client:
         assert META_TEXT in client.get("/oauth/meta/callback", params={"error": "access_denied"}).text
+
+
+INSTAGRAM_TEXT = "Instagram: callback received (not verified)"
+
+
+def test_the_instagram_flow_gets_the_instagram_page_on_the_same_route() -> None:
+    with TestClient(app) as client:
+        for state in ("instagram", "Instagram:abc123"):
+            response = client.get("/oauth/meta/callback", params={"code": "AQD-secret-code", "state": state})
+            assert response.status_code == 200 and INSTAGRAM_TEXT in response.text
+            assert "secret-code" not in response.text and "abc123" not in response.text  # neither is echoed
+
+
+def test_another_or_no_state_still_gets_the_meta_page() -> None:
+    with TestClient(app) as client:
+        for params in ({"code": "x"}, {"code": "x", "state": "facebook"}, {"code": "x", "state": ""}):
+            text = client.get("/oauth/meta/callback", params=params).text
+            assert META_TEXT in text and INSTAGRAM_TEXT not in text

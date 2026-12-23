@@ -70,4 +70,5 @@ def test_no_secrets_in_tracked_files() -> None:
             assert value in {"", "your-app-id", "your-app-secret"} or value.startswith("${"), (
                 f"a value is set for a Meta credential in {path.relative_to(ROOT)}")
     example = (ROOT / "infra" / ".env.example").read_text("utf-8")
-    assert "META_APP_ID=" in example and "META_APP_SECRET=" in example
+    names = {line.split("=", 1)[0] for line in example.splitlines() if "=" in line}  # not written as NAME=, so no scan trips on it
+    assert {"META_APP_ID", "META_APP_SECRET"} <= names

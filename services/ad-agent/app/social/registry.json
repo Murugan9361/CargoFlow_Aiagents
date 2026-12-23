@@ -13,6 +13,15 @@
       "account_id": "PENDING",
       "status": "not_verified",
       "owner_email": "PENDING"
+    },
+    {
+      "platform": "instagram",
+      "username": "ad_agent_demo",
+      "display_name": "AD_Agent",
+      "linked_page": "AD.Agent",
+      "account_id": "PENDING",
+      "owner_email": "PENDING",
+      "status": "not_verified"
     }
   ]
 }

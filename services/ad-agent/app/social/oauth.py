@@ -12,6 +12,7 @@ def _page(title: str, text: str) -> str:
 
 PAGE = _page("Google Business Profile", "Google Business Profile: callback received (not verified)")
 META_PAGE = _page("Meta", "Meta: callback received (not verified)")
+INSTAGRAM_PAGE = _page("Instagram", "Instagram: callback received (not verified)")
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
@@ -22,6 +23,11 @@ def google_callback(code: str | None = None) -> HTMLResponse:
 
 
 @router.get("/oauth/meta/callback", response_class=HTMLResponse, include_in_schema=False)
-def meta_callback(code: str | None = None) -> HTMLResponse:
-    """Accepts the `code` Meta sends back and does nothing with it yet."""
-    return HTMLResponse(META_PAGE, headers=HEADERS)
+def meta_callback(code: str | None = None, state: str | None = None) -> HTMLResponse:
+    """Accepts the `code` Meta sends back and does nothing with it yet.
+
+    Facebook and Instagram share this address. A `state` that starts with "instagram" means the Instagram flow
+    sent the user here. The state is only read for that, never stored or shown.
+    """
+    page = INSTAGRAM_PAGE if (state or "").lower().startswith("instagram") else META_PAGE
+    return HTMLResponse(page, headers=HEADERS)
