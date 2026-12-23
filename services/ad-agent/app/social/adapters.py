@@ -9,10 +9,12 @@ import os
 from pathlib import Path
 from typing import Any
 
+from app.social import google_business
 from app.studio import data, safety
 
 log = logging.getLogger("social.dryrun")
 DRY_RUN = True
+_google = google_business.GoogleBusinessAdapter()  # one instance, so it remembers which versions it already sent
 
 
 class Adapter:
@@ -22,6 +24,8 @@ class Adapter:
 
     def connect(self) -> bool:
         """True when a token is configured. The token itself is never returned or logged."""
+        if self.platform == "google_business":
+            return google_business.connect()["connected"]
         name = self.rule["token"]
         if os.environ.get(name):
             return True
@@ -44,7 +48,15 @@ class Adapter:
         """Returns the platform's post id."""
         if not DRY_RUN:
             raise NotImplementedError("Live posting is not built yet")
+        if self.platform == "google_business":
+            return self._post_google(payload)
         log.info("dry run, nothing posted: %s", json.dumps(payload, ensure_ascii=False))
+        return f"dry-run-{self.platform}-{payload['version_id']}"
+
+    def _post_google(self, payload: dict[str, Any]) -> str:
+        """Dry-run only. The posting service has already checked that this is the approved current version."""
+        if _google.post(payload["version_id"], "approved", payload["text"]) == "blocked":
+            raise RuntimeError("Google Business Profile is not verified yet, so nothing was posted")
         return f"dry-run-{self.platform}-{payload['version_id']}"
 
     def get_post_link(self, post_id: str) -> str | None:

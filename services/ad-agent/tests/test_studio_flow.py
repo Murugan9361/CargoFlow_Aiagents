@@ -187,7 +187,7 @@ def test_reject_keeps_the_reason(client: TestClient) -> None:
     assert post(client, vid, "facebook").status_code == 409
 
 
-@pytest.mark.parametrize("platform", list(data.platforms()["platforms"]))
+@pytest.mark.parametrize("platform", [p for p in data.platforms()["platforms"] if p != "google_business"])
 def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: TestClient, caplog, monkeypatch, platform) -> None:
     def no_network(*args, **kwargs):
         raise AssertionError("an adapter tried to use the network")
@@ -200,6 +200,21 @@ def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: Test
     row = version(response.json())["posts"][0]
     assert (row["status"], row["link"]) == ("dry_run", None)
     assert row["payload"]["version_id"] == vid and "nothing posted" in caplog.text
+
+
+def test_google_business_is_blocked_while_the_account_is_not_verified(client: TestClient) -> None:
+    row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert row["status"] == "failed" and "not verified" in row["error"]
+
+
+def test_google_business_once_verified_only_logs(client: TestClient, caplog, monkeypatch) -> None:
+    from app.social import google_business
+
+    monkeypatch.setattr(adapters, "_google", google_business.GoogleBusinessAdapter(
+        {"platform": "google_business_profile", "account_id": "1", "status": "verified", "owner_email": "o@example.com"}))
+    with caplog.at_level(logging.INFO, logger="social.dryrun"):
+        row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert (row["status"], row["link"]) == ("dry_run", None) and "nothing posted" in caplog.text
 
 
 def test_duplicate_posts_are_blocked(client: TestClient) -> None:
