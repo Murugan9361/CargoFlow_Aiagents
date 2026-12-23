@@ -33,7 +33,7 @@ def accounts() -> list[dict[str, Any]]:
     """The registered accounts for the Accounts screen. Credentials are only reported as added or missing, never returned."""
     found = connect()
     return [{**account, "label": "Google Business Profile", "credentials_set": found["connected"], "missing": found["missing"]}
-            for account in json.loads(REGISTRY.read_text("utf-8"))["accounts"]]
+            for account in json.loads(REGISTRY.read_text("utf-8"))["accounts"] if account["platform"] == PLATFORM]
 
 
 class GoogleBusinessAdapter:

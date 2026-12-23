@@ -6,6 +6,13 @@
       "account_id": "PENDING",
       "status": "not_verified",
       "owner_email": "PENDING"
+    },
+    {
+      "platform": "meta",
+      "name": "Meta (Facebook Page and Instagram)",
+      "account_id": "PENDING",
+      "status": "not_verified",
+      "owner_email": "PENDING"
     }
   ]
 }
