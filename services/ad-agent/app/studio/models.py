@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from cargoflow_shared.db import TABLE_ARGS, TimestampMixin
@@ -67,3 +67,20 @@ class StudioPost(_Row, Base):
     link: Mapped[str | None] = mapped_column(String(500))
     error: Mapped[str | None] = mapped_column(String(500))
     payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+
+class StudioConnection(_Row, Base):
+    """A social account the admin has logged in to. The token is encrypted and never returned by the API."""
+
+    __tablename__ = "studio_connections"
+    __table_args__ = (UniqueConstraint("company_id", "platform"), TABLE_ARGS)
+
+    platform: Mapped[str] = mapped_column(String(32))
+    account_id: Mapped[str] = mapped_column(String(64))
+    username: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(128), default="")  # the account's display name
+    avatar_url: Mapped[str] = mapped_column(Text, default="")  # its picture, an https address on Meta's servers
+    page_id: Mapped[str] = mapped_column(String(64))
+    page_name: Mapped[str] = mapped_column(String(128))
+    token: Mapped[str] = mapped_column(Text)  # Fernet, with CARGOFLOW_MASTER_KEY
+    connected_by: Mapped[str] = mapped_column(String(128))

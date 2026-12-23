@@ -54,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router(SERVICE_NAME, {"mysql": database_ready, "redis": redis_ready}))
     app.include_router(auth.router)
     app.include_router(routing.router)
+    app.include_router(routing.public)
 
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(

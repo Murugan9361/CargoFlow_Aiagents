@@ -14,7 +14,8 @@ from app.catalog import load_catalog
 from app.models import AdDraft
 from app.social import adapters
 from app.social import accounts as social_accounts
-from app.studio import ai, chat, creative, data, photos, poster, service, wording
+from app.social import instagram_login
+from app.studio import ai, autopost, chat, creative, data, photos, poster, service, wording
 from app.studio import models as m
 
 router = APIRouter(prefix="/studio", tags=["ad studio"])
@@ -128,9 +129,57 @@ def options(language: Language = "english") -> dict[str, Any]:
 
 
 @router.get("/accounts")
-def accounts(w: Who = Depends(who)) -> list[dict[str, Any]]:
+def accounts(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
     """The social accounts added to the Ad Agent, with their status. No secret is ever returned."""
-    return social_accounts.accounts()
+    return social_accounts.accounts({instagram_login.PLATFORM: instagram_login.public(instagram_login.get(session, w.company))})
+
+
+@router.get("/connect/instagram")
+def instagram_status(session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    """Is the Meta app set up, and is the admin logged in to Instagram? The token is never part of the answer."""
+    return instagram_login.status(session, w.company)
+
+
+class LoginStart(BaseModel):
+    popup: bool = False  # the login runs in a popup window, and the page stays where it is
+
+
+@router.post("/connect/instagram/login")
+def instagram_login_start(body: LoginStart | None = None, w: Who = Depends(who)) -> dict[str, str]:
+    """The Meta login address. The page sends the browser (or a popup window) there."""
+    try:
+        return {"url": instagram_login.login_url(w.company, w.user, popup=bool(body and body.popup))}
+    except instagram_login.LoginError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.delete("/connect/instagram")
+def instagram_disconnect(session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    instagram_login.remove(session, w.company)
+    return instagram_login.status(session, w.company)
+
+
+@router.get("/connect/instagram/ads")
+def instagram_ads(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
+    """The approved ads, each with the caption it would get on Instagram."""
+    return autopost.items(session, w.company)
+
+
+class InstagramPost(BaseModel):
+    caption: str = Field(max_length=10_000)
+    confirm: bool = False  # the page sets this only after the admin has confirmed
+    image: str | None = Field(default=None, max_length=12_000_000)  # the poster as a JPEG (base64), for a real post
+
+
+@router.post("/connect/instagram/ads/{version_id}/post")
+def instagram_post(version_id: int, body: InstagramPost, session: Session = Depends(get_session),
+                   w: Who = Depends(who)) -> dict[str, Any]:
+    """Posts one approved ad with this caption. A dry run (logged, not posted) unless INSTAGRAM_DRY_RUN is false."""
+    if instagram_login.get(session, w.company) is None:
+        raise HTTPException(409, "Log in to Instagram first")
+    if not body.confirm:
+        raise HTTPException(409, "Confirm the post first")
+    return autopost.post_one(session, w.company, version_id, body.caption, body.image)
 
 
 @router.get("/ads")

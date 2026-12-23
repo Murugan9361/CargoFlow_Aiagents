@@ -19,6 +19,9 @@ from app.auth import current_user
 from app.config import PREFIXES
 
 router = APIRouter(dependencies=[Depends(current_user)])
+public = APIRouter()  # the only routes that need no login
+
+_PICTURE = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 
 
 class AgentHealth(BaseModel):
@@ -40,6 +43,24 @@ async def _probe(client: httpx.AsyncClient, prefix: str, base: str) -> AgentHeal
     healthy, ready = await asyncio.gather(ok("/health"), ok("/ready"))
     latency = int((time.perf_counter() - started) * 1000) if healthy else None
     return AgentHealth(service=f"{prefix}-agent", healthy=healthy, ready=ready, latency_ms=latency)
+
+
+@public.api_route("/public/instagram/{name}.jpg", methods=["GET", "HEAD"], include_in_schema=False)
+async def instagram_picture(name: str, request: Request) -> Response:
+    """The picture Instagram fetches while it publishes a post, which has no login to give.
+
+    The ad agent has it for a few minutes only, under a name nobody can guess. Nothing else is public.
+    """
+    if not _PICTURE.match(name):
+        raise HTTPException(404)
+    base = request.app.state.settings.service_urls()["ad"]
+    try:
+        upstream = await request.app.state.http.get(f"{base}/public/instagram/{name}.jpg", timeout=15.0)
+    except httpx.HTTPError:
+        raise HTTPException(503, "ad-agent is unavailable") from None
+    if upstream.status_code != 200:
+        raise HTTPException(404)
+    return Response(upstream.content, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/api/agents/health", response_model=list[AgentHealth], tags=["agents"])

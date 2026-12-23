@@ -5,6 +5,7 @@ import { AdAgent } from './pages/AdAgent'
 import { AdStudio } from './pages/AdStudio'
 import { AgentDashboard } from './pages/AgentDashboard'
 import { Agents } from './pages/Agents'
+import { Connect } from './pages/Connect'
 import { Flow } from './pages/Flow'
 import { Dashboard } from './pages/Dashboard'
 import { LeadDetail } from './pages/LeadDetail'
@@ -44,6 +45,7 @@ export function App() {
         <Route path="/handoffs" element={<Handoffs />} />
         <Route path="/knowledge-base" element={<KnowledgeBase />} />
         <Route path="/compliance" element={<Compliance />} />
+        <Route path="/connect" element={<Connect />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

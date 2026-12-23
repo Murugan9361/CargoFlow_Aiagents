@@ -64,3 +64,12 @@ def test_a_verified_connected_account_has_no_note(monkeypatch: pytest.MonkeyPatc
     entry = {"platform": "meta", "name": "Meta", "account_id": "1", "owner_email": "o@example.com", "status": "verified"}
     view = social_accounts._view(entry)
     assert (view["connected"], view["note"]) == (True, None)
+
+
+def test_a_login_from_the_connect_page_makes_instagram_connected(no_secrets) -> None:
+    login = {"account_id": "ig9", "username": "ad_agent_demo"}
+    instagram = {a["platform"]: a for a in social_accounts.accounts({"instagram": login})}["instagram"]
+    assert (instagram["connected"], instagram["account_id"]) == (True, "ig9")
+    assert instagram["details"]["Logged in as"] == "@ad_agent_demo"
+    assert instagram["note"] == "Logged in. The account still needs to be verified with Meta."
+    assert by_platform()["meta"]["connected"] is False  # only Instagram is affected

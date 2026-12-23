@@ -17,6 +17,7 @@ from app.config import SERVICE_NAME
 from app.kit import kit
 from app.routers import router
 from app.social.oauth import router as oauth_router
+from app.social.public import router as public_router
 from app.studio import service
 from app.studio.router import router as studio_router
 
@@ -70,3 +71,4 @@ install(kit, app)
 app.include_router(router)
 app.include_router(studio_router)
 app.include_router(oauth_router)
+app.include_router(public_router)

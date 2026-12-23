@@ -201,3 +201,23 @@ def test_shared_key_goes_to_every_agent_and_is_never_returned(auth: dict[str, st
     assert {host for host, path, _ in seen} == {f"{p}-agent" for p in PREFIXES}
     assert all(path == "/agent/secret/shared" for _, path, _ in seen)
     assert bad.status_code == 422 and "zq9x-bad" not in bad.text
+
+
+def test_the_instagram_picture_needs_no_login_and_nothing_else_is_public(client: TestClient) -> None:
+    name, seen = "a" * 43, []
+
+    def picture(request: httpx.Request) -> httpx.Response:
+        seen.append((request.url.host, request.url.path))
+        if request.url.path == f"/public/instagram/{name}.jpg":
+            return httpx.Response(200, content=b"\xff\xd8\xff-picture", headers={"content-type": "image/jpeg"})
+        return httpx.Response(404)
+
+    client.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(picture))
+    found = client.get(f"/public/instagram/{name}.jpg")
+    assert found.status_code == 200 and found.headers["content-type"] == "image/jpeg"
+    assert found.content.startswith(b"\xff\xd8\xff") and found.headers["cache-control"] == "no-store"
+    assert seen == [("ad-agent", f"/public/instagram/{name}.jpg")]
+    assert client.get("/public/instagram/short.jpg").status_code == 404  # a name that cannot be ours never reaches the agent
+    assert client.get(f"/public/instagram/{'b' * 43}.jpg").status_code == 404  # a name the agent does not have
+    assert len(seen) == 2
+    assert client.get("/api/ad/studio/accounts").status_code == 401  # everything else still needs a login

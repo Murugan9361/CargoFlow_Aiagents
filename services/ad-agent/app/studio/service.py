@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AdDraft
-from app.social import adapters
+from app.social import adapters, caption
 from app.studio import data, safety
 from app.studio import models as m
 
@@ -154,52 +154,78 @@ def reject(s: Session, company: str, version_id: int, reason: str) -> m.StudioAd
     return ad
 
 
-def _send(post: m.StudioPost, version: m.StudioVersion, ad: m.StudioAd) -> None:
-    """Posts one row, retrying as configured. The outcome is stored on the row."""
+def _send(s: Session, post: m.StudioPost, version: m.StudioVersion, ad: m.StudioAd, text: str | None = None,
+          image: bytes | None = None) -> None:
+    """Posts one row, retrying as configured. The outcome is stored on the row.
+
+    `text` replaces the usual wording. `image` is the picture as a JPEG, which only a real post needs.
+    """
     if version.status != "approved" or version.number != ad.current_version:
         post.status, post.error = "cancelled", "This version is no longer the approved one"
         return
     adapter = adapters.get_adapter(post.platform)
     language = version.content["languages"][0]
     copy = version.content["best"][language]
-    text = f"{copy['headline']}\n{copy['primary_text']}"
+    usual = f"{copy['headline']}\n{copy['primary_text']}"
+    if post.platform.startswith("instagram"):
+        usual = caption.make(version.content, ad.domain, ad.product)
+    text = text or usual
+    dry = adapters.is_dry_run(post.platform)
     post.attempts = 0
     if problems := adapter.check_limits(version.content["brief"]["poster_type"], text):
         post.status, post.error = "failed", "; ".join(problems)[:500]
         return
-    for _ in range(1 + data.platforms()["retries"]):
+    # A real post is tried once: if the platform had published it before the answer was lost, a second try would post it twice.
+    for _ in range(1 + data.platforms()["retries"] if dry else 1):
         post.attempts += 1
         try:
+            asset = adapter.resize_asset(version.id, language, version.content["brief"]["poster_type"])
             payload = {"version_id": version.id, "company_id": post.company_id, "platform": post.platform,
-                       "language": language, "text": text,
-                       "asset": adapter.resize_asset(version.id, language, version.content["brief"]["poster_type"])}
-            post_id = adapter.post(payload)
+                       "language": language, "text": text, "asset": asset}
+            if dry:
+                post_id = adapter.post(payload)
+            elif image is None:
+                raise RuntimeError("A real Instagram post is made from the Connect page, which draws the picture")
+            else:
+                post_id = adapter.post_live(s, payload, image)
             post.payload, post.link, post.error = payload, adapter.get_post_link(post_id), None
-            post.status, post.posted_at = ("dry_run" if adapters.DRY_RUN else "posted"), now()
+            post.status, post.posted_at = ("dry_run" if dry else "posted"), now()
             return
         except Exception as exc:  # any adapter failure is shown to the user
             post.status, post.error = "failed", str(exc)[:500]
 
 
-def publish(s: Session, company: str, version_id: int, platforms: list[str], when: datetime | None) -> m.StudioAd:
+def _can_send_again(post: m.StudioPost) -> bool:
+    """A failed post can be tried again. So can a dry run, once the platform posts for real."""
+    return post.status == "failed" or (post.status == "dry_run" and not adapters.is_dry_run(post.platform))
+
+
+def publish(s: Session, company: str, version_id: int, platforms: list[str], when: datetime | None, text: str | None = None,
+            image: bytes | None = None) -> m.StudioAd:
+    """Posts now or schedules it. `text` and `image` replace the usual wording and are only for posting now."""
     version, ad = get_version(s, company, version_id)
     if version.status != "approved" or version.number != ad.current_version:
         raise HTTPException(409, "Only the approved current version can be posted")
     if unknown := [p for p in platforms if p not in data.platforms()["platforms"]]:
         raise HTTPException(422, f"Unknown platform: {', '.join(unknown)}")
-    rows = s.scalars(select(m.StudioPost).where(m.StudioPost.company_id == company, m.StudioPost.version_id == version_id))
-    existing = {p.platform: p for p in rows}
-    if done := [p for p in platforms if p in existing and existing[p].status != "failed"]:
-        raise HTTPException(409, f"This version was already sent to: {', '.join(done)}")
     if when is not None and when.tzinfo is not None:
         when = when.astimezone(UTC).replace(tzinfo=None)
+    scheduled = when is not None and when > now()
+    if scheduled and (text is not None or image is not None):
+        raise HTTPException(422, "Your own wording and picture can only be used when posting now")
+    if scheduled and (live := [p for p in platforms if not adapters.is_dry_run(p)]):
+        raise HTTPException(422, f"A real post to {', '.join(live)} cannot be scheduled yet: post it from the Connect page")
+    rows = s.scalars(select(m.StudioPost).where(m.StudioPost.company_id == company, m.StudioPost.version_id == version_id))
+    existing = {p.platform: p for p in rows}
+    if done := [p for p in platforms if p in existing and not _can_send_again(existing[p])]:
+        raise HTTPException(409, f"This version was already sent to: {', '.join(done)}")
     for platform in dict.fromkeys(platforms):
         post = existing.get(platform) or m.StudioPost(company_id=company, version_id=version_id, platform=platform, status="scheduled", attempts=0)
         s.add(post)
-        if when is not None and when > now():
+        if scheduled:
             post.status, post.scheduled_at, post.error = "scheduled", when, None
         else:
-            _send(post, version, ad)
+            _send(s, post, version, ad, text, image)
     s.commit()
     return ad
 
@@ -209,7 +235,7 @@ def send_due(s: Session) -> int:
     due = list(s.scalars(query.with_for_update(skip_locked=True)))
     for post in due:
         version, ad = get_version(s, post.company_id, post.version_id)
-        _send(post, version, ad)
+        _send(s, post, version, ad)
     s.commit()
     return len(due)
 

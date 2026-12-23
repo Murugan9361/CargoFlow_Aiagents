@@ -197,6 +197,9 @@ services:
       GOOGLE_BUSINESS_CLIENT_SECRET: ${GOOGLE_BUSINESS_CLIENT_SECRET:-}
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
+      INSTAGRAM_DRY_RUN: ${INSTAGRAM_DRY_RUN:-true}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      FRONTEND_URL: http://localhost:${FRONTEND_PORT:-5174}
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"  # OpenAI calls hang on IPv6 here; IPv4 answers at once
     volumes:
