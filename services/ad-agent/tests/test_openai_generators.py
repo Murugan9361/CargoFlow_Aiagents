@@ -221,7 +221,7 @@ def test_bad_key_and_no_credit_have_clear_messages(key, monkeypatch):
     serve(monkeypatch, (401, {"error": {"code": "invalid_api_key"}}))
     with pytest.raises(copy_generator.CopyError, match="did not accept the API key"):
         copy_generator.generate_ad_copy("bottle", "adults", "calm")
-    serve(monkeypatch, (429, {"error": {"code": "insufficient_quota"}}))
+    serve(monkeypatch, (429, {"error": {"code": "credit_balance_exhausted"}}))
     with pytest.raises(copy_generator.CopyError, match="no credit"):
         copy_generator.generate_ad_copy("bottle", "adults", "calm")
 

@@ -58,7 +58,7 @@ def post(path: str, body: dict[str, Any], timeout: float = 120.0) -> dict[str, A
         if response.status_code < 400:
             return response.json()
         code, message = _error_parts(response)
-        if response.status_code == 429 and "quota" not in code:
+        if response.status_code == 429 and not any(w in code for w in ("quota", "credit")):
             if attempt < len(BACKOFF):
                 log.warning("OpenAI rate limit, retrying in %ss", BACKOFF[attempt])
                 sleep(BACKOFF[attempt])
@@ -69,7 +69,7 @@ def post(path: str, body: dict[str, Any], timeout: float = 120.0) -> dict[str, A
         if response.status_code in (401, 403):
             raise OpenAIError("OpenAI did not accept the API key, or the key has no access to this model.")
         if response.status_code == 429:
-            raise OpenAIError("The OpenAI account has no credit left (quota).")
+            raise OpenAIError("The OpenAI account has no credit left for this model. Add credit at platform.openai.com/settings/organization/billing.")
         log.error("OpenAI error: HTTP %s %s", response.status_code, code)
         raise OpenAIError(f"OpenAI could not do this (HTTP {response.status_code}{', ' + code if code else ''}).")
     raise RateLimited("OpenAI is busy right now (rate limit). Please wait a minute and try again.")

@@ -13,8 +13,9 @@ load_dotenv()
 SERVICE_NAME = "ad-agent"
 
 # Checked against OpenAI's own model pages (developers.openai.com/api/docs/models and the image
-# generation guide). Override with the environment variable when OpenAI renames them.
-OPENAI_TEXT_MODEL = os.environ.get("OPENAI_TEXT_MODEL") or "gpt-6.3-astra"
+# generation guide). gpt-6-luna is their efficient model; set OPENAI_TEXT_MODEL=gpt-6.3-astra for the flagship.
+# Override with the environment variable when OpenAI renames a model.
+OPENAI_TEXT_MODEL = os.environ.get("OPENAI_TEXT_MODEL") or "gpt-6-luna"
 OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL") or "gpt-image-2.5-flare"
 OPENAI_IMAGE_QUALITY = os.environ.get("OPENAI_IMAGE_QUALITY") or "medium"
 
