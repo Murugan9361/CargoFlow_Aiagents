@@ -71,7 +71,7 @@ export function AdPreview({
             <p lang={lang}>{copy.primary_text}</p>
           </div>
           <div className="adcard-image">
-            <small>Image to be made in Canva</small>
+            <small>Image to be made by AI</small>
             {draft.content.image_brief}
           </div>
           <div className="adcard-foot">

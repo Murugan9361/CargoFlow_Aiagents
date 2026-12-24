@@ -53,6 +53,6 @@ spec = AgentSpec(
             refreshes=["ads"],
         )
     ],
-    tools=["canva_design", "meta_ads", "google_ads"],
+    tools=["ai_image", "meta_ads", "google_ads"],
 )
 kit = AgentKit(spec, Base)

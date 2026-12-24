@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from app import config
+
 log = logging.getLogger(__name__)
 URL = "https://api.openai.com/v1/images/generations"
 PROMPT = (
@@ -53,7 +55,7 @@ async def make(product: str, domain_name: str, variant: int, kit: Any) -> str | 
             return None
         key, _ = await kit.db(kit.resolve_key)
         body = {
-            "model": os.environ.get("OPENAI_IMAGE_MODEL") or "gpt-image-2",
+            "model": config.OPENAI_IMAGE_MODEL,
             "prompt": PROMPT.format(product=product, domain=domain_name),
             "size": "1536x1024",
             "quality": "low",  # as good to look at, and about five times faster

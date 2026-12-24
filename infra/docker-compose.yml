@@ -198,6 +198,9 @@ services:
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
       POST_MODE: ${POST_MODE:-dry_run}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_TEXT_MODEL: ${OPENAI_TEXT_MODEL:-}
+      OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       FRONTEND_URL: http://localhost:${FRONTEND_PORT:-5174}
     sysctls:
@@ -440,6 +443,7 @@ services:
         shared: ../shared
       args:
         USE_MOCKS: ${USE_MOCKS:-true}
+        USE_LIBRARY_PICTURES: ${USE_LIBRARY_PICTURES:-false}
         FRONTEND_GATEWAY_URL: ${FRONTEND_GATEWAY_URL:-http://localhost:8000}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}"
