@@ -157,7 +157,7 @@ export function AdWorkspace() {
                   )
                 })}
                 {!demo && version.status === 'approved' && version === ad.versions[0] && (
-                  <InstagramPost key={`${version.version_id}-${current}`} versionId={version.version_id} language={current} />
+                  <InstagramPost key={`${version.version_id}-${current}`} versionId={version.version_id} language={current} connect />
                 )}
               </>
             ) : (

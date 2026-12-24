@@ -119,15 +119,22 @@ const details = (language: string, more: Partial<InstagramDetails> = {}): Instag
   ...more,
 })
 
-function show(statuses: InstagramStatus | InstagramStatus[], saved: Ad = ad('draft')) {
+function show(statuses: InstagramStatus | InstagramStatus[], saved: Ad = ad('approved')) {
   const queue = [statuses].flat()
+  let now = queue[0]!
   vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
     if (path.includes('/options')) return Promise.resolve(options as never)
     if (path.includes('/poster')) return Promise.resolve({ svg: '<svg/>' } as never)
     if (path.includes('/accounts')) return Promise.resolve([] as never)
     const one = /\/versions\/71\?language=(\w+)/.exec(path)
-    if (one) return Promise.resolve(details(one[1]!) as never)
-    if (path === base) return Promise.resolve((queue.length > 1 ? queue.shift() : queue[0]) as never)
+    if (one)
+      return Promise.resolve(
+        details(one[1]!, { connected: now.connected, account: now.account?.name ?? null }) as never,
+      )
+    if (path === base) {
+      now = (queue.length > 1 ? queue.shift() : queue[0])!
+      return Promise.resolve(now as never)
+    }
     return Promise.resolve([saved] as never)
   })
   render(
@@ -139,12 +146,17 @@ function show(statuses: InstagramStatus | InstagramStatus[], saved: Ad = ad('dra
   )
 }
 
-const chat = () => screen.findByRole('complementary', { name: 'Chat with Ad Agent' })
+const openSaved = async () =>
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Ads' }), { target: { value: '7' } })
+const chat = async () => {
+  await openSaved()
+  return screen.findByRole('region', { name: 'Instagram post' })
+}
 const popupWindow = () => ({ location: { href: '' }, close: vi.fn() })
 const tell = (data: unknown) => fireEvent(window, new MessageEvent('message', { origin: API, data }))
 const button = async () => within(await chat()).findByRole('button', { name: 'Connect Instagram' })
 
-describe('Ad Agent chat: Connect Instagram', { timeout: 15_000 }, () => {
+describe('Ad Agent post area: Connect Instagram', { timeout: 15_000 }, () => {
   beforeEach(() => {
     vi.spyOn(gateway, 'send').mockResolvedValue({ url: 'https://www.facebook.com/dialog' } as never)
   })
@@ -153,7 +165,7 @@ describe('Ad Agent chat: Connect Instagram', { timeout: 15_000 }, () => {
     vi.restoreAllMocks()
   })
 
-  it('opens Meta login in a popup from the chat and says Connected: <name> once it worked', async () => {
+  it('opens Meta login in a popup from the post area and says Connected: <name> once it worked', async () => {
     const popup = popupWindow()
     const open = vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window)
     show([ready, loggedIn])
@@ -167,15 +179,16 @@ describe('Ad Agent chat: Connect Instagram', { timeout: 15_000 }, () => {
     expect(within(await chat()).getByRole('button', { name: 'Connect again' })).toBeTruthy()
   })
 
-  it('shows a clear message in the chat when the account is not a Business or Creator account', async () => {
+  it('shows a clear message when the account is not a Business or Creator account', async () => {
     vi.spyOn(window, 'open').mockReturnValue(popupWindow() as unknown as Window)
     show(ready)
     fireEvent.click(await button())
     await within(await chat()).findByRole('button', { name: 'Waiting for the login…' })
     const message = 'The Facebook Page AD.Agent has no Business or Creator Instagram account linked to it.'
     tell({ type: 'cargoflow:instagram-login', ok: false, message })
-    expect(await within(await chat()).findByText(message)).toBeTruthy()
+    expect((await within(await chat()).findByRole('alert')).textContent).toBe(message)
     expect(within(await chat()).queryByText(/^Connected:/)).toBeNull()
+    expect(within(await chat()).getByRole('button', { name: 'Connect Instagram' })).toBeTruthy()
   })
 
   it('keeps the button off, and says what to add, until the Meta app is set up', async () => {
@@ -190,11 +203,8 @@ describe('Ad Agent left panel: the Instagram post', { timeout: 15_000 }, () => {
     cleanup()
     vi.restoreAllMocks()
   })
-  const openSaved = async () =>
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Ads' }), { target: { value: '7' } })
-
   it('shows the caption, hashtags, link, location and alt text of an approved ad before posting', async () => {
-    show(loggedIn, ad('approved'))
+    show(loggedIn)
     await openSaved()
     const left = screen.getByRole('region', { name: 'Working area' })
     const post = await within(left).findByRole('region', { name: 'Instagram post' })
@@ -216,7 +226,7 @@ describe('Ad Agent left panel: the Instagram post', { timeout: 15_000 }, () => {
   })
 
   it('shows the wording of the language chosen in the chat', async () => {
-    show(loggedIn, ad('approved'))
+    show(loggedIn)
     await openSaved()
     fireEvent.click(await screen.findByRole('button', { name: 'தமிழ்' }))
     const caption = (await screen.findByLabelText('Caption')) as HTMLTextAreaElement
@@ -228,7 +238,7 @@ describe('Ad Agent left panel: the Instagram post', { timeout: 15_000 }, () => {
       .spyOn(gateway, 'send')
       .mockResolvedValue(details('english', { status: 'dry_run', post_id: 'dry-run-1' }) as never)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
-    show(loggedIn, ad('approved'))
+    show(loggedIn)
     await openSaved()
     const post = await screen.findByRole('region', { name: 'Instagram post' })
     const go = await within(post).findByRole('button', { name: 'Post' })

@@ -1,12 +1,10 @@
 /** The Ad Agent's chat: the same panel as every other agent's, asking what it needs before the ad is built. */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useMockMode } from '../../api/ads'
 import { useStudioAction, type ChatAnswer, type Language } from '../../api/studio'
 import { loadSettings, type AgentSettingsView } from '../../chat/api'
 import { uid } from '../../lib/id'
 import { formatIST } from '../../lib/time'
-import { useInstagramPopup } from './useInstagramPopup'
 
 interface Line {
   key: string
@@ -60,14 +58,6 @@ export function AdChat({
   const endRef = useRef<HTMLDivElement>(null)
   const chat = useStudioAction<ChatAnswer>()
   const busy = chat.isPending
-  const demo = useMockMode() // the demo login connects nothing
-  const instagram = useInstagramPopup({
-    enabled: !demo,
-    onConnected: (account) => push('agent', `Connected: ${account.name}`),
-    onFailed: (message) => push('agent', message),
-  })
-  const igStatus = instagram.status.data
-  const igAccount = igStatus?.connected ? igStatus.account : null
 
   useEffect(() => {
     void loadSettings('ad').then(setSettings)
@@ -165,27 +155,6 @@ export function AdChat({
           New chat
         </button>
       </div>
-      {!demo && (
-        <div className="chatconnect" role="group" aria-label="Instagram">
-          {igAccount && !instagram.waiting && <span className="small">Instagram: {igAccount.name}</span>}
-          <button
-            type="button"
-            className="chip"
-            onClick={instagram.logIn}
-            disabled={!igStatus?.configured || instagram.starting || instagram.waiting}
-          >
-            {instagram.waiting ? 'Waiting for the login…' : igAccount ? 'Connect again' : 'Connect Instagram'}
-          </button>
-          {instagram.waiting && (
-            <button type="button" className="chip" onClick={instagram.cancel}>
-              Cancel
-            </button>
-          )}
-          {igStatus && !igStatus.configured && (
-            <small className="mut">Add {igStatus.missing.join(' and ')} to infra/.env first.</small>
-          )}
-        </div>
-      )}
       <div className="chatlog" role="log" aria-live="polite">
         {lines.length === 0 && (
           <p className="mut chatempty">

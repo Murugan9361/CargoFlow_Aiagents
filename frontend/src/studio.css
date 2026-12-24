@@ -187,13 +187,6 @@
   font-size: 8px;
   line-height: 1.5;
 }
-.chatconnect {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-12);
-}
 .ig-details {
   display: grid;
   gap: var(--space-8);

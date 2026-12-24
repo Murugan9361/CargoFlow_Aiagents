@@ -10,6 +10,7 @@ import {
 import type { Language } from '../../api/studio'
 import '../../studio.css'
 import { ErrorState, Loading } from '../States'
+import { useInstagramPopup } from './useInstagramPopup'
 
 const STATUS: Record<PostStatus, string> = {
   waiting: 'Not posted yet',
@@ -24,7 +25,20 @@ const STATUS: Record<PostStatus, string> = {
 /** A post that has been sent, or is being sent, cannot be sent again. */
 const SENT: PostStatus[] = ['scheduled', 'posting', 'dry_run', 'posted']
 
-function Editor({ details, svg, preview }: { details: InstagramDetails; svg?: string; preview?: ReactNode }) {
+function Editor({
+  details,
+  svg,
+  preview,
+  connect,
+}: {
+  details: InstagramDetails
+  svg?: string
+  preview?: ReactNode
+  connect: boolean
+}) {
+  // The login runs in a popup window: the admin types their own details into Meta's page, never into this app.
+  const instagram = useInstagramPopup({ enabled: connect })
+  const setup = instagram.status.data
   const [text, setText] = useState(details.caption)
   const [drawError, setDrawError] = useState<string | null>(null)
   const post = useInstagramPost()
@@ -153,13 +167,43 @@ function Editor({ details, svg, preview }: { details: InstagramDetails; svg?: st
       )}
       {!d.connected && !sent && (
         <p className="small" role="status">
-          Instagram is not connected. Log in first with the Connect Instagram button in the chat.
+          Instagram is not connected. Log in first with the Connect Instagram button below.
         </p>
       )}
       {failure === EXPIRED && <p className="small">Log in to Instagram again, then press Try again.</p>}
       {d.live_problems.length > 0 && !sent && (
         <p className="small" role="alert">
           Real posting is on, but it cannot work yet: {d.live_problems.join('; ')}.
+        </p>
+      )}
+      {connect && !sent && (
+        <div className="pills">
+          {d.connected && <span className="small">Connected: {d.account}</span>}
+          <button
+            type="button"
+            className="ghost"
+            onClick={instagram.logIn}
+            disabled={!setup?.configured || instagram.starting || instagram.waiting}
+          >
+            {instagram.waiting
+              ? 'Waiting for the login…'
+              : d.connected
+                ? 'Connect again'
+                : 'Connect Instagram'}
+          </button>
+          {instagram.waiting && (
+            <button type="button" className="ghost" onClick={instagram.cancel}>
+              Cancel
+            </button>
+          )}
+          {setup && !setup.configured && (
+            <small className="mut">Add {setup.missing.join(' and ')} to infra/.env first.</small>
+          )}
+        </div>
+      )}
+      {instagram.error && (
+        <p className="banner" role="alert">
+          {instagram.error}
         </p>
       )}
       {!sent && (
@@ -187,11 +231,14 @@ export function InstagramPost({
   language,
   svg,
   preview,
+  connect = false,
 }: {
   versionId: number
   language: Language
   svg?: string
   preview?: ReactNode
+  /** Shows the Connect Instagram button, which logs in in a popup window. */
+  connect?: boolean
 }) {
   const details = useInstagramDetails(versionId, language)
   if (details.isError) return <ErrorState error={details.error} onRetry={() => void details.refetch()} />
@@ -203,6 +250,7 @@ export function InstagramPost({
       details={details.data}
       svg={svg}
       preview={preview}
+      connect={connect}
     />
   )
 }
