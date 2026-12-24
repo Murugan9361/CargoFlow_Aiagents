@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMockMode } from '../../api/ads'
 import { useAds, useOptions, type Language } from '../../api/studio'
 import '../../studio.css'
 import { Segmented } from '../Segmented'
@@ -6,6 +7,7 @@ import { Empty, ErrorState, Loading } from '../States'
 import { AdPanel } from './AdPanels'
 import { AdSteps, type StepId } from './AdSteps'
 import { LiveSteps, usePosterSteps, type StepStatus } from './LiveSteps'
+import { InstagramPost } from './InstagramPost'
 import { Poster } from './Poster'
 import { Publish } from './Publish'
 import { Review, Status } from './Review'
@@ -32,6 +34,7 @@ export function AdWorkspace() {
   const [wanted, setWanted] = useState<Language[] | null>(null)
   /** The menu button that is open; null shows the ad being made. */
   const [step, setStep] = useState<StepId | null>(null)
+  const demo = useMockMode()
   const ads = useAds()
   const picked = ads.data?.find((a) => a.ad_id === adId)
   const shownVersion = picked?.versions.find((v) => v.version_id === versionId) ?? picked?.versions[0]
@@ -153,6 +156,9 @@ export function AdWorkspace() {
                     </div>
                   )
                 })}
+                {!demo && version.status === 'approved' && version === ad.versions[0] && (
+                  <InstagramPost key={`${version.version_id}-${current}`} versionId={version.version_id} language={current} />
+                )}
               </>
             ) : (
               !live &&

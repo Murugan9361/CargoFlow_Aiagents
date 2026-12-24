@@ -3,7 +3,13 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gateway } from '../api/client'
-import { picture, redirect, type InstagramAd, type InstagramStatus } from '../api/connect'
+import {
+  picture,
+  redirect,
+  type InstagramAd,
+  type InstagramDetails,
+  type InstagramStatus,
+} from '../api/connect'
 import { Connect } from '../pages/Connect'
 
 // The whole suite runs in parallel, so a page can take longer than the default second to show.
@@ -27,6 +33,7 @@ const ready: InstagramStatus = {
   username: 'ad_agent_demo',
   linked_page: 'AD.Agent',
   redirect_uri: `${API}/oauth/meta/callback`,
+  post_mode: 'dry_run',
   dry_run: true,
   live_problems: [],
 }
@@ -39,6 +46,7 @@ const loggedIn: InstagramStatus = {
     name: 'AD_Agent',
     avatar_url: 'https://scontent.example/ad_agent_demo.jpg',
     page_name: 'AD.Agent',
+    location: null,
     connected_by: 'admin',
     connected_at: '2026-12-23T10:00:00',
   },
@@ -48,25 +56,56 @@ const waiting: InstagramAd = {
   version_id: 71,
   product: 'Laptops',
   domain: 'electronics',
-  language: 'english',
-  caption: 'Fast air freight\n\n#Laptops',
-  written: 'Fast air freight\n\n#Laptops',
+  languages: ['english', 'tamil'],
   status: 'waiting',
-  link: null,
-  error: null,
 }
 const logged: InstagramAd = { ...waiting, ad_id: 8, version_id: 81, product: 'LED panels', status: 'dry_run' }
+const detailsOf = (
+  ad: InstagramAd,
+  status: InstagramStatus,
+  more: Partial<InstagramDetails>,
+): InstagramDetails => ({
+  ad_id: ad.ad_id,
+  version_id: ad.version_id,
+  product: ad.product,
+  domain: ad.domain,
+  languages: ad.languages,
+  language: 'english',
+  caption: 'Fast air freight\n\nShip it',
+  written: 'Fast air freight\n\nShip it',
+  suffix: '\n\n#Laptops #Electronics #Laptop',
+  hashtags: ['#Laptops', '#Electronics', '#Laptop'],
+  link: null,
+  alt_text: 'Poster for Laptops: Fast air freight',
+  location: null,
+  limit: 2200,
+  connected: status.connected,
+  account: status.account?.name ?? null,
+  dry_run: status.dry_run,
+  live_problems: status.live_problems,
+  status: ad.status,
+  post_id: null,
+  post_link: null,
+  error: null,
+  ...more,
+})
 
 /** Shows the page. `statuses` are what the status request answers in turn (the last one repeats). */
 function show(
   statuses: InstagramStatus | InstagramStatus[],
   ads: InstagramAd[] = [waiting],
   url = '/connect',
+  more: Partial<InstagramDetails> = {},
 ) {
   const queue = [statuses].flat()
   const pending = vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
     if (path === `${base}/ads`) return Promise.resolve(ads as never)
     if (path.includes('/poster?')) return Promise.resolve({ svg: SVG } as never)
+    const one = /\/versions\/(\d+)\?language=/.exec(path)
+    if (one) {
+      const ad = ads.find((a) => a.version_id === Number(one[1]))!
+      return Promise.resolve(detailsOf(ad, [statuses].flat().at(-1)!, more) as never)
+    }
     return Promise.resolve((queue.length > 1 ? queue.shift() : queue[0]) as never)
   })
   render(
@@ -235,60 +274,94 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
 
   const card = async (name = 'Ad 7') => screen.findByRole('listitem', { name }, { timeout: 5000 })
   const caption = async (name = 'Ad 7') =>
-    within(await card(name)).getByLabelText(/Caption for ad/) as HTMLTextAreaElement
+    within(await card(name)).findByLabelText('Caption') as Promise<HTMLTextAreaElement>
   const postButton = async (name = 'Ad 7') => {
     const item = await card(name)
+    await caption(name)
     await waitFor(() =>
-      expect(within(item).getByRole('button', { name: 'Post' }).hasAttribute('disabled')).toBe(false),
+      expect(
+        within(item)
+          .getByRole('button', { name: /^(Post|Try again)$/ })
+          .hasAttribute('disabled'),
+      ).toBe(false),
     )
-    return within(item).getByRole('button', { name: 'Post' })
+    return within(item).getByRole('button', { name: /^(Post|Try again)$/ })
   }
+  const done = (more: Partial<InstagramDetails>) => ({ ...detailsOf(waiting, loggedIn, more) })
 
-  it('shows the poster and an auto-written caption that can be edited', async () => {
+  it('shows the poster, the auto-written caption and every detail of the post', async () => {
     show(loggedIn)
     const box = await caption()
-    expect(box.value).toBe('Fast air freight\n\n#Laptops')
-    expect(within(await card()).getByRole('img', { name: 'Poster for Laptops' })).toBeTruthy()
-    expect(within(await card()).getByText('Waiting')).toBeTruthy()
+    expect(box.value).toBe('Fast air freight\n\nShip it')
+    const item = await card()
+    expect(within(item).getByRole('img', { name: 'Poster for Laptops' })).toBeTruthy()
+    expect(within(item).getByText('Not posted yet')).toBeTruthy()
+    expect(within(item).getByText('#Electronics')).toBeTruthy()
+    expect(within(item).getByText(/None \(the approved ad has no link\)/)).toBeTruthy()
+    expect(within(item).getByText(/None \(the Page has no location/)).toBeTruthy()
+    expect(within(item).getByText('Poster for Laptops: Fast air freight')).toBeTruthy()
+    expect(within(item).getByText('56 / 2200')).toBeTruthy() // the caption, then the hashtags
+  })
+
+  it('lets the caption be edited and put back', async () => {
+    show(loggedIn)
+    const box = await caption()
     fireEvent.change(box, { target: { value: 'My own words' } })
     expect(box.value).toBe('My own words')
     fireEvent.click(within(await card()).getByRole('button', { name: 'Use the written caption' }))
-    expect(box.value).toBe('Fast air freight\n\n#Laptops')
+    expect(box.value).toBe('Fast air freight\n\nShip it')
     expect(within(await card()).queryByRole('button', { name: 'Use the written caption' })).toBeNull()
   })
 
+  it('shows the Pages location, and the link, when there are some', async () => {
+    show(loggedIn, [waiting], '/connect', {
+      location: { id: 'p2', name: 'AD.Agent, Chennai, India' },
+      link: 'https://shop.example/order',
+    })
+    const item = await card()
+    expect(await within(item).findByText('AD.Agent, Chennai, India')).toBeTruthy()
+    expect(within(item).getByText('https://shop.example/order')).toBeTruthy()
+  })
+
   it('asks before it posts, and posts nothing if the admin says no', async () => {
-    const send = vi.spyOn(gateway, 'send').mockResolvedValue({ ...waiting, status: 'dry_run' } as never)
+    const send = vi.spyOn(gateway, 'send').mockResolvedValue(done({ status: 'dry_run' }) as never)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     show(loggedIn)
     fireEvent.click(await postButton())
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(confirm.mock.calls[0][0]).toContain('Laptops')
-    expect(confirm.mock.calls[0][0]).toContain('@ad_agent_demo')
+    expect(confirm.mock.calls[0][0]).toContain('AD_Agent')
     expect(confirm.mock.calls[0][0]).toContain('dry run')
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('sends the caption the admin edited, once they have confirmed', async () => {
-    const send = vi.spyOn(gateway, 'send').mockResolvedValue({ ...waiting, status: 'dry_run' } as never)
+  it('sends the caption the admin edited, in the language shown, once they have confirmed', async () => {
+    const send = vi
+      .spyOn(gateway, 'send')
+      .mockResolvedValue(done({ status: 'dry_run', post_id: 'dry-run-1' }) as never)
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const draw = vi.spyOn(picture, 'jpeg')
     show(loggedIn)
-    fireEvent.change(await caption(), { target: { value: 'Fast air freight\n\nCall us today #Laptops' } })
+    fireEvent.change(await caption(), { target: { value: 'Call us today' } })
     fireEvent.click(await postButton())
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     expect(send).toHaveBeenCalledWith(
       'POST',
-      `${base}/ads/71/post`,
-      { caption: 'Fast air freight\n\nCall us today #Laptops', confirm: true, image: undefined },
+      `${base}/versions/71/post`,
+      { language: 'english', caption: 'Call us today', confirm: true, image: undefined },
       90_000,
     )
     expect(draw).not.toHaveBeenCalled() // a dry run needs no picture
+    expect(await within(await card()).findByText(/Dry run: this post was logged/)).toBeTruthy()
+    expect(within(await card()).queryByRole('button', { name: 'Post' })).toBeNull()
   })
 
   it('shows that a dry run was only logged, and cannot be posted again', async () => {
-    show(loggedIn, [{ ...waiting, status: 'dry_run', caption: 'What was logged' }])
+    show(loggedIn, [{ ...waiting, status: 'dry_run' }], '/connect', {
+      caption: 'What was logged',
+      post_id: 'dry-run-1',
+    })
     const box = await caption()
     expect(box.value).toBe('What was logged')
     expect(box.disabled).toBe(true)
@@ -297,17 +370,20 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
   })
 
   it('draws the poster as a JPEG for a real post and sends it with the caption', async () => {
-    const send = vi.spyOn(gateway, 'send').mockResolvedValue({ ...waiting, status: 'posted' } as never)
+    const live = { ...loggedIn, dry_run: false, post_mode: 'live' as const }
+    const send = vi
+      .spyOn(gateway, 'send')
+      .mockResolvedValue(done({ status: 'posted', post_id: 'm1' }) as never)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const draw = vi.spyOn(picture, 'jpeg').mockResolvedValue('JPEGDATA')
-    show({ ...loggedIn, dry_run: false })
+    show(live)
     fireEvent.click(await postButton())
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
     expect(draw).toHaveBeenCalledWith(SVG)
     expect(send).toHaveBeenCalledWith(
       'POST',
-      `${base}/ads/71/post`,
-      { caption: 'Fast air freight\n\n#Laptops', confirm: true, image: 'JPEGDATA' },
+      `${base}/versions/71/post`,
+      { language: 'english', caption: 'Fast air freight\n\nShip it', confirm: true, image: 'JPEGDATA' },
       90_000,
     )
     expect(confirm.mock.calls[0][0]).toContain('publishes the post to Instagram')
@@ -323,26 +399,36 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
     expect(send).not.toHaveBeenCalled()
   })
 
-  it('shows the link to the post that went out', async () => {
-    show({ ...loggedIn, dry_run: false }, [
-      { ...waiting, status: 'posted', link: 'https://www.instagram.com/p/POSTED/' },
-    ])
-    const link = within(await card()).getByRole('link', { name: 'View the post on Instagram' })
+  it('shows the post id and the link to the post that went out', async () => {
+    show({ ...loggedIn, dry_run: false }, [{ ...waiting, status: 'posted' }], '/connect', {
+      post_id: 'm1',
+      post_link: 'https://www.instagram.com/p/POSTED/',
+    })
+    const link = await within(await card()).findByRole('link', { name: 'View the post on Instagram' })
     expect(link.getAttribute('href')).toBe('https://www.instagram.com/p/POSTED/')
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')).toContain('noopener')
-    expect(within(await card()).getByText('Posted')).toBeTruthy()
+    expect(within(await card()).getByText(/Post ID: m1/)).toBeTruthy()
   })
 
   it('shows the error of a failed post and offers to try again', async () => {
-    show(loggedIn, [
-      { ...waiting, status: 'failed', error: 'Instagram refused the post: The image could not be read' },
-    ])
+    show(loggedIn, [{ ...waiting, status: 'failed' }], '/connect', {
+      error: 'Instagram refused the post: The image could not be read',
+    })
     expect((await within(await card()).findByRole('alert')).textContent).toContain(
       'The image could not be read',
     )
     expect(within(await card()).getByText('Failed')).toBeTruthy()
     expect(within(await card()).getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+
+  it('tells the admin to connect again when the login has expired', async () => {
+    show(loggedIn, [{ ...waiting, status: 'failed' }], '/connect', {
+      error: 'Please connect Instagram again',
+    })
+    expect((await within(await card()).findByRole('alert')).textContent).toBe(
+      'Please connect Instagram again',
+    )
   })
 
   it('shows the reason when the server refuses the caption, and clears it when the caption changes', async () => {
@@ -369,8 +455,8 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
         .getByRole('button', { name: 'Post' })
         .hasAttribute('disabled'),
     ).toBe(true)
-    fireEvent.change(box, { target: { value: 'x'.repeat(2201) } })
-    expect(within(await card()).getByText('2201 / 2200')).toBeTruthy()
+    fireEvent.change(box, { target: { value: 'x'.repeat(2200) } })
+    expect(within(await card()).getByText('2231 / 2200')).toBeTruthy() // the hashtags count, too
     expect(
       within(await card())
         .getByRole('button', { name: 'Post' })
@@ -382,7 +468,7 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
     show({ ...loggedIn, dry_run: false, live_problems: ['PUBLIC_BASE_URL is not set'] })
     const panel = await screen.findByRole('region', { name: 'Instagram account' })
     expect(within(panel).getByRole('alert').textContent).toContain('PUBLIC_BASE_URL is not set')
-    await card()
+    await caption()
     expect(
       within(await card())
         .getByRole('button', { name: 'Post' })
@@ -393,6 +479,7 @@ describe('Connect page: the caption and the post', { timeout: 15_000 }, () => {
   it('says it is a dry run, and when real posting is on', async () => {
     show(loggedIn)
     expect(await screen.findByText(/Dry run: a post is only logged/)).toBeTruthy()
+    expect(screen.getByText(/POST_MODE=live/)).toBeTruthy()
     cleanup()
     show({ ...loggedIn, dry_run: false })
     expect(await screen.findByText(/Real posting is on: a confirmed post is published/)).toBeTruthy()

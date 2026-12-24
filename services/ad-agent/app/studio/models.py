@@ -60,7 +60,7 @@ class StudioPost(_Row, Base):
 
     version_id: Mapped[int] = mapped_column(Integer, index=True)
     platform: Mapped[str] = mapped_column(String(32))
-    status: Mapped[str] = mapped_column(String(16))  # scheduled | dry_run | posted | failed | cancelled
+    status: Mapped[str] = mapped_column(String(16))  # scheduled | posting | dry_run | posted | failed | cancelled
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     scheduled_at: Mapped[datetime | None]
     posted_at: Mapped[datetime | None]
@@ -82,5 +82,7 @@ class StudioConnection(_Row, Base):
     avatar_url: Mapped[str] = mapped_column(Text, default="")  # its picture, an https address on Meta's servers
     page_id: Mapped[str] = mapped_column(String(64))
     page_name: Mapped[str] = mapped_column(String(128))
+    location_id: Mapped[str] = mapped_column(String(64), default="")  # the Page's id, kept only if the Page has a location
+    location_name: Mapped[str] = mapped_column(String(256), default="")  # that location, as text, for the admin to read
     token: Mapped[str] = mapped_column(Text)  # Fernet, with CARGOFLOW_MASTER_KEY
     connected_by: Mapped[str] = mapped_column(String(128))

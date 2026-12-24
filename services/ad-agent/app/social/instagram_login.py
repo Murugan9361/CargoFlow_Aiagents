@@ -2,7 +2,8 @@
 
 The Page token is kept encrypted (CARGOFLOW_MASTER_KEY) and is never returned by the API or written to a log.
 The app secret goes to Meta in a request body, and tokens in a header, so neither is ever in a URL.
-Logging in finds the Instagram account. Posting is separate (instagram_publish) and is a dry run unless switched on.
+Logging in finds the Instagram account, and the Page's location if the Page has one. Posting is separate
+(instagram_publish) and is a dry run unless POST_MODE=live.
 """
 import os
 import secrets
@@ -23,7 +24,8 @@ from app.studio import models as m
 PLATFORM = "instagram"
 DIALOG = "https://www.facebook.com/v21.0/dialog/oauth"
 SCOPES = "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish"
-FIELDS = "id,name,access_token,instagram_business_account{id,username,name,profile_picture_url}"
+FIELDS = "id,name,access_token,location,instagram_business_account{id,username,name,profile_picture_url}"
+ACCOUNT_RULE = "Posting needs a Business or Creator Instagram account that is linked to a Facebook Page"
 STATE_SECONDS = 600
 _states: dict[str, tuple[str, str, bool, float]] = {}
 _lock = threading.Lock()
@@ -90,6 +92,21 @@ def _https(url: Any) -> str:
     return url if isinstance(url, str) and url.startswith("https://") and len(url) <= 2000 else ""
 
 
+def _place(page: dict[str, Any]) -> tuple[str, str]:
+    """(the Page's id, a readable name) when the Page has a location set. Otherwise ("", ""): the post has no location.
+
+    A location is never guessed. The Page must say where it is: a city, a street or a point on the map.
+    """
+    place = page.get("location")
+    if not isinstance(place, dict):
+        return "", ""
+    city, country, street = (str(place.get(key) or "").strip() for key in ("city", "country", "street"))
+    point = place.get("latitude") is not None and place.get("longitude") is not None
+    if not (city or street or point):
+        return "", ""
+    return str(page["id"]), ", ".join(part for part in (str(page["name"]), city, country) if part)[:200]
+
+
 def exchange(code: str) -> dict[str, str]:
     """Trades the code for the Page token, then finds the linked Page and its Instagram account."""
     app_id, secret = os.environ.get("META_APP_ID", "").strip(), os.environ.get("META_APP_SECRET", "").strip()
@@ -105,17 +122,22 @@ def exchange(code: str) -> dict[str, str]:
     register_secret(token)
     pages = _graph("GET", "/me/accounts", params={"fields": FIELDS, "limit": 100}, headers={"Authorization": f"Bearer {token}"}).get("data", [])
     wanted = str(instagram.get_account().get("linked_page") or "").strip()
+    if not pages:
+        raise LoginError(f"This Facebook login manages no Page. {ACCOUNT_RULE}. Log in with the Facebook account that manages the Page {wanted}")
     page = next((p for p in pages if str(p.get("name", "")).casefold() == wanted.casefold()), None)
     if page is None:
-        raise LoginError(f"The Facebook Page {wanted} was not found for this login")
+        raise LoginError(f"The Facebook Page {wanted} was not found for this login. {ACCOUNT_RULE}. Log in with the Facebook account that manages it")
     account = page.get("instagram_business_account")
     if not account or not page.get("access_token"):
-        raise LoginError(f"Instagram is not linked to the Page {page['name']}")
+        raise LoginError(f"The Facebook Page {page['name']} has no Business or Creator Instagram account linked to it. "
+                         "Switch the Instagram account to a Business or Creator account, link it to the Page, then connect again")
     register_secret(page["access_token"])
     username = str(account.get("username", ""))
+    location_id, location_name = _place(page)
     return {"account_id": str(account["id"]), "username": username, "name": str(account.get("name") or username),
             "avatar_url": _https(account.get("profile_picture_url")), "page_id": str(page["id"]),
-            "page_name": str(page["name"]), "token": page["access_token"]}
+            "page_name": str(page["name"]), "token": page["access_token"],
+            "location_id": location_id, "location_name": location_name}
 
 
 def get(s: Session, company: str) -> m.StudioConnection | None:
@@ -130,6 +152,7 @@ def save(s: Session, company: str, user: str, found: dict[str, str]) -> m.Studio
     row = get(s, company) or m.StudioConnection(company_id=company, platform=PLATFORM)
     row.account_id, row.username, row.page_id, row.page_name = found["account_id"], found["username"], found["page_id"], found["page_name"]
     row.name, row.avatar_url = found.get("name") or found["username"], found.get("avatar_url", "")
+    row.location_id, row.location_name = found.get("location_id", ""), found.get("location_name", "")
     row.token, row.connected_by = token, user
     s.add(row)
     s.commit()
@@ -141,7 +164,7 @@ def access_token(row: m.StudioConnection) -> str:
     try:
         return SecretBox.from_env().decrypt(row.token)
     except KeystoreError as exc:
-        raise LoginError(f"The saved Instagram login cannot be read ({exc}). Log in again") from None
+        raise LoginError(graph.EXPIRED) from None  # the saved login cannot be read: the admin has to log in again
 
 
 def remove(s: Session, company: str) -> None:
@@ -155,8 +178,13 @@ def public(row: m.StudioConnection | None) -> dict[str, Any] | None:
     if row is None:
         return None
     return {"account_id": row.account_id, "username": row.username, "name": row.name or row.username,
-            "avatar_url": row.avatar_url or None, "page_name": row.page_name,
+            "avatar_url": row.avatar_url or None, "page_name": row.page_name, "location": location(row),
             "connected_by": row.connected_by, "connected_at": row.updated_at}
+
+
+def location(row: m.StudioConnection | None) -> dict[str, str] | None:
+    """The Page's location, as it was when the admin logged in. None when the Page has none: the post then has no location."""
+    return {"id": row.location_id, "name": row.location_name} if row is not None and row.location_id else None
 
 
 def status(s: Session, company: str) -> dict[str, Any]:
@@ -164,7 +192,8 @@ def status(s: Session, company: str) -> dict[str, Any]:
     row = get(s, company)
     return {"configured": not found["missing"], "missing": found["missing"], "connected": row is not None, "account": public(row),
             "username": account.get("username"), "linked_page": account.get("linked_page"), "redirect_uri": redirect_uri(),
-            "dry_run": dry, "live_problems": [] if dry else instagram_publish.problems()}
+            "post_mode": instagram_publish.post_mode(), "dry_run": dry,
+            "live_problems": [] if dry else instagram_publish.problems()}
 
 
 def complete(s: Session, claimed: Started, code: str | None, error: str | None) -> Outcome:

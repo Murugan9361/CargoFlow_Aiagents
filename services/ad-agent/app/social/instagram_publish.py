@@ -1,10 +1,11 @@
 """Posting one picture to Instagram through the Graph API. Or only logging it: a dry run.
 
-INSTAGRAM_DRY_RUN decides which. It is a dry run unless it says false, 0, no or off, so a missing or odd value never posts.
+POST_MODE decides which. It is a dry run unless it says exactly live, so a missing or odd value never posts.
 
-A real post needs a public address for the picture, because Instagram fetches it from there:
+A real post needs a public https address for the picture, because Instagram fetches it from there:
 PUBLIC_BASE_URL must reach this service (a tunnel such as ngrok is enough). The picture is served from an address
-nobody can guess, and only for a few minutes.
+nobody can guess, and only for a few minutes. Then the post is made in two steps, as the Graph API wants:
+a media container with the picture's address and the caption, and then the publishing of that container.
 """
 import base64
 import ipaddress
@@ -31,8 +32,17 @@ class PublishError(Exception):
     """Why a post failed. The message is safe to show: it never holds a token."""
 
 
+class Unconfirmed(PublishError):
+    """The last step may have worked although Instagram did not say so. It must not be tried again without a look at Instagram."""
+
+
+def post_mode() -> str:
+    """live only when POST_MODE says exactly live (in any case). Anything else, or nothing, is dry_run."""
+    return "live" if os.environ.get("POST_MODE", "").strip().lower() == "live" else "dry_run"
+
+
 def dry_run() -> bool:
-    return os.environ.get("INSTAGRAM_DRY_RUN", "true").strip().lower() not in {"false", "0", "no", "off"}
+    return post_mode() != "live"
 
 
 def public_base() -> str:
@@ -57,6 +67,8 @@ def problems() -> list[str]:
     parsed = urlparse(base)
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return ["PUBLIC_BASE_URL is not a web address"]
+    if parsed.scheme != "https":
+        return ["PUBLIC_BASE_URL must start with https://"]
     if _private(parsed.hostname):
         return ["PUBLIC_BASE_URL must be an address Instagram can reach, not localhost or a private network"]
     return []
@@ -132,10 +144,12 @@ def _wait_until_ready(container: str, headers: dict[str, str]) -> None:
         time.sleep(2)
 
 
-def publish(account_id: str, token: str, jpeg: bytes, caption: str) -> tuple[str, str | None]:
+def publish(account_id: str, token: str, jpeg: bytes, caption: str, alt_text: str | None = None,
+            location_id: str | None = None) -> tuple[str, str | None]:
     """Posts one picture with its caption. Returns (the post's id, its link). The link can be missing.
 
-    Not retried by the caller: once Instagram has published, a second try would post it twice.
+    `alt_text` describes the picture. `location_id` is the Page whose location the post is tagged with: with none, the
+    post has no location. Not retried by the caller: once Instagram has published, a second try would post it twice.
     """
     if found := problems():
         raise PublishError("; ".join(found))
@@ -143,15 +157,24 @@ def publish(account_id: str, token: str, jpeg: bytes, caption: str) -> tuple[str
         raise PublishError("; ".join(found))
     headers = {"Authorization": f"Bearer {token}"}
     name = stage(jpeg)
+    fields = {"image_url": image_url(name), "caption": caption}
+    if alt_text:
+        fields["alt_text"] = alt_text
+    if location_id:
+        fields["location_id"] = location_id
     try:
-        container = _call("POST", f"/{account_id}/media", headers=headers,
-                          data={"image_url": image_url(name), "caption": caption})["id"]
+        container = _call("POST", f"/{account_id}/media", headers=headers, data=fields).get("id")
+        if not container:
+            raise PublishError("Instagram answered without an id")
         _wait_until_ready(container, headers)
-        media = _call("POST", f"/{account_id}/media_publish", headers=headers, data={"creation_id": container})["id"]
-    except KeyError:
-        raise PublishError("Instagram answered without an id") from None
+        published = _call("POST", f"/{account_id}/media_publish", headers=headers, data={"creation_id": container}, lost=Unconfirmed)
+    except Unconfirmed as exc:
+        raise Unconfirmed(f"{exc}. The post may already be on Instagram: look there before posting again") from None
     finally:
         drop(name)
+    media = published.get("id")
+    if not media:
+        raise Unconfirmed("Instagram answered without a post id. The post may already be on Instagram: look there before posting again")
     try:
         link = _call("GET", f"/{media}", headers=headers, params={"fields": "permalink"}).get("permalink")
     except PublishError:

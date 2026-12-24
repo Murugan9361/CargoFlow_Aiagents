@@ -161,25 +161,38 @@ def instagram_disconnect(session: Session = Depends(get_session), w: Who = Depen
 
 @router.get("/connect/instagram/ads")
 def instagram_ads(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
-    """The approved ads, each with the caption it would get on Instagram."""
+    """The ads whose current version is approved, and so can be posted."""
     return autopost.items(session, w.company)
 
 
+@router.get("/connect/instagram/versions/{version_id}")
+def instagram_details(version_id: int, language: str | None = None, session: Session = Depends(get_session),
+                      w: Who = Depends(who)) -> dict[str, Any]:
+    """The caption, hashtags, link, location and alt text an approved version would be posted with, in one language."""
+    return autopost.details(session, w.company, version_id, language)
+
+
 class InstagramPost(BaseModel):
+    language: str | None = None  # the wording to post: one of the ad's languages
     caption: str = Field(max_length=10_000)
     confirm: bool = False  # the page sets this only after the admin has confirmed
     image: str | None = Field(default=None, max_length=12_000_000)  # the poster as a JPEG (base64), for a real post
 
 
-@router.post("/connect/instagram/ads/{version_id}/post")
+@router.post("/connect/instagram/versions/{version_id}/post")
 def instagram_post(version_id: int, body: InstagramPost, session: Session = Depends(get_session),
                    w: Who = Depends(who)) -> dict[str, Any]:
-    """Posts one approved ad with this caption. A dry run (logged, not posted) unless INSTAGRAM_DRY_RUN is false."""
-    if instagram_login.get(session, w.company) is None:
+    """Posts one approved version, once. A dry run (logged, not posted) unless POST_MODE=live is set."""
+    login = instagram_login.get(session, w.company)
+    if login is None:
         raise HTTPException(409, "Log in to Instagram first")
+    try:
+        instagram_login.access_token(login)  # can the saved login still be read? If not, nothing is posted
+    except instagram_login.LoginError as exc:
+        raise HTTPException(409, str(exc)) from None
     if not body.confirm:
         raise HTTPException(409, "Confirm the post first")
-    return autopost.post_one(session, w.company, version_id, body.caption, body.image)
+    return autopost.post_one(session, w.company, version_id, body.language, body.caption, body.image)
 
 
 @router.get("/ads")
