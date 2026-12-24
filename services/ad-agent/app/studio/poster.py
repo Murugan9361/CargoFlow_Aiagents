@@ -1,4 +1,7 @@
 """Draws a poster as SVG. animated=False gives the still frame."""
+import hashlib
+import math
+import random
 import unicodedata
 from typing import Any
 from xml.sax.saxutils import escape
@@ -9,6 +12,18 @@ THEMES = [  # background, panel, accent, ink: the light look of the dashboard
     ("#f5f8fb", "#ffffff", "#16a6a1", "#172b4d"),
     ("#e3f5f4", "#ffffff", "#015873", "#102a43"),
     ("#fef5e3", "#ffffff", "#0b7773", "#172b4d"),
+]
+# Bold palettes for posters with no picture: background, accent, ink, glow. Dark and saturated, so the
+# light words stay readable, with one loud accent.
+PALETTES = [
+    ("#1b0f3b", "#ff5ca8", "#fff4fb", "#6a3df0"),
+    ("#04252e", "#2ee6c5", "#f2fffc", "#0b8f9c"),
+    ("#2b0a12", "#ffb347", "#fff6ea", "#c2273d"),
+    ("#0b1d4d", "#ffd23f", "#fffbea", "#2f6bff"),
+    ("#10281c", "#c6ff3d", "#f6fff0", "#1e9e5a"),
+    ("#2a1033", "#ff8a5c", "#fff3ee", "#b43fd1"),
+    ("#07253f", "#ff6b6b", "#f5fbff", "#18a0e0"),
+    ("#1f1a05", "#ffe14d", "#fffdf0", "#e07b00"),
 ]
 _GLYPH = {"english": 0.56, "tamil": 0.98, "hindi": 0.68}
 
@@ -57,10 +72,43 @@ def _icon(name: str, x: int, y: int, size: int, colour: str, animated: bool) -> 
     )
 
 
-def _photo_poster(photo: str, product: str, copy: dict[str, str], language: str, w: int, h: int, animated: bool, brand: str) -> str:
+def _art(domain: str, product: str, w: int, h: int) -> dict[str, Any]:
+    """A loud, unique backdrop for one product: its own palette and one of five patterns, always the same for it."""
+    seed = int(hashlib.sha256(f"{domain}|{product}".lower().encode()).hexdigest()[:8], 16)
+    bg, accent, ink, glow = PALETTES[seed % len(PALETTES)]
+    motif, rnd, unit = (seed >> 4) % 5, random.Random(seed), min(w, int(h * 1.1))
+    cx, cy = w // 2, int(h * 0.3)
+    shapes = [f'<circle cx="{rnd.randint(0, w)}" cy="{rnd.randint(0, int(h * 0.7))}" r="{int(unit * 0.6)}" fill="url(#glow)"/>']
+    if motif == 0:  # soft blobs
+        for i in range(6):
+            r = rnd.randint(int(unit * 0.08), int(unit * 0.3))
+            shapes.append(f'<circle cx="{rnd.randint(0, w)}" cy="{rnd.randint(0, int(h * 0.75))}" r="{r}" fill="{glow if i % 2 else accent}" opacity="0.22"/>')
+    elif motif == 1:  # rays from the middle
+        reach = w + h
+        for i in range(0, 24, 2):
+            a, b = i * 15, (i + 1) * 15
+            p = [(cx, cy)] + [(cx + reach * math.cos(math.radians(t)), cy + reach * math.sin(math.radians(t))) for t in (a, b)]
+            shapes.append(f'<polygon points="{" ".join(f"{x:.0f},{y:.0f}" for x, y in p)}" fill="{accent}" opacity="0.1"/>')
+    elif motif == 2:  # rings
+        for i in range(1, 8):
+            shapes.append(f'<circle cx="{cx}" cy="{cy}" r="{int(unit * 0.12 * i)}" fill="none" stroke="{accent}" stroke-width="{max(2, unit // 160)}" opacity="{0.5 - i * 0.05:.2f}"/>')
+    elif motif == 3:  # slanted bands
+        shapes.append(f'<g transform="rotate(-18 {cx} {cy})">' + "".join(
+            f'<rect x="{-w}" y="{int(h * 0.05) + i * int(unit * 0.16)}" width="{3 * w}" height="{int(unit * 0.07)}" fill="{glow if i % 2 else accent}" opacity="0.2"/>'
+            for i in range(9)) + "</g>")
+    else:  # dot grid
+        step = int(unit * 0.055)
+        shapes.append("".join(f'<circle cx="{x}" cy="{y}" r="{max(2, unit // 120)}" fill="{accent}" opacity="0.28"/>'
+                              for x in range(step // 2, w, step) for y in range(step // 2, int(h * 0.7), step)))
+    defs = f'<radialGradient id="glow"><stop offset="0" stop-color="{glow}" stop-opacity="0.8"/><stop offset="1" stop-color="{glow}" stop-opacity="0"/></radialGradient>'
+    return {"bg": bg, "accent": accent, "ink": ink, "defs": defs, "svg": "".join(shapes)}
+
+
+def _photo_poster(photo: str | None, product: str, copy: dict[str, str], language: str, w: int, h: int, animated: bool, brand: str,
+                  art: dict[str, Any] | None = None, icon: str | None = None) -> str:
     """A framed photograph fading into deep navy, with a serif headline whose last line is gold."""
     unit, cx = min(w, int(h * 1.1)), w // 2
-    gold, cream, navy = "#e9c87a", "#fbf6ea", "#07171f"
+    gold, cream, navy = (art["accent"], art["ink"], art["bg"]) if art else ("#e9c87a", "#fbf6ea", "#07171f")
     sans = "'Segoe UI', 'Nirmala UI', 'Noto Sans Tamil', 'Noto Sans Devanagari', sans-serif"
     serif = "Georgia, 'Nirmala UI', 'Noto Serif Tamil', 'Noto Serif Devanagari', serif"
 
@@ -109,7 +157,20 @@ def _photo_poster(photo: str, product: str, copy: dict[str, str], language: str,
         "@media (prefers-reduced-motion:reduce){.shot,.up{animation:none}}</style>"
     ) if animated else ""
     frame = unit // 32
+    if art:
+        top, room = int(unit * 0.17), kicker_y - int(unit * 0.17) - int(unit * 0.05)
+        size = min(int(unit * 0.36), room)
+        hero = ""
+        if icon and size > unit * 0.1:
+            cy = top + room // 2
+            hero = (f'<circle cx="{cx}" cy="{cy}" r="{int(size * 0.78)}" fill="{gold}" opacity="0.16"/>'
+                    + _icon(icon, cx, cy, size, gold, animated))
+        backdrop = f'<g class="shot">{art["svg"]}{hero}</g>'
+    else:
+        backdrop = f'<image class="shot" href="{photo}" width="{w}" height="{int(h * max(0.66, solid))}" preserveAspectRatio="xMidYMid slice"/>'
     stops = ((0, 0.6), (min(0.24, start), 0.3), (start, 0.5), ((start + solid) / 2, 0.88), (solid, 0.98), (1, 1))
+    if art:  # the pattern stays bright up top and darkens only behind the words
+        stops = ((0, 0.0), (start, 0.0), ((start + solid) / 2, 0.6), (solid, 0.82), (1, 0.9))
     fade = "".join(f'<stop offset="{o:.3f}" stop-color="{navy}" stop-opacity="{a}"/>' for o, a in stops)
     rule = f'<rect x="{cx - unit // 18}" y="{rule_y}" width="{unit // 9}" height="3" fill="{gold}"/>'
     edge = f'<rect x="{frame}" y="{frame}" width="{w - 2 * frame}" height="{h - 2 * frame}" fill="none" stroke="{gold}" stroke-width="2" opacity="0.8"/>'
@@ -117,9 +178,9 @@ def _photo_poster(photo: str, product: str, copy: dict[str, str], language: str,
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" font-family="{sans}">'
         f"<title>{escape(product)}</title>{motion}"
-        f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">{fade}</linearGradient></defs>'
+        f'<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">{fade}</linearGradient>{art["defs"] if art else ""}</defs>'
         f'<rect width="{w}" height="{h}" fill="{navy}"/>'
-        f'<image class="shot" href="{photo}" width="{w}" height="{int(h * max(0.66, solid))}" preserveAspectRatio="xMidYMid slice"/>'
+        f'{backdrop}'
         f'<rect width="{w}" height="{h}" fill="url(#fade)"/>{edge}{"".join(words[:-1])}{rule}{button}{words[-1]}</svg>'
     )
 
@@ -128,7 +189,11 @@ def render(*, domain: str, poster_type: str, product: str, copy: dict[str, str],
            picture: str | None = None) -> str:
     w, h = data.platforms()["sizes"][size]
     if poster_type == "product" and (photo := creative.photo(domain, product, picture)):
-        return _photo_poster(photo, product, copy, language, w, h, animated, brand)
+        if picture or creative.has_own_photo(product):  # a picture made or taken for this very product
+            return _photo_poster(photo, product, copy, language, w, h, animated, brand)
+        # The photo is only a stock picture of the whole domain and says little about the product: draw a loud backdrop.
+        return _photo_poster(None, product, copy, language, w, h, animated, brand,
+                             art=_art(domain, product, w, h), icon=icon_for(domain=domain)["file"])
     background, panel, accent, ink = THEMES[variant % len(THEMES)]
     t = data.i18n(language)
     unit = min(w, h)

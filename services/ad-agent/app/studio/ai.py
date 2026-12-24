@@ -24,7 +24,14 @@ never describe a product as made, owned or sold by the brand (not "<brand> lapto
 concept must translate it faithfully, keeping its wit.
 Make every headline witty and particular to this product: wordplay, a playful question or a vivid picture,
 in the spirit of "Your laptops have a flight to catch." or "Who's got this one?". No flat openings such as
-Enhance, Elevate, Discover, Unlock, Experience or Don't miss out. The English button label is "WhatsApp us"."""
+Enhance, Elevate, Discover, Unlock, Experience or Don't miss out. The English button label is "WhatsApp us".
+Be bold and unexpected: take a creative risk, like a sharp human copywriter and never like a brochure. The three
+concepts must be three genuinely different ideas, not one idea reworded. Draw on a twist on a familiar phrase,
+the product speaking or acting like a person, a tiny vivid scene, a contrast, or a playful dare. A headline of
+two short beats, such as "Make waves. Move barrels.", reads best on the poster. Avoid empty words such as
+solutions, quality, premium, best, seamless, reliable, trusted, world-class, journey, partner or leading.
+When the brief has no english_ad, write the Tamil and Hindi as a native copywriter would: natural, spoken and
+witty in their own right, not word for word."""
 
 
 async def write_concepts(brief: dict[str, Any], kit: Any) -> tuple[list[wording.Concept], str]:
