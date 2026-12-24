@@ -4,7 +4,7 @@
     "If you are unsure, say so and hand over instead of guessing."
   ],
   "allowed_tools": [
-    "canva_design",
+    "ai_image",
     "meta_ads",
     "google_ads"
   ],

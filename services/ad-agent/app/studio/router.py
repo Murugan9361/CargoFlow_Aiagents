@@ -13,7 +13,9 @@ from starlette.concurrency import run_in_threadpool
 from app.catalog import load_catalog
 from app.models import AdDraft
 from app.social import adapters
-from app.studio import ai, chat, creative, data, photos, poster, service, wording
+from app.social import accounts as social_accounts
+from app.social import instagram_login, instagram_native
+from app.studio import ai, autopost, chat, creative, data, photos, poster, service, wording
 from app.studio import models as m
 
 router = APIRouter(prefix="/studio", tags=["ad studio"])
@@ -124,6 +126,73 @@ def options(language: Language = "english") -> dict[str, Any]:
                       for k, v in rules["platforms"].items()],
         "dry_run": adapters.DRY_RUN,
     }
+
+
+@router.get("/accounts")
+def accounts(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
+    """The social accounts added to the Ad Agent, with their status. No secret is ever returned."""
+    return social_accounts.accounts({instagram_login.PLATFORM: instagram_login.public(instagram_login.get(session, w.company))})
+
+
+@router.get("/connect/instagram")
+def instagram_status(session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    """Is the Instagram app set up, and is the admin logged in to Instagram? The token is never part of the answer."""
+    return instagram_native.status(session, w.company)
+
+
+class LoginStart(BaseModel):
+    popup: bool = False  # the login runs in a popup window, and the page stays where it is
+
+
+@router.post("/connect/instagram/login")
+def instagram_login_start(body: LoginStart | None = None, w: Who = Depends(who)) -> dict[str, str]:
+    """The instagram.com login address. The page sends the browser (or a popup window) there."""
+    try:
+        return {"url": instagram_native.login_url(w.company, w.user, popup=bool(body and body.popup))}
+    except instagram_login.LoginError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.delete("/connect/instagram")
+def instagram_disconnect(session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
+    instagram_login.remove(session, w.company)
+    return instagram_login.status(session, w.company)
+
+
+@router.get("/connect/instagram/ads")
+def instagram_ads(session: Session = Depends(get_session), w: Who = Depends(who)) -> list[dict[str, Any]]:
+    """The ads whose current version is approved, and so can be posted."""
+    return autopost.items(session, w.company)
+
+
+@router.get("/connect/instagram/versions/{version_id}")
+def instagram_details(version_id: int, language: str | None = None, session: Session = Depends(get_session),
+                      w: Who = Depends(who)) -> dict[str, Any]:
+    """The caption, hashtags, link, location and alt text an approved version would be posted with, in one language."""
+    return autopost.details(session, w.company, version_id, language)
+
+
+class InstagramPost(BaseModel):
+    language: str | None = None  # the wording to post: one of the ad's languages
+    caption: str = Field(max_length=10_000)
+    confirm: bool = False  # the page sets this only after the admin has confirmed
+    image: str | None = Field(default=None, max_length=12_000_000)  # the poster as a JPEG (base64), for a real post
+
+
+@router.post("/connect/instagram/versions/{version_id}/post")
+def instagram_post(version_id: int, body: InstagramPost, session: Session = Depends(get_session),
+                   w: Who = Depends(who)) -> dict[str, Any]:
+    """Posts one approved version, once. A dry run (logged, not posted) unless POST_MODE=live is set."""
+    login = instagram_login.get(session, w.company)
+    if login is None:
+        raise HTTPException(409, "Log in to Instagram first")
+    try:
+        instagram_login.access_token(login)  # can the saved login still be read? If not, nothing is posted
+    except instagram_login.LoginError as exc:
+        raise HTTPException(409, str(exc)) from None
+    if not body.confirm:
+        raise HTTPException(409, "Confirm the post first")
+    return autopost.post_one(session, w.company, version_id, body.language, body.caption, body.image)
 
 
 @router.get("/ads")

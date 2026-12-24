@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gateway } from '../api/client'
-import type { Ad, Options } from '../api/studio'
+import type { Account, Ad, Options } from '../api/studio'
 import { AdWorkspace } from '../components/studio/AdWorkspace'
 
 const copy = (language: string) => ({
@@ -41,6 +41,34 @@ const ad: Ad = {
   ],
 }
 
+const googleAccount: Account = {
+  platform: 'google_business_profile',
+  label: 'Google Business Profile',
+  name: 'Ad Agent Demo (temporary)',
+  account_id: 'PENDING',
+  owner_email: 'PENDING',
+  status: 'not_verified',
+  connected: false,
+  credentials_set: false,
+  missing: ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET'],
+  details: {},
+  note: 'To finish connecting, add GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET to infra/.env, then verify the account with Google.',
+}
+
+const instagramAccount: Account = {
+  platform: 'instagram',
+  label: 'Instagram',
+  name: 'AD_Agent',
+  account_id: 'PENDING',
+  owner_email: 'PENDING',
+  status: 'not_verified',
+  connected: false,
+  credentials_set: false,
+  missing: ['META_APP_ID', 'META_APP_SECRET'],
+  details: { Username: 'ad_agent_demo', 'Linked Facebook Page': 'AD.Agent' },
+  note: 'To finish connecting, add META_APP_ID and META_APP_SECRET to infra/.env, then verify the account with Meta.',
+}
+
 const options: Options = {
   ui: {
     saved_ads: 'Ads',
@@ -61,6 +89,7 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
       if (path.includes('/options')) return Promise.resolve(options as never)
       if (path.includes('/poster')) return Promise.resolve({ svg: '<svg/>' } as never)
+      if (path.includes('/accounts')) return Promise.resolve([googleAccount, instagramAccount] as never)
       return Promise.resolve([ad] as never)
     })
   })
@@ -185,6 +214,37 @@ describe('Ad Agent workspace', { timeout: 15_000 }, () => {
     expect(within(left).getByText(/planned and not built yet/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('lists each account on the Accounts screen as not connected and not verified, with no secret shown', async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }))
+    const google = await screen.findByRole('region', { name: 'Google Business Profile' })
+    expect(within(google).getByText('Ad Agent Demo (temporary)')).toBeTruthy()
+    expect(within(google).getByText('Not connected')).toBeTruthy()
+    expect(within(google).getByText('Not verified')).toBeTruthy()
+    expect(within(google).getByText('Not added yet')).toBeTruthy()
+    expect(within(google).getByText(/GOOGLE_BUSINESS_CLIENT_ID and GOOGLE_BUSINESS_CLIENT_SECRET/)).toBeTruthy()
+    const instagram = screen.getByRole('region', { name: 'Instagram' })
+    expect(within(instagram).getByText('AD_Agent')).toBeTruthy()
+    expect(within(instagram).getByText('ad_agent_demo')).toBeTruthy()
+    expect(within(instagram).getByText('AD.Agent')).toBeTruthy()
+    expect(within(instagram).getByText('Not connected')).toBeTruthy()
+    expect(screen.queryByText(/planned and not built yet/)).toBeNull()
+  })
+
+  it('shows an account as Connected once its credentials are added', async () => {
+    vi.spyOn(gateway, 'pending').mockImplementation((path: string) => {
+      if (path.includes('/options')) return Promise.resolve(options as never)
+      if (path.includes('/accounts'))
+        return Promise.resolve([{ ...instagramAccount, connected: true, credentials_set: true, missing: [], note: null }] as never)
+      return Promise.resolve([ad] as never)
+    })
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Accounts' }))
+    const card = await screen.findByRole('region', { name: 'Instagram' })
+    expect(within(card).getByText('Connected')).toBeTruthy()
+    expect(within(card).getByText('Added')).toBeTruthy()
   })
 
   it('makes an ad from the form, then shows its text', async () => {

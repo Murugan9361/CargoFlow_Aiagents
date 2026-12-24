@@ -15,11 +15,18 @@ const names: Record<string, string> = {
   'export-marine--frozen-shrimp': 'frozen-shrimp',
 }
 
+declare const __USE_LIBRARY_PICTURES__: boolean
+
+/** The 450 ready-made pictures are off unless USE_LIBRARY_PICTURES=true (infra/.env). */
+const enabled = typeof __USE_LIBRARY_PICTURES__ !== 'undefined' && __USE_LIBRARY_PICTURES__
+
 export function finishedAd(
   categoryId: string,
   product: string | null,
   language: 'english' | 'tamil' | 'hindi',
+  on = enabled,
 ) {
+  if (!on) return undefined
   const key = product ? `${categoryId}--${product.toLowerCase().replace(/[^a-z0-9]+/g, '-')}` : categoryId
   return files[`./ads/${names[key] ?? key}-${language}.jpg`]
 }

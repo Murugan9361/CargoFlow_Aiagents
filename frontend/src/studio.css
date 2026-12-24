@@ -187,3 +187,61 @@
   font-size: 8px;
   line-height: 1.5;
 }
+.ig-details {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+}
+.ig-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.connect-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+.connect-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.connect-avatar {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--color-teal-bg);
+  color: var(--color-teal-text);
+  font-size: var(--text-16);
+  font-weight: var(--weight-semibold);
+}
+.connect-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.connect-ad {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.connect-poster .studio-poster {
+  border-radius: var(--radius-8);
+}
+.connect-caption {
+  font-family: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  white-space: pre-wrap;
+}
+@media (max-width: 900px) {
+  .connect-grid,
+  .connect-ad {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

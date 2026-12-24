@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { useStudioAction, type Ad, type Language, type Options } from '../../api/studio'
+import { useMockMode } from '../../api/ads'
+import { useAccounts, useStudioAction, type Ad, type Language, type Options } from '../../api/studio'
 import { Segmented } from '../Segmented'
-import { Empty } from '../States'
+import { Empty, ErrorState, Loading } from '../States'
 import { STEPS, type StepId } from './AdSteps'
+import { InstagramPost } from './InstagramPost'
 import { Poster } from './Poster'
 import { Review, Status } from './Review'
 
@@ -11,6 +13,46 @@ const LANGUAGES = [
   { value: 'tamil', label: 'தமிழ்' },
   { value: 'hindi', label: 'हिन्दी' },
 ] as const
+
+/** The Post screen: an approved ad, its Instagram details, and the buttons to connect Instagram and post it. */
+function PostStep({ ads }: { ads: Ad[] }) {
+  const demo = useMockMode()
+  const approved = ads.filter((a) => a.versions[0]?.status === 'approved')
+  const [adId, setAdId] = useState<number | null>(null)
+  const [language, setLanguage] = useState<Language>('english')
+  if (demo)
+    return <Empty>This is the demo login, so nothing can be posted. Sign in with the admin account.</Empty>
+  const ad = approved.find((a) => a.ad_id === adId) ?? approved[0]
+  if (!ad) return <Empty>No ad is approved yet. Approve one in the chat, then post it here.</Empty>
+  const version = ad.versions[0]!
+  const languages = LANGUAGES.filter((l) => version.content.languages.includes(l.value))
+  const shown = languages.some((l) => l.value === language) ? language : languages[0]!.value
+  return (
+    <div className="stack">
+      <div className="card filters">
+        <label className="field">
+          Approved ad
+          <select className="input" value={ad.ad_id} onChange={(e) => setAdId(Number(e.target.value))}>
+            {approved.map((a) => (
+              <option key={a.ad_id} value={a.ad_id}>
+                #{a.ad_id} {a.product}
+              </option>
+            ))}
+          </select>
+        </label>
+        {languages.length > 1 && (
+          <Segmented label="Language" options={languages} value={shown} onChange={setLanguage} />
+        )}
+      </div>
+      <InstagramPost
+        key={`${version.version_id}-${shown}`}
+        versionId={version.version_id}
+        language={shown}
+        connect
+      />
+    </div>
+  )
+}
 
 /** The screen behind each menu button. It keeps its own choices, so the chat is not affected. */
 export function AdPanel({
@@ -39,6 +81,8 @@ export function AdPanel({
   let body
   if ('planned' in info) body = <Empty>{info.planned} This is planned and not built yet.</Empty>
   else if (step === 'generate') body = <Generate options={options} onMade={(id) => show(id, 'text')} />
+  else if (step === 'accounts') body = <Accounts note={ui.dry_run_note} />
+  else if (step === 'post') body = <PostStep ads={ads} />
   else if (!ad || !version || !shown) body = <Empty>No ads yet. Make one with Generate AD.</Empty>
   else if (step === 'dashboard') {
     const count = (status: string) => ads.filter((a) => a.versions[0]?.status === status).length
@@ -128,6 +172,49 @@ export function AdPanel({
       <h2 className="ad-panel-title">{info.name}</h2>
       {body}
     </div>
+  )
+}
+
+const VERIFICATION = { verified: 'Verified', not_verified: 'Not verified' } as const
+
+/** The social accounts the ads will go out from. Nothing secret is shown, only whether it is added. */
+function Accounts({ note }: { note?: string }) {
+  const accounts = useAccounts()
+  if (accounts.isError) return <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />
+  if (!accounts.data) return <Loading />
+  if (accounts.data.length === 0) return <Empty>No account is added yet.</Empty>
+  return (
+    <>
+      {note && <p className="small mut">{note}</p>}
+      {accounts.data.map((a) => (
+        <section key={a.platform} className="card stack" aria-label={a.label}>
+          <div className="pills">
+            <b>{a.label}</b>
+            <span className={`pill${a.connected ? '' : ' warn'}`}>
+              {a.connected ? 'Connected' : 'Not connected'}
+            </span>
+            <span className={`pill${a.status === 'verified' ? '' : ' warn'}`}>{VERIFICATION[a.status]}</span>
+          </div>
+          <dl className="studio-brief">
+            {(
+              [
+                ['Account name', a.name],
+                ...Object.entries(a.details),
+                ['Account ID', a.account_id],
+                ['Owner email', a.owner_email],
+                ['Credentials', a.credentials_set ? 'Added' : 'Not added yet'],
+              ] as [string, string][]
+            ).map(([name, value]) => (
+              <div key={name}>
+                <dt className="small mut">{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {a.note && <p className="small mut">{a.note}</p>}
+        </section>
+      ))}
+    </>
   )
 }
 

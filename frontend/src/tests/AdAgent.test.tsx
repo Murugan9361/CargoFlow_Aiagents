@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdDraft } from '../api/ads'
+import { finishedAd } from '../assets/finishedAds'
 import { AdAgent, AdPreview } from '../pages/AdAgent'
 
 afterEach(cleanup)
@@ -117,5 +118,12 @@ describe('Ad Agent page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Generate ad' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
     expect((await screen.findAllByText('Approved')).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Ready-made pictures switch', () => {
+  it('shows no ready-made picture when USE_LIBRARY_PICTURES is off', () => {
+    expect(finishedAd('import-electronics', null, 'english', true)).toBeTruthy()
+    expect(finishedAd('import-electronics', null, 'english', false)).toBeUndefined()
   })
 })

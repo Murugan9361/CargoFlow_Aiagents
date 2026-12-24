@@ -190,6 +190,19 @@ services:
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GOOGLE_BUSINESS_CLIENT_ID: ${GOOGLE_BUSINESS_CLIENT_ID:-}
+      GOOGLE_BUSINESS_CLIENT_SECRET: ${GOOGLE_BUSINESS_CLIENT_SECRET:-}
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      POST_MODE: ${POST_MODE:-dry_run}
+      INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+      INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+      INSTAGRAM_REDIRECT_URI: ${INSTAGRAM_REDIRECT_URI:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_TEXT_MODEL: ${OPENAI_TEXT_MODEL:-}
+      OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      FRONTEND_URL: http://localhost:${FRONTEND_PORT:-5174}
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"  # OpenAI calls hang on IPv6 here; IPv4 answers at once
     volumes:
@@ -430,6 +443,7 @@ services:
         shared: ../shared
       args:
         USE_MOCKS: ${USE_MOCKS:-true}
+        USE_LIBRARY_PICTURES: ${USE_LIBRARY_PICTURES:-false}
         FRONTEND_GATEWAY_URL: ${FRONTEND_GATEWAY_URL:-http://localhost:8000}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}:${FRONTEND_PORT:?set FRONTEND_PORT in infra/.env}"

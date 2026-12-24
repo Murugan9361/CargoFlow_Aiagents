@@ -187,6 +187,13 @@ def test_reject_keeps_the_reason(client: TestClient) -> None:
     assert post(client, vid, "facebook").status_code == 409
 
 
+@pytest.fixture(autouse=True)
+def _fresh_google_adapter(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.social import google_business
+
+    monkeypatch.setattr(adapters, "_google", google_business.GoogleBusinessAdapter())  # it remembers versions it sent
+
+
 @pytest.mark.parametrize("platform", list(data.platforms()["platforms"]))
 def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: TestClient, caplog, monkeypatch, platform) -> None:
     def no_network(*args, **kwargs):
@@ -200,6 +207,46 @@ def test_each_adapter_in_dry_run_posts_nothing_and_logs_the_payload(client: Test
     row = version(response.json())["posts"][0]
     assert (row["status"], row["link"]) == ("dry_run", None)
     assert row["payload"]["version_id"] == vid and "nothing posted" in caplog.text
+
+
+def test_google_business_dry_run_is_accepted_while_the_account_is_not_verified(client: TestClient, caplog) -> None:
+    with caplog.at_level(logging.INFO, logger="social.dryrun"):
+        row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert (row["status"], row["link"]) == ("dry_run", None)
+    assert "nothing posted" in caplog.text and "not_verified" in caplog.text
+
+
+def test_google_business_is_blocked_again_when_the_unverified_allowance_is_off(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(adapters, "GOOGLE_UNVERIFIED_DRY_RUN", False)
+    row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert row["status"] == "failed" and "not verified" in row["error"]
+
+
+def test_the_unverified_allowance_never_applies_outside_dry_run(monkeypatch) -> None:
+    monkeypatch.setattr(adapters, "DRY_RUN", False)
+    with pytest.raises(RuntimeError, match="not verified"):
+        adapters.get_adapter("google_business")._post_google({"version_id": 1, "text": "x"})
+
+
+def test_google_business_once_verified_only_logs(client: TestClient, caplog, monkeypatch) -> None:
+    from app.social import google_business
+
+    monkeypatch.setattr(adapters, "_google", google_business.GoogleBusinessAdapter(
+        {"platform": "google_business_profile", "account_id": "1", "status": "verified", "owner_email": "o@example.com"}))
+    with caplog.at_level(logging.INFO, logger="social.dryrun"):
+        row = version(post(client, approved(client), "google_business").json())["posts"][0]
+    assert (row["status"], row["link"]) == ("dry_run", None) and "nothing posted" in caplog.text
+
+
+def test_the_accounts_endpoint_lists_google_without_any_secret(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_ID", "id-value-xyz")
+    monkeypatch.setenv("GOOGLE_BUSINESS_CLIENT_SECRET", "secret-value-xyz")
+    response = client.get("/studio/accounts", headers=ANN)
+    assert response.status_code == 200
+    assert [a["platform"] for a in response.json()] == ["google_business_profile", "meta", "instagram"]
+    google = response.json()[0]
+    assert (google["status"], google["credentials_set"]) == ("not_verified", True)
+    assert "xyz" not in response.text
 
 
 def test_duplicate_posts_are_blocked(client: TestClient) -> None:

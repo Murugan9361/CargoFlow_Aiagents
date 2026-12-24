@@ -16,3 +16,6 @@ profile-*/
 # from the earlier standalone app
 *.db
 .DS_Store
+
+# ad posters written by app/poster_generator.py
+output/

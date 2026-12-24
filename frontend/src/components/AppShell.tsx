@@ -40,6 +40,7 @@ const NAV_GROUPS = [
   {
     name: 'Setup',
     items: [
+      { to: '/connect', icon: '⊕', label: 'Connect' },
       { to: '/knowledge-base', icon: '▤', label: 'Knowledge base' },
       { to: '/settings', icon: '⚙︎', label: 'Settings' },
     ],

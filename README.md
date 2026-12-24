@@ -147,6 +147,17 @@ npm run gen:api    # regenerate src/api/schema.d.ts (gateway must be running)
 - Colours and sizes live only in `frontend/src/design/`. A test fails if a hex colour or px value appears elsewhere.
 - To preview the loading, empty and error states, run `localStorage.setItem('cargoflow.mockState', 'loading')` (or `'empty'`, `'error'`) in the browser console and reload. Remove the key to go back.
 
+## Ad copy and poster pictures (OpenAI)
+
+The Ad Agent writes ad copy in English, Tamil and Hindi (`services/ad-agent/app/copy_generator.py`) and makes the poster background (`app/poster_generator.py`). The words on the poster are drawn in code with Pillow, never by the picture model, so spelling stays right.
+
+- **Key:** put `OPENAI_API_KEY=` in `infra\.env` yourself (it is git-ignored). Never paste it in chat or commit it. Models are `OPENAI_TEXT_MODEL` and `OPENAI_IMAGE_MODEL` (defaults in `app/config.py`, checked against OpenAI's docs).
+- **Output folder:** posters are saved as PNG in `./output/` (set `OUTPUT_DIR` to change it). The folder is created on first use and is git-ignored.
+- **Mock mode:** with no key, nothing paid is called. The copy comes back as "template text (mock mode)" and the poster as a plain gradient labelled "template poster (mock mode)".
+- **Tamil and Hindi** are marked `needs_native_review: true`. Only the English text is drawn on the poster until a native reviewer approves them.
+- **Ready-made pictures:** the 450 finished ads are off by default (`USE_LIBRARY_PICTURES=false` in `infra\.env`; rebuild the frontend after changing it).
+- **Tests:** the default tests use mocks and make no paid call. To run the Ad Agent tests, `py -3.12 scripts/test.py`. One live test costs money and runs only with `RUN_LIVE_TESTS=1` and a real key: `cd services/ad-agent; $env:RUN_LIVE_TESTS=1; python -m pytest tests/test_openai_generators.py -k live -s`.
+
 ## Stop
 
 ```powershell
