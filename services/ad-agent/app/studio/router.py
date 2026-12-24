@@ -14,7 +14,7 @@ from app.catalog import load_catalog
 from app.models import AdDraft
 from app.social import adapters
 from app.social import accounts as social_accounts
-from app.social import instagram_login
+from app.social import instagram_login, instagram_native
 from app.studio import ai, autopost, chat, creative, data, photos, poster, service, wording
 from app.studio import models as m
 
@@ -136,8 +136,8 @@ def accounts(session: Session = Depends(get_session), w: Who = Depends(who)) -> 
 
 @router.get("/connect/instagram")
 def instagram_status(session: Session = Depends(get_session), w: Who = Depends(who)) -> dict[str, Any]:
-    """Is the Meta app set up, and is the admin logged in to Instagram? The token is never part of the answer."""
-    return instagram_login.status(session, w.company)
+    """Is the Instagram app set up, and is the admin logged in to Instagram? The token is never part of the answer."""
+    return instagram_native.status(session, w.company)
 
 
 class LoginStart(BaseModel):
@@ -146,9 +146,9 @@ class LoginStart(BaseModel):
 
 @router.post("/connect/instagram/login")
 def instagram_login_start(body: LoginStart | None = None, w: Who = Depends(who)) -> dict[str, str]:
-    """The Meta login address. The page sends the browser (or a popup window) there."""
+    """The instagram.com login address. The page sends the browser (or a popup window) there."""
     try:
-        return {"url": instagram_login.login_url(w.company, w.user, popup=bool(body and body.popup))}
+        return {"url": instagram_native.login_url(w.company, w.user, popup=bool(body and body.popup))}
     except instagram_login.LoginError as exc:
         raise HTTPException(409, str(exc)) from None
 

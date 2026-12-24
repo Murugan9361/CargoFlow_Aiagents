@@ -83,7 +83,7 @@ class Adapter:
         if login is None:
             raise RuntimeError("Log in to Instagram first")
         return instagram_publish.publish(login.account_id, instagram_login.access_token(login), jpeg, payload["text"],
-                                         payload.get("alt_text"), payload.get("location_id"))
+                                         payload.get("alt_text"), payload.get("location_id"), login.auth_kind or "facebook")
 
     def get_post_link(self, post_id: str) -> str | None:
         """The address of the post. A dry run has none, and neither does a post that came back without one."""

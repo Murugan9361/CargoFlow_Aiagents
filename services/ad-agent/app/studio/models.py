@@ -84,5 +84,7 @@ class StudioConnection(_Row, Base):
     page_name: Mapped[str] = mapped_column(String(128))
     location_id: Mapped[str] = mapped_column(String(64), default="")  # the Page's id, kept only if the Page has a location
     location_name: Mapped[str] = mapped_column(String(256), default="")  # that location, as text, for the admin to read
+    auth_kind: Mapped[str] = mapped_column(String(12), default="facebook")  # "facebook" (a Page token) or "instagram" (Instagram Login)
+    account_type: Mapped[str] = mapped_column(String(20), default="")  # BUSINESS or MEDIA_CREATOR, for an Instagram Login
     token: Mapped[str] = mapped_column(Text)  # Fernet, with CARGOFLOW_MASTER_KEY
     connected_by: Mapped[str] = mapped_column(String(128))

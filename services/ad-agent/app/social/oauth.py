@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app.social import instagram_login
+from app.social import instagram_login, instagram_native
 
 router = APIRouter()
 
@@ -75,3 +75,19 @@ def meta_callback(request: Request, code: str | None = None, state: str | None =
         return RedirectResponse(instagram_login.back_to_page(outcome), status_code=303, headers=HEADERS)
     page = INSTAGRAM_PAGE if (state or "").lower().startswith("instagram") else META_PAGE
     return HTMLResponse(page, headers=HEADERS)
+
+
+@router.get("/oauth/instagram/callback", response_class=HTMLResponse, include_in_schema=False)
+def instagram_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None) -> Response:
+    """Where Instagram sends the admin back after logging in on instagram.com (Instagram Login, no Facebook).
+
+    The same rules as the Meta callback: only a `state` we issued finishes a login, a popup gets a small page that reports
+    back and closes, and anything else is only acknowledged. The code is never stored, logged or echoed.
+    """
+    if (claimed := instagram_login.take_state(state)) is not None:
+        with Session(request.app.state.get_engine()) as session:
+            outcome = instagram_native.complete(session, claimed, code, error)
+        if claimed.popup:
+            return HTMLResponse(popup_page(outcome), headers=POPUP_HEADERS)
+        return RedirectResponse(instagram_login.back_to_page(outcome), status_code=303, headers=HEADERS)
+    return HTMLResponse(INSTAGRAM_PAGE, headers=HEADERS)

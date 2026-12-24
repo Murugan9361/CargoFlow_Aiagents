@@ -145,7 +145,7 @@ export function Connect() {
                 <div>
                   <b>{account.name}</b>
                   <div className="small mut">@{account.username}</div>
-                  <div className="small mut">Facebook Page: {account.page_name}</div>
+                  {account.page_name && <div className="small mut">Facebook Page: {account.page_name}</div>}
                 </div>
               </div>
               <div>
@@ -157,8 +157,8 @@ export function Connect() {
           ) : (
             <>
               <p>
-                Log in with the Facebook account that manages the Page <b>{s.linked_page}</b>, which is linked
-                to the Instagram account <b>@{s.username}</b>. The login opens in a new window.
+                Log in to Instagram with a Business or Creator account. The login opens instagram.com in a new
+                window, and this app never sees your password.
               </p>
               <div className="pills">
                 <button className="btn" disabled={!s.configured || login.starting || waiting} onClick={logIn}>
@@ -172,8 +172,9 @@ export function Connect() {
               </div>
               {!s.configured && (
                 <p className="small mut">
-                  To log in, add {s.missing.join(' and ')} to infra/.env and restart the ad agent. In your
-                  Meta app, set the redirect address to <code>{s.redirect_uri}</code>.
+                  To log in, add {s.missing.join(' and ')} to infra/.env and restart the ad agent. In the
+                  Instagram settings of your Meta app, set the redirect address to{' '}
+                  <code>{s.redirect_uri}</code>.
                 </p>
               )}
             </>

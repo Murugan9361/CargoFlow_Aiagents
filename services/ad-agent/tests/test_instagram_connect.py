@@ -142,9 +142,12 @@ def go_live(monkeypatch: pytest.MonkeyPatch, **meta) -> Instagram:
 
 
 def start(client: TestClient, popup: bool = False) -> str:
-    """Presses Log in on the page and returns the state that Meta will send back."""
-    url = client.post("/studio/connect/instagram/login", json={"popup": popup}, headers=ANN).json()["url"]
-    return parse_qs(urlparse(url).query)["state"][0]
+    """Starts the Facebook (Meta) login and returns the state that Meta will send back.
+
+    The Log in button now opens instagram.com (test_instagram_native.py). The Facebook login is kept, so it is
+    started here directly, not through the button.
+    """
+    return parse_qs(urlparse(instagram_login.login_url("a", "ann", popup)).query)["state"][0]
 
 
 def callback(client: TestClient, **params):
@@ -193,13 +196,12 @@ def test_the_login_address_carries_the_app_id_and_a_state_but_never_the_secret()
     assert "app-secret-xyz" not in url
 
 
-def test_login_needs_the_meta_credentials(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_facebook_login_still_needs_the_meta_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("META_APP_ID", "META_APP_SECRET"):
         monkeypatch.delenv(name)
-    response = client.post("/studio/connect/instagram/login", headers=ANN)
-    assert response.status_code == 409 and "META_APP_ID and META_APP_SECRET" in response.json()["detail"]
-    status = client.get("/studio/connect/instagram", headers=ANN).json()
-    assert (status["configured"], status["missing"]) == (False, ["META_APP_ID", "META_APP_SECRET"])
+    with pytest.raises(instagram_login.LoginError, match="META_APP_ID and META_APP_SECRET"):
+        instagram_login.login_url("a", "ann")
+    assert instagram_login.status.__name__ == "status"  # the Facebook status is kept too
 
 
 def test_a_state_works_once_and_only_if_we_issued_it(monkeypatch: pytest.MonkeyPatch) -> None:

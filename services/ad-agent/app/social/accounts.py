@@ -35,6 +35,8 @@ def _view(entry: dict[str, Any], login: dict[str, Any] | None = None) -> dict[st
         account_id, connected = login["account_id"], True
         details = {**details, "Logged in as": f"@{login['username']}"}
         note = None if entry["status"] == "verified" else f"Logged in. The account still needs to be verified with {provider}."
+        if login.get("auth") == "instagram":  # logged in on instagram.com: nothing more to verify
+            entry, note = {**entry, "status": "connected"}, None
     return {
         "platform": platform, "label": label, "name": name, "account_id": account_id,
         "owner_email": entry["owner_email"], "status": entry["status"], "connected": connected,

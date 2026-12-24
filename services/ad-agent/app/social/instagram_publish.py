@@ -126,14 +126,16 @@ def image_url(name: str) -> str:
     return f"{public_base()}/public/instagram/{name}.jpg"
 
 
-def _call(method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+def _call(method: str, path: str, api: str = "facebook", **kwargs: Any) -> dict[str, Any]:
+    if api == "instagram":  # Instagram Login: graph.instagram.com, and Instagram's own words for a refusal
+        kwargs = {**kwargs, "base": graph.INSTAGRAM, "expired": graph.AGAIN, "verbatim": True}
     return graph.call(method, path, error=PublishError, refused="Instagram refused the post", **kwargs)
 
 
-def _wait_until_ready(container: str, headers: dict[str, str]) -> None:
+def _wait_until_ready(container: str, headers: dict[str, str], api: str = "facebook") -> None:
     deadline = time.monotonic() + WAIT_SECONDS
     while True:
-        state = _call("GET", f"/{container}", headers=headers, params={"fields": "status_code,status"})
+        state = _call("GET", f"/{container}", api, headers=headers, params={"fields": "status_code,status"})
         code = state.get("status_code")
         if code in (None, "FINISHED"):
             return
@@ -145,7 +147,7 @@ def _wait_until_ready(container: str, headers: dict[str, str]) -> None:
 
 
 def publish(account_id: str, token: str, jpeg: bytes, caption: str, alt_text: str | None = None,
-            location_id: str | None = None) -> tuple[str, str | None]:
+            location_id: str | None = None, api: str = "facebook") -> tuple[str, str | None]:
     """Posts one picture with its caption. Returns (the post's id, its link). The link can be missing.
 
     `alt_text` describes the picture. `location_id` is the Page whose location the post is tagged with: with none, the
@@ -163,11 +165,11 @@ def publish(account_id: str, token: str, jpeg: bytes, caption: str, alt_text: st
     if location_id:
         fields["location_id"] = location_id
     try:
-        container = _call("POST", f"/{account_id}/media", headers=headers, data=fields).get("id")
+        container = _call("POST", f"/{account_id}/media", api, headers=headers, data=fields).get("id")
         if not container:
             raise PublishError("Instagram answered without an id")
-        _wait_until_ready(container, headers)
-        published = _call("POST", f"/{account_id}/media_publish", headers=headers, data={"creation_id": container}, lost=Unconfirmed)
+        _wait_until_ready(container, headers, api)
+        published = _call("POST", f"/{account_id}/media_publish", api, headers=headers, data={"creation_id": container}, lost=Unconfirmed)
     except Unconfirmed as exc:
         raise Unconfirmed(f"{exc}. The post may already be on Instagram: look there before posting again") from None
     finally:
@@ -176,7 +178,7 @@ def publish(account_id: str, token: str, jpeg: bytes, caption: str, alt_text: st
     if not media:
         raise Unconfirmed("Instagram answered without a post id. The post may already be on Instagram: look there before posting again")
     try:
-        link = _call("GET", f"/{media}", headers=headers, params={"fields": "permalink"}).get("permalink")
+        link = _call("GET", f"/{media}", api, headers=headers, params={"fields": "permalink"}).get("permalink")
     except PublishError:
         link = None  # the post is live: only its link is missing
     return str(media), link if isinstance(link, str) and link.startswith("https://") else None

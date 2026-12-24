@@ -153,6 +153,7 @@ def save(s: Session, company: str, user: str, found: dict[str, str]) -> m.Studio
     row.account_id, row.username, row.page_id, row.page_name = found["account_id"], found["username"], found["page_id"], found["page_name"]
     row.name, row.avatar_url = found.get("name") or found["username"], found.get("avatar_url", "")
     row.location_id, row.location_name = found.get("location_id", ""), found.get("location_name", "")
+    row.auth_kind, row.account_type = found.get("auth", "facebook"), found.get("account_type", "")
     row.token, row.connected_by = token, user
     s.add(row)
     s.commit()
@@ -164,7 +165,7 @@ def access_token(row: m.StudioConnection) -> str:
     try:
         return SecretBox.from_env().decrypt(row.token)
     except KeystoreError as exc:
-        raise LoginError(graph.EXPIRED) from None  # the saved login cannot be read: the admin has to log in again
+        raise LoginError(graph.AGAIN if row.auth_kind == "instagram" else graph.EXPIRED) from None  # unreadable: log in again
 
 
 def remove(s: Session, company: str) -> None:
@@ -179,6 +180,7 @@ def public(row: m.StudioConnection | None) -> dict[str, Any] | None:
         return None
     return {"account_id": row.account_id, "username": row.username, "name": row.name or row.username,
             "avatar_url": row.avatar_url or None, "page_name": row.page_name, "location": location(row),
+            "auth": row.auth_kind, "account_type": row.account_type,
             "connected_by": row.connected_by, "connected_at": row.updated_at}
 
 

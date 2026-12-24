@@ -64,14 +64,14 @@ export interface InstagramAccount {
 }
 
 export interface InstagramStatus {
-  /** META_APP_ID and META_APP_SECRET are set. */
+  /** INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are set. */
   configured: boolean
   missing: string[]
   connected: boolean
   account: InstagramAccount | null
   username: string | null
   linked_page: string | null
-  /** The address to register in the Meta app. */
+  /** The address to register in the Instagram settings of the Meta app. */
   redirect_uri: string
   /** What POST_MODE says on the server. */
   post_mode: 'dry_run' | 'live'
