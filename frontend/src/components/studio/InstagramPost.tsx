@@ -22,8 +22,8 @@ const STATUS: Record<PostStatus, string> = {
   cancelled: 'Cancelled',
 }
 
-/** A post that has been sent, or is being sent, cannot be sent again. */
-const SENT: PostStatus[] = ['scheduled', 'posting', 'dry_run', 'posted']
+/** A post that has been sent, or is being sent, cannot be sent again. A dry run can, once posting is for real. */
+const SENT: PostStatus[] = ['scheduled', 'posting', 'posted']
 
 function Editor({
   details,
@@ -44,7 +44,7 @@ function Editor({
   const post = useInstagramPost()
   // Straight after a post, what the server answered is shown, until the details have been asked for again.
   const d = post.data?.version_id === details.version_id ? post.data : details
-  const sent = SENT.includes(d.status)
+  const sent = SENT.includes(d.status) || (d.status === 'dry_run' && d.dry_run)
   const shown = sent ? d.caption : text
   const total = shown.trim().length + d.suffix.length // the caption, then the link and the hashtags
   const tooLong = total > d.limit
@@ -176,7 +176,7 @@ function Editor({
           Real posting is on, but it cannot work yet: {d.live_problems.join('; ')}.
         </p>
       )}
-      {connect && !sent && (
+      {connect && (
         <div className="pills">
           {d.connected && <span className="small">Connected: {d.account}</span>}
           <button
