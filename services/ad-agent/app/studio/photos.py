@@ -47,13 +47,18 @@ async def make(product: str, domain_name: str, variant: int, kit: Any) -> str | 
         return name
     try:
         provider = await kit.db(kit.make_provider)
-        if provider.is_mock or provider.name != "openai" or await kit.db(kit.cap_reason):
+        if provider.is_mock:
+            key = config.openai_key()  # no key in Settings: the one in infra/.env
+        elif provider.name == "openai":
+            key, _ = await kit.db(kit.resolve_key)
+        else:
+            key = None
+        if key is None or await kit.db(kit.cap_reason):
             return None
         limit = int(os.environ.get("STUDIO_PHOTO_DAILY_LIMIT", "30"))
         if sum(date.fromtimestamp(p.stat().st_mtime) == date.today() for p in folder().glob("*.jpg")) >= limit:
             log.warning("daily picture limit reached", extra={"limit": limit})
             return None
-        key, _ = await kit.db(kit.resolve_key)
         body = {
             "model": config.OPENAI_IMAGE_MODEL,
             "prompt": PROMPT.format(product=product, domain=domain_name),

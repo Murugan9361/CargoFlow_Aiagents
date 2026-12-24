@@ -7,8 +7,9 @@ from typing import Any
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from cargoflow_shared.llm.providers import ProviderError
+from cargoflow_shared.llm.providers import ProviderError, build_provider
 
+from app import config
 from app.studio import data, wording
 
 log = logging.getLogger(__name__)
@@ -31,15 +32,20 @@ async def write_concepts(brief: dict[str, Any], kit: Any) -> tuple[list[wording.
     if kit is None:
         return wording.template_concepts(brief), "mock"
     provider = await kit.db(kit.make_provider)
+    max_tokens = 4000
     if provider.is_mock:
-        return wording.template_concepts(brief), "mock"
+        # No key stored in Settings: use OPENAI_API_KEY from infra/.env when there is one.
+        if (key := config.openai_key()) is None:
+            return wording.template_concepts(brief), "mock"
+        provider = build_provider("openai", config.OPENAI_TEXT_MODEL, key)
+        max_tokens = 16000  # a reasoning model spends part of this thinking before it answers
     if reason := await kit.db(kit.cap_reason):
         raise RuntimeError(reason)
     done = await provider.complete(
         system=PROMPT,
         messages=[{"role": "user", "content": json.dumps(brief, ensure_ascii=False)}],
         schema=wording.Concepts,
-        max_tokens=4000,
+        max_tokens=max_tokens,
     )
     await run_in_threadpool(kit.sync, lambda s: kit.record_usage(s, provider, done.usage, None))
     return done.parsed.concepts, "live"
