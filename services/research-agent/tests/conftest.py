@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app import models as m
-from app.config import ICP, Settings, load_icp
+from app.config import Settings
 from app.db import Base
 
 
@@ -20,9 +20,24 @@ def no_openai_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_ENABLED", raising=False)
 
 
-@pytest.fixture
-def icp() -> ICP:
-    return load_icp()
+@pytest.fixture(autouse=True)
+def model_is_available() -> Iterator[None]:
+    """Basic mode is remembered in memory for a few minutes: one test must not leave the next one in it."""
+    from app import modelstate
+
+    modelstate.clear()
+    yield
+    modelstate.clear()
+
+
+@pytest.fixture(autouse=True)
+def approval_happens_here() -> Iterator[None]:
+    """"Where approval happens" is kept in memory once loaded: one test must not leave the next one in "outreach"."""
+    from app import approvalmode
+
+    approvalmode.reset()
+    yield
+    approvalmode.reset()
 
 
 @pytest.fixture

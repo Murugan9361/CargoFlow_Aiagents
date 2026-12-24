@@ -1,11 +1,8 @@
-"""What a company data provider must be able to do. Implementations: mock, apollo, vibe."""
-from abc import abstractmethod
+"""Errors and plain records shared by the adapters."""
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from cargoflow_shared.adapters import AdapterError, BaseAdapter
-
-from app.config import ICP
+from cargoflow_shared.adapters import AdapterError
 
 
 class ProviderAccessError(AdapterError):
@@ -46,14 +43,3 @@ class Contact:
     email: str | None = None
     phone_verified: bool = False
     email_verified: bool = False
-
-
-class ResearchAdapter(BaseAdapter):
-    @abstractmethod
-    async def search(self, icp: ICP, city: str) -> list[RawCompany]: ...
-
-    @abstractmethod
-    async def enrich(self, company: RawCompany) -> Enrichment: ...
-
-    @abstractmethod
-    async def find_contacts(self, company: RawCompany) -> list[Contact]: ...

@@ -23,12 +23,12 @@ from app.adapters import EmailProvider
 from app.adapters.handoff import HandoffClient
 from app.adapters.imap import ImapMailbox, MailboxError
 from app.adapters.mailer import make_mailer
-from app.adapters.research import CompanyNotFound, ResearchClient
 from app.config import SERVICE_NAME, Settings
-from app.services import crm, drafting, emails, handoffs, inbox, intake, scheduling, sending
+from app.services import crm, drafting, emails, handoffs, inbox, intake, origin, scheduling, sending
 from app.services.common import (
     Conflict,
     NotEligible,
+    approval_blockers,
     contact_blockers,
     email_hash,
     log,
@@ -48,7 +48,6 @@ class Runner:
         settings: Settings,
         engine: Engine | None = None,
         redis: Redis | None = None,
-        research: ResearchClient | None = None,
         writer: drafting.Writer | None = None,
         mailer: EmailProvider | None = None,
         kit: AgentKit | None = None,
@@ -60,7 +59,6 @@ class Runner:
         self._engine = engine
         self._redis = redis
         self.kit = kit
-        self.research = research or ResearchClient(settings.research_url)
         self.handoff_client = (
             handoff_client if handoff_client is not None else HandoffClient(settings.handoff_url)
         )
@@ -69,9 +67,8 @@ class Runner:
         # "Draft all emails" runs in the background (the gateway gives a request 15 seconds); this is its state.
         self.draft_job: dict[str, Any] = {"state": "idle"}
         self._draft_task: asyncio.Task[None] | None = None
-        # The research import, which carries on after its request was answered, and what it has done so far.
-        self.import_task: asyncio.Task[dict[str, Any]] | None = None
-        self.import_progress: dict[str, Any] = {}
+        # Leads a person approved while a job was running: drafted right after it, so an approval never fails.
+        self._draft_queue: list[tuple[list[int], str]] = []
         # Mailbox messages that are not about an outreach email: left unread and skipped for this process.
         self._foreign_uids: set[bytes] = set()
 
@@ -105,62 +102,53 @@ class Runner:
 
     # ---- intake -------------------------------------------------------------------------------
 
-    async def receive(self, data: intake.ProspectIn, raw: dict[str, Any] | None = None, actor: str = "research_agent",
-                      draft: bool = True) -> tuple[int, bool]:  # fmt: skip
-        """Stores the prospect and, if it is valid and has no email yet, writes its initial draft.
+    async def receive(self, data: intake.ProspectIn, origin: dict[str, Any], raw: dict[str, Any] | None = None,
+                      actor: str = "research_agent", draft: bool = True) -> tuple[int, bool]:  # fmt: skip
+        """Stores the lead (it needs its Research origin) and, if it is valid, approved and has no email yet, writes
+        its draft. A submission waiting for a person's approval is stored and never drafted.
 
         "No email yet" rather than "new": a retry after a failed draft must still write it.
         """
 
         def store() -> tuple[int, bool, bool]:
             with Session(self.engine) as session:
-                prospect, created = intake.receive(session, data, raw=raw, actor=actor)
+                prospect, created = intake.receive(session, data, origin=origin, raw=raw, actor=actor)
+                if created and prospect.intake_status != m.IntakeStatus.DUPLICATE:
+                    handoffs.queue_phone_data(session, prospect, actor)  # a number with no email: passed as data, consent none
                 session.commit()
-                return prospect.id, created, prospect.intake_status == m.IntakeStatus.VALID and not prospect.emails
+                return (prospect.id, created, prospect.intake_status == m.IntakeStatus.VALID
+                        and prospect.approval_status == m.ApprovalStatus.APPROVED and not prospect.emails)
 
         prospect_id, created, needs_draft = await asyncio.to_thread(store)
         if draft and needs_draft:
             await self.draft(prospect_id)  # a draft only: a person approves its sector batch before it is sent
         return prospect_id, created
 
-    async def on_account_ready(self, event: Event) -> None:
-        company_id = int(event.payload["company_id"])
-        try:
-            company = await self.research.company(company_id)
-        except CompanyNotFound:
-            log_.info("research company not found; skipped", extra={"company_id": company_id})
-            return
-        # Anything else (Research Agent down) raises, and the event is retried.
-        if intake.awaiting_approval(company):
-            log_.info("research company not approved yet; skipped", extra={"company_id": company_id})
-            return
-        data = intake.from_research_company(company)
-        await self.receive(data, raw=company)
-
     async def on_pass(self, payload: dict[str, Any], correlation_id: str | None) -> None:
-        """A lead passed to Outreach through the agent kit (research -> outreach connection)."""
+        """A hand-off arrived (the Research -> Outreach connection). It becomes a lead only if it is a complete,
+        approved lead from the Research Agent; anything else is refused and the reason is shown in Events."""
+        try:
+            lead, proof = origin.read({**payload, "correlation_id": correlation_id})
+        except origin.Rejected as exc:
+            await asyncio.to_thread(self._refuse, payload, str(exc))
+            return
+        data = intake.from_event(lead, payload.get("lead_id"))
         for wait in PASS_RETRY_SECONDS:
             try:
-                return await self._take_pass(payload)
-            except Exception as exc:  # noqa: BLE001 - such as a database deadlock or the Research Agent restarting
-                log_.warning("pass failed; trying again", extra={"lead_id": payload.get("lead_id"),
-                                                                 "error": type(exc).__name__})  # fmt: skip
+                await self.receive(data, proof, raw=payload.get("payload"))
+                return
+            except Exception as exc:  # noqa: BLE001 - such as a database deadlock
+                log_.warning("lead intake failed; trying again", extra={"lead_id": payload.get("lead_id"),
+                                                                       "error": type(exc).__name__})  # fmt: skip
                 await asyncio.sleep(wait)
-        await self._take_pass(payload)
+        await self.receive(data, proof, raw=payload.get("payload"))
 
-    async def _take_pass(self, payload: dict[str, Any]) -> None:
-        body = payload.get("payload") or {}
-        company_id = body.get("company_id") or body.get("research_company_id")
-        if company_id:
-            await self.on_account_ready(Event(type=EventType.ACCOUNT_READY, source="research-agent",
-                                              payload={"company_id": int(company_id)}))  # fmt: skip
-            return
-        try:
-            data = intake.ProspectIn.model_validate({"prospect_id": payload.get("lead_id"), **body})
-        except Exception:  # noqa: BLE001 - left "waiting" in the kit inbox for a person
-            log_.info("kit pass could not be read as a prospect", extra={"lead_id": payload.get("lead_id")})
-            return
-        await self.receive(data, raw=payload)
+    def _refuse(self, payload: dict[str, Any], reason: str) -> None:
+        log_.warning("lead refused: %s", reason, extra={"handoff_id": payload.get("handoff_id")})
+        with Session(self.engine) as session:
+            log(session, None, "research_intake", "lead.rejected", reason=reason, handoff_id=payload.get("handoff_id"),
+                lead_id=payload.get("lead_id"), sender=payload.get("from"))  # fmt: skip
+            session.commit()
 
     # ---- drafting -----------------------------------------------------------------------------
 
@@ -179,6 +167,8 @@ class Runner:
         prospect = await asyncio.to_thread(load)
         if prospect is None:
             return None
+        if prospect.approval_status != m.ApprovalStatus.APPROVED:
+            return None  # a submission waits for a person's approval; no model call, no draft
         if kind == m.EmailKind.INITIAL and crm.sector_of(prospect) in crm.SECTORS:
             return await self._draft_crm(prospect_id, prospect, actor)
         try:
@@ -218,23 +208,34 @@ class Runner:
 
         return await asyncio.to_thread(save)
 
-    def draft_candidates(self, lead_ids: list[int] | None = None) -> list[int]:
-        """Valid leads whose initial email is missing or not yet approved (rewritten by Draft all)."""
+    def draft_candidates(self, lead_ids: list[int] | None = None, only_missing: bool = False) -> list[int]:
+        """Valid, approved leads whose initial email is missing or not yet approved (rewritten by Draft all).
+        A lead that is still awaiting approval, or was rejected, is never a candidate. `only_missing` leaves out a
+        lead that already has a draft (used for leads queued behind a running job)."""
         with Session(self.engine) as session:
-            sent_or_queued = select(m.Email.prospect_id).where(
-                m.Email.kind == m.EmailKind.INITIAL, m.Email.status.notin_(crm.REWRITABLE)
-            )
+            sent_or_queued = select(m.Email.prospect_id).where(m.Email.kind == m.EmailKind.INITIAL)
+            if not only_missing:
+                sent_or_queued = sent_or_queued.where(m.Email.status.notin_(crm.REWRITABLE))
             query = select(m.Prospect.id).where(
-                m.Prospect.intake_status == m.IntakeStatus.VALID, m.Prospect.id.notin_(sent_or_queued)
+                m.Prospect.intake_status == m.IntakeStatus.VALID,
+                m.Prospect.approval_status == m.ApprovalStatus.APPROVED,
+                m.Prospect.id.notin_(sent_or_queued),
             )
             if lead_ids:
                 query = query.where(m.Prospect.id.in_(lead_ids))
             return list(session.scalars(query.order_by(m.Prospect.id).limit(500)))
 
-    def start_draft_all(self, lead_ids: list[int] | None, actor: str) -> dict[str, Any]:
+    def start_draft_all(self, lead_ids: list[int] | None, actor: str, queue: bool = False) -> dict[str, Any]:
+        """Starts the background drafting job. While one is running it refuses (Conflict), or, with `queue`, keeps the
+        leads and drafts them right after that job finishes (an approval must never fail because a job is busy)."""
         if self.draft_job.get("state") == "running":
+            if queue and lead_ids:
+                self._draft_queue.append((list(lead_ids), actor))
+                return self.draft_job
             raise Conflict("Drafting is already running")
-        ids = self.draft_candidates(lead_ids)
+        return self._begin_draft_job(self.draft_candidates(lead_ids), actor)
+
+    def _begin_draft_job(self, ids: list[int], actor: str) -> dict[str, Any]:
         self.draft_job = {
             "state": "running",
             "total": len(ids),
@@ -248,6 +249,16 @@ class Runner:
         }
         self._draft_task = asyncio.get_running_loop().create_task(self._draft_all(ids, actor))
         return self.draft_job
+
+    def _start_queued(self) -> None:
+        """Called as a job ends: starts one job for the leads queued behind it, so the next state a reader sees is
+        the new job, never a gap."""
+        queued, self._draft_queue = self._draft_queue, []
+        if not queued:
+            return
+        ids = self.draft_candidates(sorted({i for batch, _ in queued for i in batch}), only_missing=True)
+        if ids:
+            self._begin_draft_job(ids, queued[-1][1])
 
     async def _draft_all(self, ids: list[int], actor: str) -> None:
         job = self.draft_job
@@ -267,6 +278,8 @@ class Runner:
                 async with db:
                     prospect = await asyncio.to_thread(load)
                 try:
+                    if prospect.approval_status != m.ApprovalStatus.APPROVED:
+                        raise NotEligible("; ".join(approval_blockers(prospect)))  # before any model call
                     draft = await crm.write(prospect, provider)
 
                     def save() -> str:
@@ -312,6 +325,10 @@ class Runner:
             try:
                 await asyncio.to_thread(audit)
             finally:
+                try:
+                    self._start_queued()
+                except Exception:  # noqa: BLE001 - the leads stay approved; process_pending drafts them later
+                    log_.exception("queued drafting could not start; the scheduler will draft them")
                 job["state"], job["finished_at"] = "done", utcnow().isoformat()
 
     def _mark_failed(self, prospect_id: int, reason: str) -> None:
@@ -333,6 +350,7 @@ class Runner:
                     select(m.Prospect.id)
                     .where(
                         m.Prospect.intake_status == m.IntakeStatus.VALID,
+                        m.Prospect.approval_status == m.ApprovalStatus.APPROVED,
                         m.Prospect.response_status == m.ResponseStatus.NONE,
                         m.Prospect.id.notin_(
                             select(m.Email.prospect_id).where(m.Email.kind == m.EmailKind.INITIAL)
@@ -411,7 +429,6 @@ class Runner:
 
     async def consume(self, stop: asyncio.Event) -> None:
         handlers: dict[EventType, Any] = {
-            EventType.ACCOUNT_READY: self.on_account_ready,
             EventType.LEAD_DELETION_REQUESTED: self.on_deletion,
         }
         await EventBus(self.redis, SERVICE_NAME, prefix=self.prefix).run(handlers, stop)

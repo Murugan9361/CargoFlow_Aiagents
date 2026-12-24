@@ -1,4 +1,4 @@
-"""Settings come from the environment. Every default is the safe one: simulate, never send for real."""
+"""Settings come from the environment. Every default is the safe one: sending is off until a provider is connected."""
 
 import os
 from collections.abc import Mapping
@@ -26,7 +26,6 @@ class Settings:
 
     # Outbound email: SMTP is the only provider.
     email_provider: str = "smtp"
-    simulation_mode: bool = True
     real_sending_enabled: bool = False
     smtp_host: str = ""
     smtp_port: int = 587
@@ -117,19 +116,17 @@ class Settings:
 
     @property
     def sends_for_real(self) -> bool:
-        """All three locks must be open: simulation off, real sending on, SMTP complete."""
-        return not self.simulation_mode and self.real_sending_enabled and not self.smtp_problems
+        """Both locks must be open: real sending switched on, and SMTP complete. Otherwise sending is off."""
+        return self.real_sending_enabled and not self.smtp_problems
 
     @property
     def sending_mode(self) -> str:
-        return "smtp" if self.sends_for_real else "simulation"
+        return "smtp" if self.sends_for_real else "off"
 
     @property
     def sending_mode_reason(self) -> str:
         if self.sends_for_real:
-            return "All three locks are open."
-        if self.simulation_mode:
-            return "Cause: EMAIL_SIMULATION_MODE is true."
+            return "Sending is on."
         if not self.real_sending_enabled:
             return "Cause: EMAIL_REAL_SENDING_ENABLED is false."
         return "Cause: SMTP is not fully configured (" + "; ".join(self.smtp_problems) + ")."
@@ -146,7 +143,6 @@ class Settings:
             research_url=get("RESEARCH_AGENT_URL", "http://research-agent:8001").rstrip("/"),
             handoff_url=get("HANDOFF_AGENT_URL", "http://handoff-agent:8007").rstrip("/"),
             email_provider=get("EMAIL_PROVIDER", "smtp").lower(),
-            simulation_mode=_bool(get("EMAIL_SIMULATION_MODE", "true"), "EMAIL_SIMULATION_MODE"),
             real_sending_enabled=_bool(
                 get("EMAIL_REAL_SENDING_ENABLED", "false"), "EMAIL_REAL_SENDING_ENABLED"
             ),

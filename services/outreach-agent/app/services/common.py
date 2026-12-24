@@ -109,9 +109,19 @@ def get_email(session: Session, email_id: int, lock: bool = False) -> m.Email:
     return email
 
 
+def approval_blockers(prospect: m.Prospect) -> list[str]:
+    """Why nothing may be drafted, scheduled, routed or sent for this lead yet. A submission from the Research Agent
+    is not an approval: a person approves it in the Outreach Agent first."""
+    if prospect.approval_status == m.ApprovalStatus.PENDING:
+        return ["awaiting approval in the Outreach Agent"]
+    if prospect.approval_status == m.ApprovalStatus.REJECTED:
+        return ["was rejected in the Outreach Agent"]
+    return []
+
+
 def contact_blockers(session: Session, prospect: m.Prospect, *, for_reengagement: bool = False) -> list[str]:
     """Every reason this prospect must not be emailed now. Empty list = eligible."""
-    reasons = []
+    reasons = approval_blockers(prospect)
     if prospect.intake_status != m.IntakeStatus.VALID:
         reasons.append(f"intake status is {prospect.intake_status}")
     if not valid_email(prospect.email):

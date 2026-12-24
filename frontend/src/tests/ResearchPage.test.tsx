@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearSession, setSession } from '../auth/session'
 import { Research } from '../pages/Research'
 
-const QUESTION = 'Do you approve these leads to be sent to the Outreach Agent?'
+const QUESTION = /Waiting for your approval: \d+ ready to send to the Outreach Agent/
+const SENT_AT = '2026-12-18T11:22:00Z' // 4:52 pm IST
 const base = { city: 'Chennai', business_type: 'hospitals', result: 'Enriched', found_at: '2026-12-18' }
 const kaveri = {
   ...base,
@@ -64,6 +65,43 @@ let posts: { path: string; body: string | null }[]
 let refuse: string | null
 let asked: URLSearchParams
 let report: Record<string, unknown>
+let outreachOnline: boolean
+
+/** The Review rows and the stored approval state, worked out the way the server does. */
+const views = () =>
+  rows.map((r, i) => ({
+    id: r.id as number,
+    number: i + 1,
+    name: r.company as string,
+    city: r.city as string,
+    verified: !r.blocked_reason,
+    reason: (r.blocked_reason as string) ?? null,
+    website: (r.website as string) ?? null,
+    email: (r.email as string) ?? null,
+    phone: (r.phone as string) ?? null,
+    emails: r.email
+      ? [{ value: r.email, kind: 'role', source_url: 'https://kaveri.example/contact', snippet: 'Write to us at info@kaveri.example' }]
+      : [],
+    phones: r.phone ? [{ value: r.phone, source_url: 'https://kaveri.example/contact', snippet: null }] : [],
+    review_status: (r.review_status as string) ?? null,
+    sent_at: r.handoff === 'sent' ? SENT_AT : null,
+  }))
+function gateOf(r: Record<string, unknown>) {
+  const all = r.status === 'running' ? [] : views()
+  const ready = all.filter((v) => v.verified && !v.sent_at && v.review_status !== 'rejected')
+  const sent = all.filter((v) => v.sent_at)
+  const state =
+    r.status === 'running' ? 'collecting' : r.status !== 'completed' ? 'failed' : ready.length ? 'awaiting_approval' : sent.length ? 'sent' : 'nothing_to_send'
+  return {
+    state, label: state, note: state === 'nothing_to_send' ? 'Try a wider area.' : null,
+    ready: ready.length, ready_ids: ready.map((v) => v.id),
+    emails: ready.filter((v) => v.email).length, phones: ready.filter((v) => v.phone).length,
+    with_email: ready.filter((v) => v.email).length, phone_only: ready.filter((v) => !v.email && v.phone).length,
+    sent: sent.length, queued_unpublished: 0, approved_by: sent.length ? 'owner' : null,
+    approved_at: sent.length ? SENT_AT : null, sent_at: sent.length ? SENT_AT : null, open: state === 'awaiting_approval',
+    outreach: { online: outreachOnline, published: sent.length, arrived: outreachOnline ? sent.length : 0, queued: outreachOnline ? 0 : sent.length },
+  }
+}
 
 /** What GET /runs/{id} returns for the run the page is showing, worked out the way the server does. */
 function snapshotOf(r: Record<string, unknown>) {
@@ -73,22 +111,21 @@ function snapshotOf(r: Record<string, unknown>) {
   const stages = keys.map((key, i) => {
     let state = 'pending'
     if (key === 'query') state = 'done'
-    else if (key === 'outreach') state = 'pending'
+    else if (key === 'outreach') state = ({ awaiting_approval: 'waiting', sent: 'done' } as Record<string, string>)[gateOf(r).state] ?? 'pending'
     else if (r.status === 'completed' || i < at) state = 'done'
     else if (i === at) state = r.status === 'running' ? 'running' : 'failed'
-    return { key, name: names[i], state, counts: { requested: 10, found: 3, with_contact: 1, verified: 1, duplicates_removed: 1, ready: 2, approved: 0, sent: 0 } }
+    const g = gateOf(r)
+    return { key, name: names[i], state, counts: { requested: 10, found: 3, with_contact: 1, verified: 1, duplicates_removed: 1, ready: g.ready, approved: g.sent, sent: g.sent } }
   })
   return { run_id: r.id, session_id: 's1', status: r.status, stage: r.stage ?? null, alert: r.alert,
     query: { organisation_type: 'hospitals', place: 'Adyar', city: 'Chennai', count: 10 }, started_at: r.started_at,
-    stages, counts: {}, rows: [], finished: r.status !== 'running', summary: null }
+    stages, counts: {}, rows: r.status === 'running' ? [] : views(), gate: gateOf(r), finished: r.status !== 'running', summary: null }
 }
 
 function respond(path: string): unknown {
   switch (path) {
     case '/mode':
       return { mode: 'web', missing: [] }
-    case '/cities':
-      return ['Chennai', 'Mumbai']
     case '/runs':
       return run ? [run] : []
     case '/history':
@@ -110,6 +147,8 @@ function respond(path: string): unknown {
       }
     case '/runs/7':
       return snapshotOf(run!)
+    case '/runs/7/gate':
+      return gateOf(run!)
     case '/runs/7/report':
       return report
     case '/results':
@@ -124,6 +163,23 @@ function post(path: string, body: string | null): Response {
   posts.push({ path, body })
   if (path === '/chat/sessions') return Response.json({ id: 's1' }, { status: 201 })
   if (refuse === path) return Response.json({ detail: 'This cannot be approved.' }, { status: 409 })
+  if (path.startsWith('/runs/7/')) {
+    // One server step: it approves, sends each lead once, and says what happened.
+    const action = path.split('/')[3]
+    const ids: number[] | undefined = body ? JSON.parse(body).company_ids : undefined
+    const ready = gateOf(run!).ready_ids
+    const chosen = (ids ?? ready).filter((id) => ready.includes(id))
+    if (action === 'approve') {
+      rows = rows.map((r) => (chosen.includes(r.id as number) ? { ...r, review_status: 'approved', handoff: 'sent' } : r))
+      const message = `Approved and sent ${chosen.length} ${chosen.length === 1 ? 'lead' : 'leads'} to the Outreach Agent.`
+      return Response.json({ message, sent: chosen.length, skipped: [], gate: gateOf(run!) })
+    }
+    if (action === 'reject') {
+      rows = rows.map((r) => (chosen.includes(r.id as number) ? { ...r, review_status: 'rejected' } : r))
+      return Response.json({ message: 'Rejected. Nothing was sent.', rejected: chosen, gate: gateOf(run!) })
+    }
+    return Response.json({ message: 'Okay. Nothing was sent. The leads stay ready for you to approve later.', gate: gateOf(run!) })
+  }
   if (path === '/outreach') {
     const ids: number[] = JSON.parse(body!).company_ids
     rows = rows.map((r) => (ids.includes(r.id as number) ? { ...r, handoff: 'sent' } : r))
@@ -142,6 +198,7 @@ beforeEach(() => {
   run = finished
   posts = []
   refuse = null
+  outreachOnline = true
   report = recorded
   sessionStorage.setItem('cargoflow.chat.research', 's1')
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
@@ -218,38 +275,46 @@ describe('one simple page', () => {
 })
 
 describe('approval', () => {
+  const bar = () => screen.findByRole('group', { name: 'Approve and send' })
+
   it('sends nothing until APPROVE is pressed', async () => {
     show()
     const box = await chat()
     expect(within(box).getByText(QUESTION)).toBeTruthy()
-    expect(within(box).getByText(/2 leads, 1 not fully verified/)).toBeTruthy()
+    expect(within(box).getByText(/2 leads verified \(1 email, 2 phones\)\. Nothing is sent until you approve/)).toBeTruthy()
     expect(posts).toEqual([])
   })
 
-  it('APPROVE records each approval, then sends only the eligible leads', async () => {
+  it('APPROVE in the chat is one request, and the server sends the verified leads', async () => {
     show()
-    await press('APPROVE')
-    expect(
-      await within(await chat()).findByText('Approved. 2 leads sent to the Outreach Agent.'),
-    ).toBeTruthy()
-    expect(posts.map((p) => p.path)).toEqual(['/results/1/approve', '/results/2/approve', '/outreach'])
-    expect(posts[2].body).toBe('{"company_ids":[1,2]}')
-    expect(screen.queryByRole('button', { name: 'APPROVE' })).toBeNull()
+    await press('Approve and send')
+    expect(await within(await chat()).findByText('Approved and sent 2 leads to the Outreach Agent.')).toBeTruthy()
+    expect(posts).toEqual([{ path: '/runs/7/approve', body: '{}' }])
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve and send' })).toBeNull())
+    expect(screen.queryByRole('button', { name: /^Approve all verified/ })).toBeNull()
   })
 
-  it('a lead the server will not approve is not sent', async () => {
-    refuse = '/results/2/approve'
+  it('a refusal from the server is shown and nothing is marked as sent', async () => {
+    refuse = '/runs/7/approve'
     show()
-    await press('APPROVE')
-    expect(await within(await chat()).findByText(/Palar Nursing Home: This cannot be approved/)).toBeTruthy()
-    expect(posts.at(-1)).toEqual({ path: '/outreach', body: '{"company_ids":[1]}' })
+    await press('Approve and send')
+    expect((await within(await chat()).findAllByText(/This cannot be approved/)).length).toBeGreaterThan(0)
+    expect(rows.some((r) => r.handoff)).toBe(false)
   })
 
-  it('REJECT sends nothing', async () => {
+  it('NOT NOW sends nothing and the leads keep waiting', async () => {
     show()
-    await press('REJECT')
-    expect(await within(await chat()).findByText('Rejected. Nothing was sent.')).toBeTruthy()
-    expect(posts.map((p) => p.path)).toEqual(['/results/1/reject', '/results/2/reject'])
+    await press('Not now')
+    await waitFor(() => expect(posts).toEqual([{ path: '/runs/7/not-now', body: null }]))
+    expect(rows.some((r) => r.handoff || r.review_status)).toBe(false)
+    expect(await bar()).toBeTruthy() // the left bar still offers the approval
+  })
+
+  it('REJECT SELECTED rejects the ticked rows and sends nothing', async () => {
+    show()
+    fireEvent.click(await within(await bar()).findByRole('button', { name: 'Reject selected' }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/runs/7/reject', body: '{"company_ids":[1,2]}' }]))
+    expect(rows.some((r) => r.handoff)).toBe(false)
   })
 
   it('remembers what was decided', async () => {
@@ -263,7 +328,7 @@ describe('approval', () => {
     setSession({ mode: 'mock' })
     show()
     await screen.findByLabelText('Message Research Agent')
-    expect(screen.queryByRole('button', { name: 'APPROVE' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Approve all verified/ })).toBeNull()
     expect(posts).toEqual([])
   })
 })
@@ -312,12 +377,14 @@ describe('the five steps', () => {
     run = { ...running, stage }
     show()
     await waitFor(async () => expect(await states()).toEqual(expected))
-    expect(screen.queryByRole('button', { name: 'APPROVE' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Approve all verified/ })).toBeNull()
   })
 
   it('marks every step done only when the search has completed', async () => {
     show()
-    await waitFor(async () => expect(await states()).toEqual(['Done', 'Done', 'Done', 'Done', 'Pending']))
+    await waitFor(async () =>
+      expect(await states()).toEqual(['Done', 'Done', 'Done', 'Done', 'Waiting for your approval']),
+    )
   })
 
   it('shows where it failed and asks for no approval', async () => {
@@ -328,14 +395,17 @@ describe('the five steps', () => {
     )
     expect(screen.getByRole('alert').textContent).toContain('The connection dropped.')
     expect(screen.getByText(/I am not asking for approval/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'APPROVE' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Approve all verified/ })).toBeNull()
     expect(posts).toEqual([])
   })
 
-  it('says which source did not work in a search that completed', async () => {
+  it('shows no error banner for a source that did not answer in a completed search', async () => {
     run = { ...finished, alert: 'Web search was unavailable: not reachable. New results by source: x.' }
     show()
-    expect((await screen.findByRole('alert')).textContent).toBe('Web search was unavailable: not reachable.')
+    await waitFor(async () =>
+      expect(await states()).toEqual(['Done', 'Done', 'Done', 'Done', 'Waiting for your approval']),
+    )
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 
@@ -393,13 +463,13 @@ describe('the five dashboards', () => {
     expect(within(box).getByText('An earlier record')).toBeTruthy()
   })
 
-  it('approval: status per lead, and its buttons use the same handoff', async () => {
+  it('approval: status per lead, and the bar approves in one server step', async () => {
     show()
-    const box = await shown(/Review/, 'Cannot be approved')
+    const box = await shown(/Review/, /Cannot be approved/)
     expect(tile(box, 'Sent to Outreach')).toBe('0')
-    fireEvent.click(await within(box).findByRole('button', { name: 'APPROVE' }))
+    fireEvent.click(await within(box).findByRole('button', { name: /^Approve all verified/ }))
     await waitFor(() => expect(tile(box, 'Sent to Outreach')).toBe('2'))
-    expect(posts.map((p) => p.path)).toEqual(['/results/1/approve', '/results/2/approve', '/outreach'])
+    expect(posts.map((p) => p.path)).toEqual(['/runs/7/approve'])
   })
 
   it('an older search says its step details were not kept', async () => {
@@ -438,9 +508,122 @@ describe('dashboard and search history', () => {
     const history = await screen.findByRole('region', { name: 'Search History' })
     await within(history).findByText('Kaveri Hospital')
     expect(asked.get('run')).toBe('5')
-    expect(within(history).queryByRole('button', { name: 'APPROVE' })).toBeNull()
+    expect(within(history).queryByRole('button', { name: /^Approve all verified/ })).toBeNull()
     expect(posts).toEqual([])
     await view('← All searches')
     expect(await within(history).findByRole('button', { name: 'Schools in Mumbai' })).toBeTruthy()
+  })
+})
+
+describe('collect, wait for approval, then send', () => {
+  const gate = () => screen.findByRole('region', { name: 'Review and approval' })
+  const bar = () => screen.findByRole('group', { name: 'Approve and send' })
+  const rowOf = async (name: string) => (await within(await gate()).findByText(name)).closest('tr')!
+
+  it('the Outreach card says it is waiting and how many are ready', async () => {
+    show()
+    const card = await screen.findByRole('tab', { name: /Outreach/ })
+    await waitFor(() => expect(card.textContent).toContain('Waiting for your approval · 2 ready'))
+    expect(posts).toEqual([])
+  })
+
+  it('lists every organisation, with a ticked checkbox only on Verified rows and the reason on the others', async () => {
+    show()
+    const kaveriRow = await rowOf('Kaveri Hospital')
+    expect(within(kaveriRow).getByRole<HTMLInputElement>('checkbox', { name: 'Send Kaveri Hospital' }).checked).toBe(true)
+    expect(within(await rowOf('Palar Nursing Home')).getByRole<HTMLInputElement>('checkbox').checked).toBe(true)
+    const silentRow = await rowOf('Silent Clinic')
+    expect(within(silentRow).queryByRole('checkbox')).toBeNull()
+    expect(within(silentRow).getByText('Unverified')).toBeTruthy()
+    expect(within(silentRow).getByText('Cannot be approved: no public email or phone')).toBeTruthy()
+  })
+
+  it('shows each contact with its source link and the words it was read from', async () => {
+    show()
+    const row = await rowOf('Kaveri Hospital')
+    expect(within(row).getByText('info@kaveri.example')).toBeTruthy()
+    expect(within(row).getAllByRole('link', { name: 'Source ↗' })[0]!.getAttribute('href')).toBe('https://kaveri.example/contact')
+    expect(within(row).getByText('Write to us at info@kaveri.example')).toBeTruthy()
+  })
+
+  it('the bar counts what is ready and sends only the ticked rows', async () => {
+    show()
+    const box = await bar()
+    expect(within(box).getByText('2 ready to send to the Outreach Agent')).toBeTruthy()
+    expect(within(box).getByText(/2 selected · 1 with email · 1 phone only · nothing is sent until you approve/)).toBeTruthy()
+    fireEvent.click(within(await rowOf('Palar Nursing Home')).getByRole('checkbox'))
+    fireEvent.click(await within(box).findByRole('button', { name: 'Approve selected (1)' }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/runs/7/approve', body: '{"company_ids":[1]}' }]))
+    expect(await within(await rowOf('Kaveri Hospital')).findByText('Sent to Outreach · 4:52 pm IST')).toBeTruthy()
+    expect(await within(await gate()).findByText('Sent 1 to the Outreach Agent at 4:52 pm IST.')).toBeTruthy()
+    expect(await within(await bar()).findByText('1 ready to send to the Outreach Agent')).toBeTruthy() // Palar still waits
+  })
+
+  it('Approve all verified sends them all, the card is done and the stat cards follow', async () => {
+    show()
+    fireEvent.click(await within(await bar()).findByRole('button', { name: /^Approve all verified/ }))
+    expect(await within(await gate()).findByText('Sent 2 to the Outreach Agent at 4:52 pm IST.')).toBeTruthy()
+    expect(posts).toEqual([{ path: '/runs/7/approve', body: '{}' }])
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Approve and send' })).toBeNull())
+    const card = screen.getByRole('tab', { name: /Outreach/ })
+    await waitFor(() => expect(card.textContent).toContain('2 approved · 2 sent'))
+    const panel = await output()
+    const tile = (label: string) => within(panel).getByText(label, { selector: 'dt' }).nextElementSibling!.textContent
+    await waitFor(() => expect([tile('Approved'), tile('Sent to Outreach')]).toEqual(['2', '2']))
+    expect(within(await rowOf('Silent Clinic')).getByText('Unverified')).toBeTruthy() // never sent
+  })
+
+  it('says so when the Outreach Agent is offline and the leads are queued', async () => {
+    outreachOnline = false
+    show()
+    fireEvent.click(await within(await bar()).findByRole('button', { name: /^Approve all verified/ }))
+    expect(
+      await within(await gate()).findByText('Outreach is offline: 2 queued. They will arrive when it is back.'),
+    ).toBeTruthy()
+  })
+
+  it('Not now on the bar sends nothing and can be reopened', async () => {
+    show()
+    fireEvent.click(await within(await bar()).findByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/runs/7/not-now', body: null }]))
+    expect(await within(await gate()).findByText(/2 leads still waiting for your approval/)).toBeTruthy()
+    fireEvent.click(within(await gate()).getByRole('button', { name: 'Review now' }))
+    expect(await bar()).toBeTruthy()
+  })
+
+  it('is still waiting, with the same rows, after a reload', async () => {
+    show()
+    await bar()
+    cleanup()
+    show()
+    expect(await within(await bar()).findByText('2 ready to send to the Outreach Agent')).toBeTruthy()
+    expect((await within(await gate()).findAllByRole('checkbox')).length).toBe(2)
+    expect(posts).toEqual([])
+  })
+
+  it('can be approved later from Search History', async () => {
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Search History' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Hospitals in Adyar, Chennai' }))
+    const history = await screen.findByRole('region', { name: 'Search History' })
+    fireEvent.click(await within(history).findByRole('button', { name: /^Approve all verified/ }))
+    await waitFor(() => expect(posts).toEqual([{ path: '/runs/7/approve', body: '{}' }]))
+  })
+
+  it('says why nothing is waiting when no row is Verified', async () => {
+    rows = [silent]
+    show()
+    const box = await gate()
+    expect(await within(box).findByText('Nothing to send.')).toBeTruthy()
+    expect(within(box).getByText(/Try a wider area/)).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Approve and send' })).toBeNull()
+    const card = await screen.findByRole('tab', { name: /Outreach/ })
+    expect(card.textContent).not.toContain('Waiting')
+  })
+
+  it('has no API key anywhere in the page', async () => {
+    show()
+    await bar()
+    expect(document.body.innerHTML).not.toMatch(/sk-or-|sk-ant-|api_key/i)
   })
 })

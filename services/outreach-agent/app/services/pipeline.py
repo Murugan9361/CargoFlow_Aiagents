@@ -3,31 +3,33 @@
 Every view is computed from stored rows. Nothing here sends, approves or classifies: it only reports.
 """
 
-import csv
-import io
 import json
 import re
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from cargoflow_shared.db import utcnow
-from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app import models as m
 from app.config import Settings
 from app.models import EmailStatus as E
-from app.services import crm, handoffs, inbox, intake, responses, sending
+from app.services import crm, handoffs, inbox, origin, responses, sending
 from app.services.common import email_hash, normalize_phone, runtime_settings
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
-SENT_EVENTS = ("simulated", "smtp_accepted")
+SENT_EVENTS = ("smtp_accepted",)
 WAITING = (E.APPROVED, E.SENDING)
 
 
 def _iso(value: datetime | None) -> str | None:
     return value.replace(tzinfo=UTC).isoformat() if value else None
+
+
+def iso_z(value: datetime | None) -> str | None:
+    """A stored UTC time as "2026-12-23T08:00:00Z" (the form the submissions API uses)."""
+    return value.replace(microsecond=0, tzinfo=None).isoformat() + "Z" if value else None
 
 
 def load_prospects(session: Session) -> list[m.Prospect]:
@@ -128,6 +130,16 @@ def stage(p: m.Prospect) -> str:
     return "automation"  # approved, sending, failed or uncertain
 
 
+AWAITING_APPROVAL = "Awaiting approval"
+STAGE_LABELS = {m.ApprovalStatus.PENDING: AWAITING_APPROVAL, m.ApprovalStatus.REJECTED: "Rejected"}
+
+
+def stage_label(p: m.Prospect) -> str | None:
+    """"Awaiting approval" (or "Rejected") for a lead a person has not approved yet; None otherwise. `stage` itself
+    keeps its eight tab names, so the page's tabs and counts do not change; this label says what to show instead."""
+    return STAGE_LABELS.get(p.approval_status)  # type: ignore[call-overload]
+
+
 def intake_check(p: m.Prospect, suppressed: dict[str, datetime]) -> tuple[str, str]:
     """What the server found when the lead came in: Valid, Duplicate, Opted-out or Invalid, with the reason."""
     since = suppressed.get(email_hash(p.email) or "")
@@ -144,22 +156,21 @@ def intake_check(p: m.Prospect, suppressed: dict[str, datetime]) -> tuple[str, s
 
 
 def research(p: m.Prospect) -> dict[str, Any]:
-    raw = p.raw_research or {}
-    if p.lead_source.startswith("research_agent"):
-        people = raw.get("decision_makers") or []
-        verified = any(d.get("email_verified") and (d.get("email") or "").lower() == p.email for d in people)
-        published = intake.published_field(raw, "email")  # a real company: checked against its own website
-        if published.get("status") == "verified" and (published.get("value") or "").lower() == p.email:
-            verified = True
-        return {
-            "source": f"Research Agent ({raw.get('source') or p.lead_source.partition(':')[2] or 'unknown'})",
-            "verified_email": verified,
-            "date_found": raw.get("found_at") or _iso(p.created_at),
-        }
+    """Where the lead came from: the Research run, who approved it and when, from its stored origin."""
+    o = p.research_origin or {}
+    evidence = o.get("evidence") or {}
+    verified = any(str(e.get("value") or "").lower() == (p.email or "") for e in evidence.get("emails") or [])
     return {
-        "source": "CSV upload" if p.lead_source == "csv_upload" else p.lead_source,
-        "verified_email": False,
-        "date_found": _iso(p.created_at),
+        "source": "Research Agent",
+        "verified_email": verified,
+        "date_found": o.get("approved_at") or o.get("submitted_at") or _iso(p.created_at),
+        "genuine": origin.is_genuine(o),
+        "from": origin.line(o),
+        "run_id": o.get("run_id"),
+        "approved_by": o.get("approved_by") or p.approved_by,  # a submission is approved here, not in Research
+        "approved_at": o.get("approved_at") or iso_z(p.approved_at),
+        "event_id": o.get("handoff_id"),
+        "sources": (evidence.get("sources") or []),
     }
 
 
@@ -180,6 +191,13 @@ def lead_row(p: m.Prospect, suppressed: dict[str, datetime]) -> dict[str, Any]:
         "outcome": outcome(p),
         "route": route(p),
         "stage": stage(p),
+        "stage_label": stage_label(p),
+        "approval_status": p.approval_status,
+        "approved_by": p.approved_by,
+        "approved_at": iso_z(p.approved_at),
+        "submitted_by": p.submitted_by,
+        "submitted_at": iso_z(p.submitted_at),
+        "research_run_id": p.research_run_id,
         "customer": customer(p),
         "upset": upset(p),
         "suppressed": email_hash(p.email) in suppressed if p.email else False,
@@ -253,7 +271,6 @@ def send_queue(session: Session, settings: Settings) -> dict[str, Any]:
                 "mailbox": settings.smtp_from_email,
                 "scheduled_at": _iso(start + timedelta(seconds=gap * i)),
                 "status": "queued",
-                "simulated": settings.sending_mode == "simulation",
                 "message_id": None,
                 "error": None,
             }
@@ -269,7 +286,6 @@ def send_queue(session: Session, settings: Settings) -> dict[str, Any]:
                 "mailbox": settings.smtp_from_email,
                 "scheduled_at": _iso(e.sent_at or e.attempted_at),
                 "status": "failed" if failed else "sent",
-                "simulated": e.mode == "simulation",
                 "message_id": e.smtp_message_id,
                 "error": e.error,
             }
@@ -313,16 +329,18 @@ def _snippet(text: str, size: int = 180) -> str:
 
 def events(session: Session, settings: Settings) -> list[dict[str, Any]]:
     out = []
+    # Hand-offs that were not a complete approved lead from the Research Agent are refused and shown here.
+    for a in session.scalars(select(m.Activity).where(m.Activity.action.in_(("lead.rejected", "lead.received")))):
+        d = a.detail or {}
+        if a.action == "lead.rejected":
+            out.append({"lead_id": None, "type": "refused", "at": _iso(a.created_at),
+                        "detail": f"Lead refused: {d.get('reason')}"})  # fmt: skip
     for p in load_prospects(session):
         for e in p.emails:
             for ev in e.events:
                 d = _detail(ev)
                 if ev.type in SENT_EVENTS:
-                    text = (
-                        "Simulated send (nothing left the server)"
-                        if ev.type == "simulated"
-                        else f"Email sent from {settings.smtp_from_email}"
-                    )
+                    text = f"Email sent from {settings.smtp_from_email}"
                     out.append({"lead_id": p.id, "type": "sent", "at": _iso(ev.occurred_at), "detail": text})
                 elif ev.type in ("bounced", "soft_bounce"):
                     kind = d.get("kind") or ("soft" if ev.type == "soft_bounce" else "hard")
@@ -375,7 +393,6 @@ def no_reply(session: Session, settings: Settings) -> list[dict[str, Any]]:
         days = (now - sent).days
         left = settings.no_response_days - days
         auto = any(ev.type == "auto_reply" for ev in _events(p))
-        simulated = all(e.mode == "simulation" for e in p.emails if e.sent_at)
         rows.append(
             {
                 "lead_id": p.id,
@@ -391,7 +408,7 @@ def no_reply(session: Session, settings: Settings) -> list[dict[str, Any]]:
                 "note": (
                     "Auto-reply only"
                     if auto
-                    else "Simulated send, no reply possible" if simulated else "Sent, no response yet"
+                    else "Sent, no response yet"
                 ),
             }
         )
@@ -574,73 +591,3 @@ def suppression(session: Session) -> list[dict[str, Any]]:
             }
         )
     return out
-
-
-# ---- CSV ---------------------------------------------------------------------------------------------------
-
-COLUMNS = {
-    "company_name": (
-        "organisation",
-        "organization",
-        "company",
-        "company_name",
-        "institution",
-        "school",
-        "college",
-    ),
-    "contact_name": ("name", "contact", "contact_name", "full_name"),
-    "contact_role": ("designation", "role", "title", "contact_role", "position"),
-    "email": ("email", "email_address", "mail"),
-    "phone": ("phone", "mobile", "phone_number", "whatsapp_number"),
-    "sector": ("sector", "segment", "industry", "type"),
-    "location": ("city", "location", "town"),
-    "website": ("website", "url", "domain"),
-}
-YES = ("yes", "y", "true", "1", "ok", "agreed")
-MAX_ROWS = 2000
-
-
-def parse_csv(text: str) -> tuple[list[tuple[int, intake.ProspectIn]], list[dict[str, Any]]]:
-    """(valid rows as ProspectIn, invalid rows with the reason). Row numbers count the header as row 1."""
-    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
-    if not reader.fieldnames:
-        return [], [{"row": 1, "organisation": None, "reason": "The file has no header row"}]
-    header = {h.strip().lower().replace(" ", "_"): h for h in reader.fieldnames if h}
-    pick = {
-        field: next((header[a] for a in aliases if a in header), None) for field, aliases in COLUMNS.items()
-    }
-    consent = next((header[a] for a in ("whatsapp_consent", "whatsapp_ok", "whatsapp") if a in header), None)
-    opt_out = next((header[a] for a in ("opted_out", "opt_out", "do_not_email") if a in header), None)
-    good, bad = [], []
-    if pick["company_name"] is None:
-        return [], [
-            {"row": 1, "organisation": None, "reason": "No organisation column (organisation, company …)"}
-        ]
-    for n, row in enumerate(reader, start=2):
-        if n - 1 > MAX_ROWS:
-            bad.append({"row": n, "organisation": None, "reason": f"Only the first {MAX_ROWS} rows are read"})
-            break
-        values = {f: (row.get(col) or "").strip() or None for f, col in pick.items() if col}
-        if not any(values.values()):
-            continue
-        try:
-            data = intake.ProspectIn(
-                **values,
-                lead_source="csv_upload",
-                whatsapp_permission=(row.get(consent) or "").strip().lower() in YES if consent else False,
-                email_permission=(
-                    False if opt_out and (row.get(opt_out) or "").strip().lower() in YES else None
-                ),
-            )
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            bad.append(
-                {
-                    "row": n,
-                    "organisation": values.get("company_name"),
-                    "reason": f"{'.'.join(str(x) for x in first['loc'])}: {first['msg']}",
-                }
-            )
-            continue
-        good.append((n, data))
-    return good, bad

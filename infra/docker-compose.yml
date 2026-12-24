@@ -88,21 +88,6 @@ services:
       retries: 5
       start_period: 30s
 
-  # One-off: loads OpenStreetMap data for the Research Agent. Only runs from scripts/import_osm.sh.
-  osm-import:
-    profiles: [tools]
-    build:
-      context: ..
-      dockerfile: services/research-agent/Dockerfile.osm
-    environment:
-      DB_HOST: mysql
-      DB_PORT: "3306"
-      DB_NAME: cargoflow_research
-      DB_USER: cf_research
-      DB_PASSWORD: ${CF_RESEARCH_DB_PASSWORD:?run scripts/make_env.py first}
-    volumes:
-      - ${OSM_DATA_DIR:-~/.cargoflow-data/osm}:/data:ro
-
   research-agent:
     build:
       context: ..
@@ -118,23 +103,39 @@ services:
       RESEARCH_ADAPTER_MODE: ${RESEARCH_ADAPTER_MODE:-web}
       RESEARCH_WEEKLY_HOUR_IST: ${RESEARCH_WEEKLY_HOUR_IST:-9}
       SEARXNG_URL: http://searxng:8080
-      WEB_EXTRACTOR: ${WEB_EXTRACTOR:-rules}
       WEB_MAX_SITES_PER_RUN: ${WEB_MAX_SITES_PER_RUN:-60}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENAI_ENABLED: ${OPENAI_ENABLED:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
       OPENAI_DAILY_TOKEN_LIMIT: ${OPENAI_DAILY_TOKEN_LIMIT:-50000}
-      WEB_ALLOWED_CITIES: ${WEB_ALLOWED_CITIES:-Chennai}
-      WEB_MAX_COMPANIES_PER_RUN: ${WEB_MAX_COMPANIES_PER_RUN:-10}
+      # Any place in the world may be searched: there is no list of allowed places.
+      WEB_DEFAULT_COUNT: ${WEB_DEFAULT_COUNT:-10}
+      WEB_MAX_PER_RUN: ${WEB_MAX_PER_RUN:-200}
+      WEB_BATCH_SIZE: ${WEB_BATCH_SIZE:-25}
       WEB_MAX_SEARCHES_PER_RUN: ${WEB_MAX_SEARCHES_PER_RUN:-12}
-      WEB_MAX_AI_CALLS_PER_RUN: ${WEB_MAX_AI_CALLS_PER_RUN:-20}
-      WEB_DAILY_SEARCH_LIMIT: ${WEB_DAILY_SEARCH_LIMIT:-400}
-      WEB_DAILY_AI_LIMIT: ${WEB_DAILY_AI_LIMIT:-40}
-      WEB_SEARCH_TIMEOUT: ${WEB_SEARCH_TIMEOUT:-7}
+      WEB_SITE_SEARCHES_PER_BATCH: ${WEB_SITE_SEARCHES_PER_BATCH:-25}
+      WEB_LISTING_PAGES_PER_BATCH: ${WEB_LISTING_PAGES_PER_BATCH:-6}
+      WEB_RANKING_PAGES: ${WEB_RANKING_PAGES:-6}
+      WEB_RANKING_PUBLISHERS: ${WEB_RANKING_PUBLISHERS:-}
+      WEB_DAILY_SEARCH_LIMIT: ${WEB_DAILY_SEARCH_LIMIT:-1000}
+      WEB_USER_AGENT: ${WEB_USER_AGENT:-}
+      WEB_DOMAIN_MIN_INTERVAL: ${WEB_DOMAIN_MIN_INTERVAL:-0.5}
+      WEB_NEVER_FETCH_DOMAINS: ${WEB_NEVER_FETCH_DOMAINS:-}
+      WEB_RECHECK_DAYS: ${WEB_RECHECK_DAYS:-30}
+      WEB_NEAR_RADIUS_KM: ${WEB_NEAR_RADIUS_KM:-10}
+      WEB_ANSWER_PAGES: ${WEB_ANSWER_PAGES:-5}
+      WEB_ANSWER_DAILY_SEARCHES: ${WEB_ANSWER_DAILY_SEARCHES:-100}
+      # Place lookup (geocoding) for "near X" and for names that belong to several places. Off until GEOCODER_URL
+      # names a server whose terms you accept: one cached lookup for each search request, spaced by the interval.
+      GEOCODER_URL: ${GEOCODER_URL:-}
+      GEOCODER_MIN_INTERVAL: ${GEOCODER_MIN_INTERVAL:-1.1}
+      GEOCODER_CACHE_DAYS: ${GEOCODER_CACHE_DAYS:-30}
+      # Countries whose leads are never sent to the Outreach Agent (two-letter codes, comma-separated).
+      RESEARCH_BLOCKED_COUNTRIES: ${RESEARCH_BLOCKED_COUNTRIES:-}
+      WEB_SEARCH_TIMEOUT: ${WEB_SEARCH_TIMEOUT:-10}
+      WEB_SEARCH_RETRY_PAUSE: ${WEB_SEARCH_RETRY_PAUSE:-2.5}
       WEB_SEARCH_CONCURRENCY: ${WEB_SEARCH_CONCURRENCY:-4}
-      SEARXNG_ENGINES: ${SEARXNG_ENGINES:-bing,yahoo,startpage}
+      SEARXNG_ENGINES: ${SEARXNG_ENGINES:-bing,yahoo}
       WEB_PAGE_TIMEOUT: ${WEB_PAGE_TIMEOUT:-8}
       WEB_SITE_PAGES: ${WEB_SITE_PAGES:-5}
       WEB_SITE_PAGE_PAUSE: ${WEB_SITE_PAGE_PAUSE:-0.3}
@@ -146,14 +147,10 @@ services:
       WEB_CACHE_DAYS: ${WEB_CACHE_DAYS:-7}
       WEB_EXTRACTION_MODEL: ${WEB_EXTRACTION_MODEL:-}
       WEB_BLOCKED_DOMAINS: ${WEB_BLOCKED_DOMAINS:-}
-      OSM_ENABLED: ${OSM_ENABLED:-true}
       SEARXNG_ENABLED: ${SEARXNG_ENABLED:-true}
-      WIKIDATA_ENABLED: ${WIKIDATA_ENABLED:-true}
       RESEARCH_API_URL: ${RESEARCH_API_URL:-}
       RESEARCH_API_KEY: ${RESEARCH_API_KEY:-}
       WEBSITES_ENABLED: ${WEBSITES_ENABLED:-true}
-      OVERPASS_URL: ${OVERPASS_URL:-}
-      WEB_DAILY_OSM_LIMIT: ${WEB_DAILY_OSM_LIMIT:-100}
       LLM_MODE: ${LLM_MODE:-mock}
       CLAUDE_MODEL: ${CLAUDE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -216,7 +213,7 @@ services:
       context: ..
       dockerfile: services/outreach-agent/Dockerfile
     # Optional SMTP and outreach settings (see services/outreach-agent/.env.example). Without the file the
-    # agent runs with safe defaults: simulation on, real sending off.
+    # agent runs with safe defaults: sending off (nothing is sent, nothing is marked as sent).
     env_file:
       - path: ../services/outreach-agent/.env
         required: false

@@ -8,23 +8,31 @@ import asyncio
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.adapters.web.localmap import data_date
-from app import cities
+import logging
+import re
+
+from cargoflow_shared.agent_kit.chat import ChatEngine, sse
+
+from app import actor, approvalmode, brain, compliance, geo, modelstate, policy
 from app import models as m
-from app.brief import SearchBrief
+from app.brief import BRIEF_KEYS, SearchBrief
+from app.clock import IST
 from app.kit import kit
 from app.services import web_pipeline
-from app.services import confidence, progress, review
+from app.services import confidence, contact_table, gate, gate_text, known, progress, review
 from app.services.fit import Status
 from app.services.pipeline import credits_used
-from app.services.runner import IST, AgentOff, InvalidCity, NotConfigured, RunInProgress, Runner
+from app.services.runner import AgentOff, InvalidPlace, NotConfigured, RunInProgress, Runner
 
 Mode = Literal["web"]
+
+# The pause between two pieces of a streamed reply. Kept apart from the waits a model retry makes.
+_stream_pause = asyncio.sleep
 
 router = APIRouter(tags=["research"])
 
@@ -36,6 +44,19 @@ def get_runner(request: Request) -> Runner:
 def get_session(runner: Runner = Depends(get_runner)) -> Iterator[Session]:
     with Session(runner.engine) as session:
         yield session
+
+
+def latlon(evidence: dict[str, Any]) -> tuple[float | None, float | None]:
+    """The stored coordinates, whether kept as [lat, lon] or as {lat, lon}. Anything else is no coordinates."""
+    where = evidence.get("coordinates")
+    try:
+        if isinstance(where, (list, tuple)) and len(where) == 2:
+            return float(where[0]), float(where[1])
+        if isinstance(where, dict) and where.get("lat") is not None and where.get("lon") is not None:
+            return float(where["lat"]), float(where["lon"])
+    except (TypeError, ValueError):
+        pass
+    return None, None
 
 
 def iso(value: datetime | None) -> str | None:
@@ -78,25 +99,32 @@ def window(
 
 
 class RunIn(BaseModel):
-    city: str | None = None
-    # Give `what` to search for any kind of organisation. Without it, this is the logistics search.
+    """A search request: what to look for and where. Any place in the world; no place is refused."""
+
     what: str | None = None
+    city: str | None = None  # the place: a city, a district, a region or a country, as typed
+    area: str | None = None
+    country: str | None = None
+    world: bool = False
     exclude: list[str] = []
     websites: list[str] = []
     limit: int | None = None
-    area: str | None = None
+    ranking: str | None = None
     radius_km: float | None = None
     require: list[str] = []
 
-    def brief(self) -> SearchBrief | None:
-        if self.what is None:
-            if self.exclude or self.websites or self.limit is not None or self.area or self.radius_km or self.require:
-                raise ValueError("Say what kind of organisation to look for ('what').")
-            return None
-        return SearchBrief(
-            what=self.what, exclude=self.exclude, websites=self.websites, limit=self.limit,
-            area=self.area, radius_km=self.radius_km, require=self.require,
-        )
+    def brief(self) -> SearchBrief:
+        if not self.what:
+            raise ValueError("Say what kind of organisation to look for ('what').")
+        if refusal := policy.check(" ".join(x for x in (self.what, self.area, self.city) if x)):
+            raise ValueError(refusal.text)
+        given = self.model_dump(exclude={"city"})
+        if self.country:
+            code = geo.country_code(self.country)
+            if code is None:
+                raise ValueError(f"{self.country[:40]!r} is not a country.")
+            given["country"] = code
+        return SearchBrief(**{k: given[k] for k in BRIEF_KEYS if given.get(k)})
 
 
 class RunOut(BaseModel):
@@ -105,7 +133,7 @@ class RunOut(BaseModel):
     status: str
     adapter_mode: str
     alert: str | None
-    # What was asked for, for the search history. None for the logistics search.
+    # What was asked for, for the search history.
     query: dict[str, Any] | None = None
     # discover, websites, verify, dedupe or prepare: the step a running or failed search is on.
     stage: str | None = None
@@ -156,6 +184,7 @@ class RecentRow(BaseModel):
     # None until a person approves or rejects it. `handoff` is set once it has been sent to Outreach.
     review_status: str | None = None
     handoff: str | None = None
+    handoff_at: str | None = None  # when it was sent to Outreach
     website: str | None = None
     email: str | None = None
     phone: str | None = None
@@ -223,14 +252,38 @@ class CreditRow(BaseModel):
 
 class AgentSettings(BaseModel):
     enabled: bool
-    # "Auto-approve verified rows". Off by default; switching it on is written to the audit log.
-    auto_approve_verified: bool = False
+    # Countries whose leads are never sent to the Outreach Agent. None in a request leaves the list as it is.
+    blocked_countries: list[str] | None = None
+    blocked_by_config: list[str] = []  # blocked by the service's own settings: shown, and not changed from the page
+    guidance: str = ""
+    # Where a person approves: "research" (here, the default) or "outreach" (the rows are sent as submissions and approved there).
+    # None in a request leaves it as it is.
+    approval_where: str | None = None
+    # Read only: why the model cannot be used right now (the page shows it and offers Test connection), or None.
+    basic_mode: dict[str, Any] | None = None
+
+
+def _without_filter_words(body: RunIn) -> RunIn:
+    """"Tamilnadu With Contact" typed as the place is the place "Tamilnadu" and the filter "contact": the words that are
+    filters never become part of the place that is searched for, or of the title."""
+    from app.brief import tidy_place
+
+    filters = list(body.require)
+    changes: dict[str, Any] = {}
+    for key in ("city", "area"):
+        text = getattr(body, key)
+        if text:
+            cleaned, found = tidy_place(text)
+            changes[key] = cleaned
+            filters += found
+    return body.model_copy(update=changes | {"require": list(dict.fromkeys(filters))})
 
 
 @router.post("/runs", response_model=RunOut, status_code=202)
 async def create_run(body: RunIn | None = None, runner: Runner = Depends(get_runner)) -> RunOut:
     try:
-        brief = body.brief() if body else None
+        body = _without_filter_words(body or RunIn())
+        brief = body.brief()
     except ValidationError as exc:
         raise HTTPException(422, "; ".join(e["msg"].removeprefix("Value error, ") for e in exc.errors())) from None
     except ValueError as exc:
@@ -239,7 +292,7 @@ async def create_run(body: RunIn | None = None, runner: Runner = Depends(get_run
         return RunOut.of(await runner.start("manual", city=body.city if body else None, brief=brief))
     except NotConfigured as exc:
         raise HTTPException(409, str(exc)) from None
-    except InvalidCity as exc:
+    except InvalidPlace as exc:
         raise HTTPException(422, str(exc)) from None
     except AgentOff:
         raise HTTPException(409, "The Research Agent is switched off. Turn it on from the Agents page.") from None
@@ -300,11 +353,7 @@ def history(session: Session = Depends(get_session)) -> History:
 @router.get("/mode", response_model=ModeOut)
 def read_mode(runner: Runner = Depends(get_runner), session: Session = Depends(get_session)) -> ModeOut:
     web = runner.settings.web
-    day = data_date(session)
-    copy = f"OpenStreetMap (local copy of {day:%d %b %Y})" if day else "OpenStreetMap"
     on = [
-        (copy, web.osm_enabled),
-        ("Wikidata", web.osm_enabled and web.wikidata_enabled),
         ("Web search", web.searxng_enabled and bool(web.searxng_url)),
         ("Organisation websites", web.websites_enabled),
     ]
@@ -314,9 +363,10 @@ def read_mode(runner: Runner = Depends(get_runner), session: Session = Depends(g
     )
 
 
-@router.get("/cities", response_model=list[str])
-def list_cities(runner: Runner = Depends(get_runner)) -> list[str]:
-    return sorted(runner.settings.web.allowed_cities or cities.load())
+@router.get("/countries")
+def list_countries() -> list[dict[str, str]]:
+    """Every country, for the setting that blocks leads from chosen countries. It never limits where a search runs."""
+    return sorted(({"code": code, "name": geo.country_name(code) or code} for code in geo.codes()), key=lambda c: c["name"])
 
 
 @router.get("/runs/{run_id}")
@@ -326,6 +376,15 @@ def read_run(run_id: int, session: Session = Depends(get_session)) -> dict[str, 
     if run is None:
         raise HTTPException(404, "Run not found")
     return progress.snapshot(session, run)
+
+
+@router.get("/runs/{run_id}/known")
+def run_known(run_id: int, session: Session = Depends(get_session)) -> list[dict[str, Any]]:
+    """The organisations this run met that were already saved by an earlier run, and where each one is now."""
+    run = session.get(m.ResearchRun, run_id)
+    if run is None:
+        raise HTTPException(404, "Run not found")
+    return known.for_run(session, run)
 
 
 @router.post("/runs/{run_id}/stop")
@@ -343,6 +402,102 @@ async def stop_run(run_id: int, runner: Runner = Depends(get_runner)) -> dict[st
         raise HTTPException(409, "This run is not running.")
     web_pipeline.STOP_REQUESTS.add(run_id)
     return {"stopping": True, "message": "Stopping. What was found so far is kept."}
+
+
+class DecideIn(BaseModel):
+    company_ids: list[int] | None = None  # None: every Verified row that is waiting
+    batch: int | None = Field(default=None, ge=1)  # only that batch of a large run; allowed once the batch is complete
+
+
+def _gate_error(exc: gate.GateError) -> HTTPException:
+    return HTTPException(exc.status, str(exc))
+
+
+async def _gate_view(runner: Runner, run_id: int) -> dict[str, Any]:
+    def read() -> dict[str, Any]:
+        with Session(runner.engine) as session:
+            run = session.get(m.ResearchRun, run_id)
+            if run is None:
+                raise HTTPException(404, "Run not found")
+            out = gate.view(session, run)
+            session.commit()  # settle() may have moved the state on
+            return out
+
+    view = await asyncio.to_thread(read)
+    queue = await kit.outreach_queue(run_id) if view["sent"] or view["state"] in (gate.SENDING, gate.SENT) else None
+    if queue is None:
+        online = await kit.outreach_online()
+        return view | {"outreach": {"online": online, "published": 0, "arrived": 0, "queued": 0}}
+    return view | {"outreach": queue}
+
+
+@router.get("/runs/{run_id}/gate")
+async def run_gate(run_id: int, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    """Where the run is in collect, wait for approval, send; and whether Outreach has taken the leads in."""
+    return await _gate_view(runner, run_id)
+
+
+@router.get("/runs/{run_id}/contacts.csv")
+def contacts_csv(run_id: int, request: Request, session: Session = Depends(get_session)) -> Response:
+    """The Verified contacts of a run with the page, the words and the time each was read: for the signed-in admin only.
+    The gateway sets `x-user` from the signed-in person; a call without it did not come through the gateway. Every download
+    is written to the audit log, without the contacts themselves."""
+    if not (request.headers.get("x-user") or "").strip():
+        raise HTTPException(403, "Only the signed-in admin can download contacts. Sign in and try again.")
+    if session.get(m.ResearchRun, run_id) is None:
+        raise HTTPException(404, "No such run.")
+    rows = contact_table.rows_of(session, run_id)
+    kit.audit(session, actor.current.get(), "contacts.exported", run_id=run_id, rows=len(rows), format="csv")
+    session.commit()
+    return Response(
+        contact_table.csv_text(rows, run_id), media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="research-run-{run_id}-contacts.csv"', "Cache-Control": "no-store"},
+    )
+
+
+@router.post("/runs/{run_id}/approve")
+async def approve_run(run_id: int, body: DecideIn | None = None, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    """Approves the chosen Verified rows (or all of them) and sends exactly those to Outreach, once each."""
+    try:
+        done = await kit.approve_run(run_id, body.company_ids if body else None, actor.current.get(), batch=body.batch if body else None)
+    except gate.GateError as exc:
+        raise _gate_error(exc) from None
+    view = await _gate_view(runner, run_id)
+    message = gate_text.sent_message(done, online=view["outreach"]["online"])
+    return {"message": message, "sent": len(done["sent"]), "skipped": [
+        {"id": r["id"], "number": r["number"], "reason": r["why"]} for r in done["skipped"]
+    ], "failed": [{"id": i, "reason": why} for i, why in done["failed"]], "gate": view}
+
+
+@router.post("/runs/{run_id}/reject")
+async def reject_run_rows(run_id: int, body: DecideIn, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    if not body.company_ids:
+        raise HTTPException(422, "Choose at least one row to reject.")
+    try:
+        done = await kit.reject_rows(run_id, body.company_ids, actor.current.get())
+    except gate.GateError as exc:
+        raise _gate_error(exc) from None
+    return {"message": gate_text.rejected_message(done), "rejected": [r["id"] for r in done["rejected"]],
+            "gate": await _gate_view(runner, run_id)}
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: int, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    try:
+        done = await kit.cancel_run(run_id, actor.current.get())
+    except gate.GateError as exc:
+        raise _gate_error(exc) from None
+    if done["was_collecting"]:
+        web_pipeline.STOP_REQUESTS.add(run_id)
+    return {"message": "Cancelled. Nothing was sent.", "gate": await _gate_view(runner, run_id)}
+
+
+@router.post("/runs/{run_id}/not-now")
+async def not_now(run_id: int, runner: Runner = Depends(get_runner)) -> dict[str, Any]:
+    """Leaves the leads waiting. Nothing is sent, nothing is lost: the run can be approved later."""
+    await kit.not_now(run_id, actor.current.get())
+    return {"message": "Okay. Nothing was sent. The leads stay ready for you to approve later.",
+            "gate": await _gate_view(runner, run_id)}
 
 
 @router.get("/runs/{run_id}/events")
@@ -399,6 +554,25 @@ async def run_chat(run_id: int, runner: Runner = Depends(get_runner)) -> list[Ch
     return await kit.db(read)
 
 
+@router.get("/runs/{run_id}/candidates")
+def run_candidates(
+    run_id: int, stage: str | None = None, reason: str | None = None, session: Session = Depends(get_session)
+) -> dict[str, Any]:
+    """Every website the run offered, with what became of it. Filter by the stage and drop reason a funnel line shows."""
+    if session.get(m.ResearchRun, run_id) is None:
+        raise HTTPException(404, "Run not found")
+    stmt = select(m.ResearchCandidate).where(m.ResearchCandidate.run_id == run_id).order_by(m.ResearchCandidate.id)
+    if stage:
+        stmt = stmt.where(m.ResearchCandidate.stage == stage)
+    if reason:
+        stmt = stmt.where(m.ResearchCandidate.drop_reason == reason)
+    return {"candidates": [
+        {"id": r.id, "url": r.url, "domain": r.domain, "name": r.name, "source": r.source, "stage": r.stage,
+         "status": r.status, "reason": r.drop_reason, "company_id": r.company_id}
+        for r in session.scalars(stmt)
+    ]}
+
+
 @router.get("/runs/{run_id}/report")
 def run_report(run_id: int, session: Session = Depends(get_session)) -> dict[str, Any]:
     """What became of everything a search found. `recorded` is False for searches from before it was kept."""
@@ -435,17 +609,42 @@ def run_progress(run_id: int, session: Session = Depends(get_session)) -> Progre
     )
 
 
+def _settings_view(enabled: bool) -> AgentSettings:
+    return AgentSettings(enabled=enabled, blocked_countries=compliance.blocked_countries(),
+                         blocked_by_config=compliance.fixed_countries(), guidance=compliance.guidance(),
+                         approval_where=approvalmode.where(), basic_mode=modelstate.banner())
+
+
 @router.get("/settings", response_model=AgentSettings)
 async def read_settings(runner: Runner = Depends(get_runner)) -> AgentSettings:
-    return AgentSettings(enabled=await runner.is_enabled(), auto_approve_verified=await runner.auto_approve())
+    return _settings_view(await runner.is_enabled())
 
 
 @router.put("/settings", response_model=AgentSettings)
 async def write_settings(body: AgentSettings, runner: Runner = Depends(get_runner)) -> AgentSettings:
     await runner.set_enabled(body.enabled)
-    if body.auto_approve_verified != await runner.auto_approve():
-        await runner.set_auto_approve(body.auto_approve_verified, ACTOR)
-    return body
+    if body.blocked_countries is not None:
+        try:
+            wanted = compliance.clean(body.blocked_countries)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        await compliance.save(runner.redis, runner.prefix, [c for c in wanted if c not in compliance.fixed_countries()])
+        await asyncio.to_thread(_audit_setting, runner, "settings.blocked_countries", {"countries": compliance.blocked_countries()})
+    if body.approval_where is not None:
+        try:
+            wanted_where = approvalmode.clean(body.approval_where)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if wanted_where != approvalmode.where():
+            await approvalmode.save(runner.redis, runner.prefix, wanted_where)
+            await asyncio.to_thread(_audit_setting, runner, "settings.approval_where", {"where": wanted_where})
+    return _settings_view(body.enabled)
+
+
+def _audit_setting(runner: Runner, action: str, detail: dict[str, Any]) -> None:
+    with Session(runner.engine) as session:
+        kit.audit(session, actor.current.get(), action, **detail)
+        session.commit()
 
 
 @router.get("/stats", response_model=Stats)
@@ -494,10 +693,8 @@ def by_business_type(w: Window = Depends(window), session: Session = Depends(get
             .where(m.ResearchResult.status == Status.ENRICHED, m.CompanyEnrichment.business_type.is_not(None))
         ).group_by(m.CompanyEnrichment.business_type)
     ).all()
-    counts = dict(rows)
-    order = ["Forwarder", "CHA", "NVOCC", "3PL", "Courier"]
-    order += sorted(t for t in counts if t not in order)  # categories from general searches
-    return [TypeCount(business_type=t, count=counts.get(t, 0)) for t in order]
+    counts = dict(rows)  # whatever kinds were searched for: there is no fixed list
+    return [TypeCount(business_type=t, count=n) for t, n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]
 
 
 def _results(w: Window) -> Select[Any]:
@@ -522,6 +719,7 @@ def _rows(session: Session, stmt: Select[Any]) -> list[RecentRow]:
         ).all()
     )
     sent = handoffs(session, ids)
+    sent_at = handoff_times(session, ids)
     out = []
     for c, s, t in rows:
         email, phone = review.contacts(session, c)
@@ -534,12 +732,12 @@ def _rows(session: Session, stmt: Select[Any]) -> list[RecentRow]:
             RecentRow(
                 id=c.id, company=c.name, city=c.city, business_type=t, result=s, found_at=iso(c.found_at) or "",
                 evidence=c.extra if c.source == "web" else None,
-                review_status=results[c.id].review_status, handoff=sent.get(c.id),
+                review_status=results[c.id].review_status, handoff=sent.get(c.id), handoff_at=sent_at.get(c.id),
                 website=websites.get(c.id) or c.domain, email=email, phone=phone,
                 blocked_reason=review.blocker(session, c, results[c.id]),
                 address=((evidence.get("fields") or {}).get("address") or {}).get("value"),
-                latitude=(evidence.get("coordinates") or {}).get("lat"),
-                longitude=(evidence.get("coordinates") or {}).get("lon"),
+                latitude=latlon(evidence)[0],
+                longitude=latlon(evidence)[1],
                 confidence=value, confidence_reasons=reasons,
                 verification=verification, verification_reasons=why, retrieved_at=evidence.get("checked_at"),
                 sources=review.sources(evidence),
@@ -613,6 +811,18 @@ def results_page(
     )
 
 
+def handoff_times(session: Session, company_ids: list[int]) -> dict[int, str]:
+    """When each company was last sent to Outreach."""
+    log = kit.m.HandoffLog
+    wanted = {review.lead_id(i): i for i in company_ids}
+    rows = session.execute(
+        select(log.lead_id, func.max(log.created_at))
+        .where(log.lead_id.in_(wanted), log.to_target == "outreach", log.status == "sent")
+        .group_by(log.lead_id)
+    ).all()
+    return {wanted[lead]: iso(at) or "" for lead, at in rows}
+
+
 def handoffs(session: Session, company_ids: list[int]) -> dict[int, str]:
     """The state of each company's latest pass to Outreach."""
     log = kit.m.HandoffLog
@@ -633,13 +843,10 @@ def _review_out(session: Session, company_id: int) -> ReviewOut:
     )
 
 
-# The gateway does the authentication; the team records the signed-in person as "owner".
-ACTOR = "owner"
-
 
 async def _decide(company_id: int, decision: str) -> ReviewOut:
     try:
-        await kit.decide_result(company_id, decision, ACTOR)
+        await kit.decide_result(company_id, decision, actor.current.get())
     except review.ReviewError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     return await kit.db(lambda s: _review_out(s, company_id))
@@ -649,7 +856,7 @@ async def _approve_and_send(company_id: int) -> ReviewOut:
     """Approving is the only way a lead reaches Outreach, so approving sends it. Sending twice sends once."""
     out = await _decide(company_id, review.APPROVED)
     try:
-        await kit.send_to_outreach(company_id, ACTOR)
+        await kit.send_to_outreach(company_id, actor.current.get())
     except review.ReviewError as exc:
         raise HTTPException(exc.status, str(exc)) from None
     out = await kit.db(lambda s: _review_out(s, company_id))
@@ -708,7 +915,7 @@ async def send_to_outreach(body: SendIn) -> list[SendRow]:
     out = []
     for company_id in dict.fromkeys(body.company_ids):
         try:
-            sent = await kit.send_to_outreach(company_id, ACTOR)
+            sent = await kit.send_to_outreach(company_id, actor.current.get())
         except review.ReviewError as exc:
             out.append(SendRow(id=company_id, sent=False, detail=str(exc)))
             continue
@@ -758,3 +965,68 @@ def company_detail(company_id: int, session: Session = Depends(get_session)) -> 
             {"matched_company_id": d.matched_company_id, "matched_on": d.matched_on} for d in rows(m.DuplicateMatch)
         ],
     }
+
+
+# ---- the chat ------------------------------------------------------------------------------------------------------
+
+log = logging.getLogger(__name__)
+_TURNS: set[asyncio.Task[None]] = set()
+
+
+class MessageIn(BaseModel):
+    content: str = Field(min_length=1, max_length=8000)
+
+
+@router.post("/chat/sessions/{session_id}/messages", tags=["chat"])
+async def send_message(session_id: str, body: MessageIn) -> StreamingResponse:
+    """The shared chat turn, with three additions the page needs: a `typing` event as soon as the turn starts, the reply
+    streamed as `delta` pieces once it is checked, and a turn that finishes even if the browser goes away (so a search
+    that started is never left without its reply)."""
+    chat = ChatEngine(kit)
+    await kit.db(lambda s: chat.get_session(s, session_id))  # 404 before streaming starts
+    queue: asyncio.Queue[str | None] = asyncio.Queue()
+    turn = brain.TurnLog()
+
+    async def work() -> None:
+        brain.SESSION.set(session_id)
+        brain.TURN.set(turn)
+        try:
+            async for event in chat.stream(session_id, body.content):
+                await queue.put(event)
+        except Exception:
+            log.exception("chat turn failed")
+            await queue.put(sse("error", {"message": "Something went wrong. Nothing was changed. Please try again."}))
+            await queue.put(sse("done", {}))
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(work())
+    _TURNS.add(task)
+    task.add_done_callback(_TURNS.discard)
+
+    async def stream() -> Any:
+        while (event := await queue.get()) is not None:
+            name = event.split("\n", 1)[0].removeprefix("event: ")
+            if name == "started":
+                yield event
+                yield sse("typing", {})
+            elif name == "result":
+                data = json.loads(event.split("data: ", 1)[1])
+                for piece in re.findall(r"\S+\s*", data.get("summary") or ""):
+                    yield sse("delta", {"text": piece})
+                    if brain.DELTA_PAUSE:
+                        await _stream_pause(brain.DELTA_PAUSE)
+                yield event
+                for action in turn.events:
+                    yield sse("action", action)
+            else:
+                yield event
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/chat/sessions/{session_id}/stop", tags=["chat"])
+async def stop_turn(session_id: str) -> dict[str, bool]:
+    """The Stop button: the message being answered runs no tool and changes nothing."""
+    brain.request_stop(session_id)
+    return {"stopping": True}

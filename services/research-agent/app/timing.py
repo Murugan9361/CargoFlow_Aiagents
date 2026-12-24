@@ -1,6 +1,6 @@
 """Timing logs: one line for every slow-able call, so a slow run can be explained from its log alone.
 
-    timing step=searxng.query ms=5120 n=18 ok=True query='colleges Chennai contact'
+    timing step=searxng.query ms=5120 n=18 ok=True query='<kind> <place> contact'
 
 `step` names the call, `ms` is how long it took, `n` how many things it returned, `ok` whether it worked and
 `error` why not. Nothing secret is ever logged here: only step names, durations, counts, domains and queries.

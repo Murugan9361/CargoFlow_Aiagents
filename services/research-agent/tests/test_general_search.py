@@ -47,9 +47,9 @@ def check(site, what="hospitals", city="Chennai", **brief):
         ("search for dental clinics in Chennai.", {"what": "dental clinics", "city": "Chennai"}),
         (
             "Please list hotels near Madurai excluding lodges",
-            {"what": "hotels", "city": "Madurai", "exclude": ["lodges"]},
+            {"what": "hotels", "area": "Madurai", "exclude": ["lodges"]},  # "near X": X is an area until a place lookup says more
         ),
-        ("find me the best 5 software companies in Pune", {"what": "software companies", "city": "Pune", "limit": 5}),
+        ("find me the best 5 software companies in Pune", {"what": "software companies", "city": "Pune", "limit": 5, "ranking": "best"}),
         (
             "check hospitals on these websites: https://a.in www.b.in",
             {"what": "hospitals", "websites": ["https://a.in", "www.b.in"]},
@@ -225,7 +225,7 @@ async def test_an_empty_result_says_what_was_searched(general_run) -> None:
     run = await general_run(SearchBrief(what="hotels"), FakeWeb(HOSPITAL), FakeSearch(["https://kaverihospital.in/"]))
     assert run.alert == (
         "No new organisations matching 'hotels' could be confirmed in Chennai. "
-        "1 websites were checked and none could be confirmed as the kind asked for."
+        "1 websites were looked at and none could be confirmed: 1 its website never mentions hotels."
     )
 
 
@@ -281,7 +281,7 @@ def test_general_categories_appear_in_the_chart_data(api, session) -> None:
     session.add(m.ResearchResult(company_id=1, run_id=1, status="Enriched"))
     session.commit()
     types = api.get("/by-business-type").json()
-    assert types[-1] == {"business_type": "hospitals", "count": 1} and len(types) == 6
+    assert types == [{"business_type": "hospitals", "count": 1}]  # the kinds found, and no fixed list of industries
 
 
 @pytest.mark.parametrize(
@@ -443,15 +443,15 @@ async def test_each_organisation_is_read_then_checked_then_saved_and_the_run_end
             events.append("read")
             return await super().read_site(url)
 
-    check, save = general.check, web_pipeline._save
-    monkeypatch.setattr(general, "check", lambda *a: (events.append("check"), check(*a))[1])
+    check, save = general.diagnose, web_pipeline._save
+    monkeypatch.setattr(general, "diagnose", lambda *a: (events.append("check"), check(*a))[1])
     monkeypatch.setattr(web_pipeline, "_save", lambda *a: (events.append("save"), save(*a))[1])
     unsure = org("palarhospital.in", "Palar Hospital", "We are a hospital.", office="")
     search = FakeSearch(["https://kaverihospital.in/", "https://palarhospital.in/"])
     run = await general_run(SearchBrief(what="hospitals"), Web(HOSPITAL, unsure), search)
     # Discover and Verify now overlap: what is fixed is the order inside one organisation, and the end of the run.
     assert events[0] == "discover" and events[-2:] == ["dedupe", "prepare"]
-    assert events.count("read") == events.count("check") == events.count("save") == 2
+    assert events.count("read") == events.count("save") == 2 and events.count("check") >= 2
     first_save = events.index("save")
     assert events.index("read") < events.index("check") < first_save
     assert events.index("dedupe") > first_save  # nothing is left to dedupe until the rows are saved
@@ -462,7 +462,7 @@ async def test_a_failed_search_keeps_the_step_it_stopped_on(general_run, session
     def broken(*a):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(general, "check", broken)
+    monkeypatch.setattr(general, "diagnose", broken)
     run = await general_run(SearchBrief(what="hospitals"), FakeWeb(HOSPITAL), FakeSearch(["https://kaverihospital.in/"]))
     assert run.status == "failed" and run.stage == "verify" and rows(session) == []
 

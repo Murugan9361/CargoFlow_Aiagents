@@ -1,0 +1,39 @@
+{
+  "_comment": "Words that are page furniture, not part of an organisation's name. A name made only of these, of the kind searched for and of the place searched is a heading, not an organisation. Continents and world regions are places too.",
+  "generic": [
+    "a", "an", "the", "and", "or", "of", "in", "at", "on", "for", "to", "by", "with", "without", "near", "around", "nearby",
+    "me", "my", "us", "our", "your", "all", "any", "more", "most", "less", "other", "others", "here", "there",
+    "number", "numbers", "no", "sr", "sl", "s", "total", "count", "name", "names", "type", "types", "category", "categories",
+    "email", "emails", "mail", "mails", "address", "addresses", "phone", "phones", "telephone", "telephones", "mobile", "mobiles",
+    "contact", "contacts", "website", "websites", "web", "site", "sites", "page", "pages", "link", "links", "url",
+    "top", "best", "largest", "biggest", "leading", "popular", "famous", "recommended", "rated", "rating", "ratings", "review", "reviews",
+    "list", "lists", "listing", "listings", "directory", "directories", "database", "databases", "compare", "comparison",
+    "read", "view", "see", "show", "find", "search", "get", "click", "login", "log", "register", "sign", "next", "previous",
+    "home", "about", "menu", "guide", "faq", "faqs", "map", "maps", "result", "results", "item", "items", "table", "row", "rows",
+    "city", "town", "village", "district", "state", "region", "country", "area", "areas", "locality", "zone", "province",
+    "details", "detail", "information", "info", "data", "report", "reports", "records", "record", "sheet", "dataset",
+    "services", "service", "available", "free", "online", "offline", "local", "new", "latest", "update", "updates", "year", "years",
+    "wiki", "wikipedia", "overview", "summary", "introduction", "history", "conclusion", "references", "notes", "sources", "source",
+    "specialities", "specialties", "speciality", "specialty", "facilities", "facility", "facts", "figures", "statistics", "stats",
+    "with", "websites", "without", "yes", "none", "n", "a"
+  ],
+  "regions": [
+    "asia", "europe", "africa", "north america", "south america", "latin america", "oceania", "antarctica", "australasia",
+    "southern asia", "south asia", "eastern asia", "east asia", "western asia", "west asia", "central asia", "southeast asia",
+    "south eastern asia", "northern europe", "southern europe", "eastern europe", "western europe", "central europe",
+    "northern africa", "western africa", "eastern africa", "central africa", "southern africa", "middle east", "caribbean",
+    "central america", "northern america", "polynesia", "melanesia", "micronesia", "gulf", "asia pacific", "apac", "emea", "world",
+    "worldwide", "global", "international"
+  ],
+  "article_patterns": [
+    "^(?:the\\s+)?(?:top|best|leading|largest|biggest)\\s+\\d+\\b",
+    "\\b\\d+\\s+(?:best|top|leading|largest|biggest)\\b",
+    "\\b(?:list|lists|directory|database|ranking|rankings)\\s+of\\b",
+    "^(?:the\\s+)?(?:top|best|leading|largest|biggest)\\s+[\\w\\s&-]+?\\s+(?:in|near|around|of)\\s+\\S+",
+    "\\b(?:how|why|what|where|which|who|when)\\b.*\\?",
+    "\\bnear\\s+me\\b",
+    "^page\\s+\\d+",
+    "\\bclick\\s+here\\b",
+    "\\bread\\s+more\\b"
+  ]
+}

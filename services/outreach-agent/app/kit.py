@@ -3,12 +3,13 @@
 The Outreach chat is the app's standard agent chat panel, as for every agent. Every message goes through the
 Outreach tools (app.services.chat_engine and chat_tools), the same operations the 11 tabs run:
 
-- no model key (mock mode): the rules answer. A read comes back as table, list or draft cards; a change comes
-  back as a card that waits for the person to reply "confirm" (or "cancel"). "confirm" runs it through the
-  `confirm_outreach_change` action, so the tabs refresh afterwards.
-- with a model key (the agent's Settings): the model writes the summary line, and the service makes sure
-  the right action runs (see _OutreachFirst): yes/confirm runs the waiting change, no/cancel drops it, and
-  everything else goes to the Outreach tools. The model cannot skip the action or claim it ran.
+- no key: the chat says so plainly (HTTP 409 "No API key is set for the Outreach Agent") and does nothing. There is
+  no mock mode and no canned reply. The model is OpenRouter only (AgentSpec.providers).
+- with the agent's key: the model is called first, so a bad key, no credits or a rate limit shows up as a plain
+  message and never as a made-up answer. The answer itself is built by code from the database (see _OutreachFirst):
+  yes/confirm runs the waiting change, no/cancel drops it, and everything else goes to the Outreach tools. A change
+  comes back as a card that waits for "confirm" (or "cancel"). The model cannot skip the action or claim it ran.
+  Every reply ends with 2 to 4 suggestion buttons built by code from the state.
 """
 
 import asyncio
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from cargoflow_shared.agent_kit import Action, AgentKit, AgentSpec
-from cargoflow_shared.agent_kit.schemas import ActionCall
+from cargoflow_shared.agent_kit.schemas import AgentReply
 from cargoflow_shared.llm import providers as llm
 from pydantic import BaseModel, Field
 
@@ -53,18 +54,10 @@ class NoArgs(BaseModel):
     pass
 
 
-def mock_responder(text: str, schema: type[BaseModel]) -> dict[str, Any]:
-    from app.services import chat_engine
+class OutreachReply(AgentReply):
+    """The standard reply, plus the buttons the panel shows under it."""
 
-    if not _runner:
-        return {"summary": chat_engine.HELP, "cards": [], "answerable": True}
-    if chat_engine.is_yes(text):
-        # The change runs as an action, on the service's own event loop; the panel then refreshes the tabs.
-        return {"summary": "Running it now.", "cards": [], "answerable": True, "action": {"name": CONFIRM, "args": {}}}
-    if chat_engine.is_no(text):
-        return {"summary": chat_engine.cancel_latest(_runner[0]), "cards": [], "answerable": True}
-    summary, cards = chat_engine.respond(_runner[0], text)
-    return {"summary": summary, "cards": chat_engine.panel_cards(cards), "answerable": True}
+    follow_ups: list[str] = Field(default_factory=list, description="Two to four next steps, set by code.")
 
 
 async def request_handler(args: dict[str, Any]) -> dict[str, Any]:
@@ -88,8 +81,8 @@ async def cancel_handler(args: dict[str, Any]) -> dict[str, Any]:
 
 
 class _OutreachFirst:
-    """Wraps the chat model: whatever it answers, the user's message goes to the matching Outreach action, and
-    its own cards are dropped (the action's result is the answer)."""
+    """Wraps the chat model: whatever it answers, the user's message goes to the matching Outreach operation, and
+    the model's own text and cards are dropped (what the database says is the answer)."""
 
     def __init__(self, inner: llm.LLMProvider) -> None:
         self.inner = inner
@@ -97,6 +90,18 @@ class _OutreachFirst:
 
     async def ping(self) -> None:
         await self.inner.ping()
+
+    async def account(self) -> dict[str, Any] | None:
+        reader = getattr(self.inner, "account", None)
+        return await reader() if reader else None
+
+    async def _buttons(self) -> list[str]:
+        """2 to 4 suggestions from the real state, never from the model."""
+        from app.services import chat_engine
+
+        if not _runner:
+            return list(chat_engine.DEFAULT_BUTTONS)
+        return await asyncio.to_thread(chat_engine.suggestions, _runner[0])
 
     async def complete(self, *, system: str, messages: Sequence[Any], schema: type, max_tokens: int) -> llm.Completion:
         from app.services import chat_engine
@@ -106,14 +111,19 @@ class _OutreachFirst:
         if getattr(reply, "handover_required", False):
             return done
         text = next((str(m["content"]) for m in reversed(messages) if m.get("role") == "user"), "").strip()
-        update: dict[str, Any] = {"cards": []}
+        update: dict[str, Any] = {"cards": [], "action": None}
         if chat_engine.is_yes(text):
-            update |= {"action": ActionCall(name=CONFIRM, args={}), "summary": "Running the change you confirmed."}
+            update |= {"action": {"name": CONFIRM, "args": {}}, "summary": "Running the change you confirmed."}
         elif chat_engine.is_no(text):
-            update |= {"action": ActionCall(name=CANCEL, args={}), "summary": "Cancelling the waiting change."}
+            update |= {"action": {"name": CANCEL, "args": {}}, "summary": "Cancelling the waiting change."}
+        elif _runner:
+            summary, cards = await asyncio.to_thread(chat_engine.respond, _runner[0], text[:500])
+            update |= {"summary": summary, "cards": chat_engine.panel_cards(cards)}
         else:
-            update["action"] = ActionCall(name=REQUEST, args={"text": text[:500]})
-        return replace(done, parsed=reply.model_copy(update=update))
+            update["summary"] = chat_engine.HELP
+        update["follow_ups"] = await self._buttons()
+        parsed = type(reply).model_validate(reply.model_dump() | update)
+        return replace(done, parsed=parsed)
 
 
 def _provider(provider: str, model: str, api_key: str, **kwargs: Any) -> llm.LLMProvider:
@@ -154,7 +164,10 @@ spec = AgentSpec(
         ),
     ],
     tools=["outreach_database", "smtp"],
-    mock_responder=mock_responder,
     on_received=on_received,
+    reply_schema=OutreachReply,
+    providers=("openrouter",),
+    require_key=True,
+    default_max_tokens=600,
 )
 kit = AgentKit(spec, Base, provider_factory=_provider)

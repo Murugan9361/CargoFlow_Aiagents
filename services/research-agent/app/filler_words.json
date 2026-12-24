@@ -1,0 +1,30 @@
+{
+  "_comment": "Words that ask for a collection of records, not a kind of organisation: 'hospital data' means hospitals. 'trailing' words are dropped only at the end of the kind ('data centres' keeps its 'data'); 'anywhere' words are other languages' equivalents and are dropped wherever they stand. RESEARCH_FILLER_WORDS adds more (comma-separated, trailing).",
+  "trailing": [
+    "data", "datas", "data's", "information", "info", "informations", "details", "detail", "list", "lists", "listing",
+    "listings", "contact", "contacts", "database", "databases", "directory", "directories", "report", "reports",
+    "records", "record", "names", "addresses", "numbers", "dataset", "datasets", "sheet", "spreadsheet"
+  ],
+  "anywhere": [
+    "datos", "información", "informacion", "lista", "listado", "detalles", "contactos",
+    "données", "donnees", "informations", "liste", "détails", "coordonnées", "coordonnees", "annuaire",
+    "daten", "informationen", "liste", "kontakte", "verzeichnis", "einzelheiten", "datenbank",
+    "dados", "informações", "informacoes", "lista", "detalhes", "contatos", "contactos",
+    "dati", "informazioni", "elenco", "lista", "dettagli", "contatti",
+    "gegevens", "lijst", "contacten", "informatie",
+    "veri", "bilgi", "bilgileri", "liste", "iletişim",
+    "informasi", "daftar", "kontak", "rincian",
+    "данные", "информация", "список", "контакты", "база",
+    "بيانات", "معلومات", "قائمة", "تفاصيل", "جهات",
+    "数据", "信息", "资料", "名单", "列表", "联系方式", "データ", "情報", "リスト", "一覧", "連絡先", "데이터", "정보", "목록",
+    "தகவல்", "தகவல்கள்", "விவரங்கள்", "விவரம்", "பட்டியல்", "தரவு",
+    "जानकारी", "डेटा", "सूची", "विवरण", "संपर्क",
+    "তথ্য", "তালিকা", "వివరాలు", "జాబితా", "വിവരങ്ങൾ", "പട്ടിക", "ಮಾಹಿತಿ", "ಪಟ್ಟಿ"
+  ],
+  "leading_phrases": [
+    "list of", "lists of", "list for", "names of", "name of", "details of", "details about", "data of", "data on", "data about",
+    "data for", "information about", "information on", "information of", "information for", "info about", "info on", "contacts of",
+    "contacts for", "contact list of", "contact details of", "contact details for", "database of", "directory of", "report on",
+    "report of", "report about", "of", "about", "for", "on"
+  ]
+}

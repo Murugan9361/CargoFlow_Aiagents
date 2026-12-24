@@ -59,7 +59,12 @@ def test_the_snapshot_names_the_query_for_the_left_header(rig) -> None:
     make_run(engine, status="running", stage="discover")
     with Session(engine) as s:
         snap = progress.snapshot(s, s.get(m.ResearchRun, 2))
-    assert snap["query"] == {"organisation_type": "hospitals", "place": None, "city": "Chennai", "count": 10}
+    assert snap["query"] == {
+        "title": "Hospitals in Chennai", "organisation_type": "hospitals", "place": None, "city": "Chennai", "country": None,
+        "country_name": None, "region": None, "world": False, "ranking": None, "radius_km": None, "count": 10,
+        "count_defaulted": True, "asked": None, "local_terms": [], "language": None, "corrected": [],
+        "require": [],  # the filters asked for (email, phone, contact), shown as a tag
+    }
 
 
 def test_get_run_returns_the_snapshot_and_404_for_an_unknown_run(rig) -> None:
@@ -102,11 +107,11 @@ def test_only_what_changed_is_sent_and_every_event_type_exists(rig) -> None:
         run.alert = "Search was unavailable."
         s.commit()
         failed = progress.snapshot(s, run)
-        assert types(progress.diff(after, failed)) == ["stage.failed", "run.finished"]
+        assert types(progress.diff(after, failed)) == ["stage.failed", "gate.updated", "run.finished"]
         assert progress.diff(after, failed)[0][1]["reason"] == "Search was unavailable."
     assert set(progress.EVENT_TYPES) == {
         "run.started", "stage.started", "stage.progress", "row.added", "row.updated", "stage.done", "stage.failed",
-        "run.finished",
+        "run.finished", "gate.updated",
     }
 
 
@@ -220,13 +225,19 @@ def test_discover_counts_candidates_while_the_run_is_still_going(rig) -> None:
     _, engine, _ = rig
     make_run(engine, status="running", stage="websites", report={"found": [{"name": "a"}, {"name": "b"}, {"name": "c"}]})
     with Session(engine) as s:
+        for name in "abc":
+            s.add(m.ResearchCandidate(run_id=2, url=f"https://{name}.in/", domain=f"{name}.in", stage="discover", status="found"))
+        s.commit()
         snap = progress.snapshot(s, s.get(m.ResearchRun, 2))
     assert [x["counts"]["found"] for x in snap["stages"] if x["key"] == "discover"] == [3]
 
 
-def test_the_outreach_stage_is_done_once_every_approved_lead_has_been_sent(rig) -> None:
+def test_the_outreach_stage_waits_for_a_person_and_is_done_once_every_lead_was_decided(rig) -> None:
     client, engine, _ = rig
     outreach = lambda: next(x for x in client.get("/runs/1").json()["stages"] if x["key"] == "outreach")  # noqa: E731
-    assert outreach()["state"] == "pending"
+    first = outreach()
+    assert first["state"] == "waiting" and first["note"].startswith("Waiting for your approval")
+    assert first["counts"]["ready"] == 3
     assert client.post("/results/1/approve").status_code == 200
-    assert outreach() == {"key": "outreach", "name": "Outreach", "state": "done", "counts": {"approved": 1, "sent": 1}}
+    second = outreach()
+    assert second["counts"]["approved"] == second["counts"]["sent"] == 1 and second["counts"]["ready"] == 2

@@ -36,7 +36,7 @@ export function AutomationPage() {
           ghost
           label="Send test to myself"
           title="Send a test email?"
-          detail={`One test email goes to ${dash(a.testRecipient)} only, never to a lead${a.mode === 'simulation' ? '. Real sending is off, so it is simulated' : ''}.`}
+          detail={`One test email goes to ${dash(a.testRecipient)} only, never to a lead${a.mode === 'off' ? '. Sending is off (no email provider is connected), so nothing is sent' : ''}.`}
           busy={action.busy}
           onConfirm={() =>
             void action.run(
@@ -46,8 +46,11 @@ export function AutomationPage() {
           }
         />
       </PageIntro>
-      {a.mode === 'simulation' && (
-        <div className="ob-note">Simulation mode: nothing leaves the server. {a.modeReason}</div>
+      {a.mode === 'off' && (
+        <div className="ob-note">
+          Not connected: sending is off. No email provider is connected, so nothing is sent and nothing is marked
+          as sent. {a.modeReason}
+        </div>
       )}
       {a.mode === 'smtp' && (
         <div className="ob-note ob-note-bad">
@@ -156,7 +159,6 @@ export function AutomationPage() {
                       </td>
                       <td data-label="Status">
                         <Chip tone={QUEUE_TONE[q.status]}>{q.status}</Chip>
-                        {q.simulated && q.status === 'sent' && <span className="stamp">simulated</span>}
                         {q.error && <span className="stamp">{q.error}</span>}
                         {l?.outcome === 'bounced' && (
                           <span className="stamp">Bounced later, see Bounced</span>

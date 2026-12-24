@@ -6,33 +6,27 @@ const LABEL: Record<StageState, string> = {
   running: 'Running...',
   done: 'Done',
   failed: 'Failed',
+  skipped: 'Skipped',
+  waiting: 'Waiting for your approval',
 }
 
 /** Each stage's own counts, in words. Every number comes from the server. */
-function countsOf(key: Module, c: Record<string, number> | undefined, wanted?: number): string {
+function countsOf(key: Module, c: Record<string, number> | undefined): string {
   if (!c) return ''
   switch (key) {
     case 'query':
       return `${c.requested} requested`
     case 'discover':
-      return c.sources_total
-        ? `Found ${c.found}${wanted ? ` of ${wanted}` : ''} · ${c.seconds ?? 0} s · sources: ${c.sources_ok} of ${c.sources_total} answering`
-        : `${c.found} found`
+      // The requested number is the target; what was offered is a count of candidates, never "N of M".
+      return `${c.found} candidates · ${c.seconds ?? 0} s${c.sources_total ? ` · sources: ${c.sources_ok} of ${c.sources_total} answering` : ''}`
     case 'verify':
-      return `${c.verified} verified · ${c.with_contact} with contact`
+      return `${c.checked ?? 0} checked · ${c.verified} verified · ${c.with_contact} with contact`
     case 'review':
-      return `${c.ready} ready · ${c.duplicates_removed} duplicates removed`
+      return `${c.saved ?? c.ready} saved · ${c.ready} ready · ${c.duplicates_removed} duplicates removed`
     default:
-      return `${c.approved} approved · ${c.sent} sent`
+      return c.ready && c.sent === 0 ? `${c.ready} ready` : `${c.approved} approved · ${c.sent} sent`
   }
 }
-
-/** The sentences of a finished search's note that say part of it did not work. */
-const problems = (alert: string | null) =>
-  alert
-    ?.match(/[^.]+ was unavailable:[^.]*\./g)
-    ?.join('')
-    .trim()
 
 /** The five stages. Choosing one only changes what is shown below: it starts nothing. */
 export function RunSteps({
@@ -47,7 +41,6 @@ export function RunSteps({
   onSelect: (module: Module) => void
 }) {
   const failed = run && run.status !== 'running' && run.status !== 'completed'
-  const partly = run?.status === 'completed' ? problems(run.alert) : undefined
   return (
     <section className="runsteps" aria-label="Research progress">
       <div className="runtabs" role="tablist" aria-label="Research stages">
@@ -62,7 +55,7 @@ export function RunSteps({
               id={`tab-${key}`}
               aria-selected={selected === key}
               aria-controls="module-dashboard"
-              className={`runstep runstep-${state === 'running' ? 'active' : state === 'pending' ? 'waiting' : state}${selected === key ? ' on' : ''}`}
+              className={`runstep runstep-${state === 'running' ? 'active' : state === 'pending' ? 'waiting' : (state === 'done' && stage?.tone === 'amber') || state === 'waiting' ? 'amber' : state}${selected === key ? ' on' : ''}`}
               onClick={() => onSelect(key)}
             >
               <span className="runicon" aria-hidden="true">
@@ -73,8 +66,14 @@ export function RunSteps({
               <b>{name}</b>
               <small>
                 {state === 'running' && <span className="runspin" aria-hidden="true" />}
-                <span className="runlabel">{LABEL[state]}</span>
-                {stage && state !== 'pending' && <span className="runcount"> · {countsOf(key, stage.counts, snapshot?.query.count)}</span>}
+                <span className="runlabel">
+                  {state === 'done' && stage?.tone === 'amber'
+                    ? `Done · ${stage.counts.passed ?? 0} passed`
+                    : LABEL[state]}
+                </span>
+                {stage && state !== 'pending' && (
+                  <span className="runcount"> · {countsOf(key, stage.counts)}</span>
+                )}
               </small>
             </button>
           )
@@ -85,11 +84,16 @@ export function RunSteps({
           The research did not finish. {run.alert}
         </p>
       )}
-      {partly && (
-        <p className="small tone-text-warn" role="alert">
-          {partly}
-        </p>
-      )}
+      {snapshot?.stages
+        .filter(
+          (x) =>
+            x.note && x.state !== 'waiting' && (x.tone === 'amber' || x.tone === 'grey' || x.tone === 'red'),
+        )
+        .map((x) => (
+          <p key={x.key} className={`stagenote ${x.tone}`} role="note">
+            <b>{x.name}:</b> {x.note}
+          </p>
+        ))}
     </section>
   )
 }

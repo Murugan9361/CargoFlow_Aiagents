@@ -3,8 +3,6 @@ import socket
 
 import pytest
 
-from app import cities
-from app.adapters.web.extract import Claim
 from app.adapters.web.fetch import Page, Site
 from app.config import Settings, WebSettings
 
@@ -32,23 +30,12 @@ FILLER = (
 )
 
 
-def site(domain="kaverifreight.in", name="Kaveri Freight Forwarders", city="Chennai", body="", emails=(), phones=()) -> Site:
-    pin = cities.pins()[cities.resolve(city)][0] + "001"
-    text = f"{name}. We are a freight forwarding company based in {city}. {FILLER} {body}\nOffice: 12 Harbour Road, {city} {pin}\n"
+def site(domain="kaverifreight.in", name="Kaveri Freight Forwarders", city="Chennai", body="", emails=(), phones=(),
+         postcode="600001") -> Site:
+    text = f"{name}. We are a freight forwarding company based in {city}. {FILLER} {body}\nOffice: 12 Harbour Road, {city} {postcode}\n"
     return Site(domain=domain, pages=(Page(f"https://{domain}/", text, tuple(emails), tuple(phones)),))
 
 
-def claim(**changes) -> Claim:
-    values = {
-        "is_logistics_company": True,
-        "company_name": "Kaveri Freight Forwarders",
-        "business_type": "Forwarder",
-        "business_type_quote": "We are a freight forwarding company",
-        "address": None,
-    }
-    return Claim(**{**values, **changes})
-
-
 def web_settings(**changes) -> Settings:
-    web = WebSettings(**{"searxng_url": "http://searxng.test:8080", "extractor": "openrouter", "openrouter_api_key": "test-or", "openrouter_model": "test/model:free", **changes})
+    web = WebSettings(**{"searxng_url": "http://searxng.test:8080", **changes})
     return Settings(adapter_mode="web", redis_url=None, weekly_hour_ist=9, budgets={}, costs={}, web=web)

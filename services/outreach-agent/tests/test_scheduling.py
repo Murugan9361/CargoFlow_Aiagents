@@ -7,7 +7,7 @@ from app.services import emails, responses, scheduling, sending
 from app.services.common import runtime_settings
 from app.services.runner import Runner
 from cargoflow_shared.db import utcnow
-from conftest import SETTINGS, RecordingMailer, sent
+from conftest import SETTINGS, RecordingMailer, real, sent
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -88,9 +88,9 @@ def test_attempt_limit_stops_reengagement(engine: Engine, session: Session) -> N
 
         email = emails.add_draft(session, prospect, drafting.Written(drafting.DraftEmail(subject="s", body="b"), "t"),
                                  kind="reengagement", attempt=attempt)  # fmt: skip
-        emails.approve(session, email.id, "t", SETTINGS)
+        emails.approve(session, email.id, "t", real())
         session.commit()
-        sending.send_one(engine, SETTINGS, RecordingMailer(), email.id, now - timedelta(days=16))
+        sending.send_one(engine, real(), RecordingMailer(), email.id, now - timedelta(days=16))
         session.expire_all()
         prospect = session.get_one(m.Prospect, prospect.id)
     assert prospect.reengage_attempts == 3

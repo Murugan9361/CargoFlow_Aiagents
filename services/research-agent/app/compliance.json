@@ -1,0 +1,16 @@
+{
+  "guidance": "Guidance, not legal advice.",
+  "groups": {
+    "EU": ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT",
+           "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"]
+  },
+  "notes": {
+    "EU": "EU/EEA (GDPR and ePrivacy rules): check your lawful basis before emailing, say who you are and offer an opt-out.",
+    "GB": "United Kingdom (UK GDPR and PECR): check your lawful basis before emailing, say who you are and offer an opt-out.",
+    "US": "United States (CAN-SPAM): identify the sender, give a postal address and honour opt-outs promptly.",
+    "CA": "Canada (CASL): consent is needed before a commercial message unless an exemption applies; identify the sender and offer an unsubscribe.",
+    "IN": "India (DPDP Act): use only published business contacts, state your purpose and honour removal requests.",
+    "default": "No country-specific note is held for this country: check its rules on unsolicited business messages before contacting.",
+    "unknown": "The country could not be confirmed from a source: check which rules apply before contacting."
+  }
+}

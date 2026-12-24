@@ -1,29 +1,16 @@
-"""Buying signals, the Claude fit check, and the rules that pick a result status."""
-import json
-from dataclasses import asdict
+"""The status a saved result can have, and what counts as a business email address."""
 from enum import StrEnum
-from pathlib import Path
-from typing import Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict
-
-from app.adapters import Contact, Enrichment
-from app.config import ICP
-
-BusinessType = Literal["Forwarder", "CHA", "NVOCC", "3PL", "Courier"]
-PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / "system.md"
-FIELDS = ("city", "branches", "staff_size", "business_type", "website")
-T = TypeVar("T", bound=BaseModel)
-
-# Free mailbox providers. A verified address here is a person's own email, not a business one.
+# Free mailbox providers. An address here is a person's own email, not an organisation's.
 PERSONAL_EMAIL_DOMAINS = frozenset({
     "gmail.com", "googlemail.com",
-    "yahoo.com", "yahoo.in", "yahoo.co.in", "ymail.com", "rocketmail.com",
+    "yahoo.com", "yahoo.in", "yahoo.co.in", "yahoo.co.uk", "ymail.com", "rocketmail.com",
     "hotmail.com", "outlook.com", "outlook.in", "live.com", "live.in", "msn.com",
     "icloud.com", "me.com", "mac.com",
     "rediffmail.com", "rediff.com",
     "protonmail.com", "proton.me", "pm.me",
-    "aol.com", "gmx.com", "mail.com", "yandex.com", "zohomail.com", "zohomail.in",
+    "aol.com", "gmx.com", "gmx.de", "gmx.net", "web.de", "mail.com", "mail.ru", "yandex.com", "yandex.ru", "qq.com",
+    "163.com", "126.com", "naver.com", "zohomail.com", "zohomail.in",
 })
 
 
@@ -39,61 +26,3 @@ class Status(StrEnum):
     NO_DECISION_MAKER = "No decision maker"
     DUPLICATE = "Duplicate"
     OUT_OF_PROFILE = "Out of profile"
-
-
-class FitResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    fit: bool
-    business_type: BusinessType | None = None
-    reasons: list[str] = []
-    signals: list[str] = []
-    missing: list[str] = []
-
-
-def detect_signals(e: Enrichment) -> list[tuple[str, str]]:
-    """(kind, evidence) pairs. Evidence is always text the provider returned."""
-    found: list[tuple[str, str]] = []
-    for post in e.job_posts:
-        found.append(("hiring", post))
-        lowered = post.lower()
-        if "excel" in lowered or "tally" in lowered:
-            found.append(("excel_or_tally", post))
-    for item in e.news:
-        lowered = item.lower()
-        if "branch" in lowered:
-            found.append(("new_branch", item))
-        if "trade lane" in lowered:
-            found.append(("new_trade_lane", item))
-    return found
-
-
-def outside_hard_rules(e: Enrichment, icp: ICP) -> list[str]:
-    """Reasons a company is out of profile on known facts alone. A missing value is not a reason."""
-    reasons = []
-    if e.city and e.city.casefold() not in {c.casefold() for c in icp.cities}:
-        reasons.append(f"city {e.city} is not in the profile")
-    if e.staff_size is not None and not icp.staff_min <= e.staff_size <= icp.staff_max:
-        reasons.append(f"staff size {e.staff_size} is outside {icp.staff_min} to {icp.staff_max}")
-    if e.business_type and e.business_type not in icp.business_types:
-        reasons.append(f"business type {e.business_type} is not in the profile")
-    return reasons
-
-
-def decide_status(
-    fit: FitResult | None,
-    hard_reasons: list[str],
-    contacts: list[Contact],
-    *,
-    require_verified_phone: bool = True,
-) -> Status:
-    """Duplicates never reach this. Order: profile first, then decision maker, then phone."""
-    if hard_reasons or fit is None or not fit.fit:
-        return Status.OUT_OF_PROFILE
-    if not contacts:
-        return Status.NO_DECISION_MAKER
-    has_phone = any(c.phone and c.phone_verified for c in contacts)
-    has_email = any(c.email_verified and is_business_email(c.email) for c in contacts)
-    if has_phone or (has_email and not require_verified_phone):
-        return Status.ENRICHED
-    return Status.NO_PHONE

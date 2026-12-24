@@ -35,6 +35,13 @@ class ResearchRun(Base):
     report: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     # The chat session that started the run: one run per session, and the session's messages are its chat.
     session_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    # Where the run is in "collect, wait for approval, send": collecting, awaiting_approval, approved, sending,
+    # sent, nothing_to_send, failed or cancelled. Stored, so a reload or a restart finds the run where it was.
+    flow_state: Mapped[str | None] = mapped_column(String(24), index=True)
+    flow_note: Mapped[str | None] = mapped_column(Text)  # one plain sentence: why nothing is waiting, or what was sent
+    approved_by: Mapped[str | None] = mapped_column(String(64))
+    approved_at: Mapped[datetime | None] = mapped_column(TS)
+    sent_at: Mapped[datetime | None] = mapped_column(TS)
     started_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(TS)
 
@@ -135,38 +142,21 @@ class ResearchResult(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
-# Our own copy of OpenStreetMap (ODbL), loaded by app.osm_import and rebuilt from the download at will.
-class OsmPlace(Base):
-    __tablename__ = "osm_places"
-    __table_args__ = (Index("ix_osm_places_position", "lat", "lon"), TABLE_ARGS)
+class ResearchCandidate(Base):
+    """Every website a search offered, and what became of it. The one record the stages hand over through:
+    a stage reads rows of its run from here and writes its result back. `status` is found (not decided yet),
+    dropped (with `drop_reason`, at `stage`) or saved (a row in companies_found, `company_id`)."""
+
+    __tablename__ = "research_candidates"
+    __table_args__ = (Index("ix_research_candidates_run", "run_id", "status"), TABLE_ARGS)
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    ref: Mapped[str] = mapped_column(String(32))  # "node/123"
-    name: Mapped[str] = mapped_column(String(255))
-    lat: Mapped[float] = mapped_column(Double)
-    lon: Mapped[float] = mapped_column(Double)
-    tags: Mapped[str] = mapped_column(String(255))  # ";amenity=college;building=yes;"
-    website: Mapped[str | None] = mapped_column(String(255))
-    email: Mapped[str | None] = mapped_column(String(255))
-    phone: Mapped[str | None] = mapped_column(String(64))
-    address: Mapped[str | None] = mapped_column(String(500))
-
-
-class OsmLocality(Base):
-    """A city, town or area by each of its names."""
-
-    __tablename__ = "osm_localities"
-    __table_args__ = (Index("ix_osm_localities_name", "name"), TABLE_ARGS)
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    name: Mapped[str] = mapped_column(String(128))
-    rank: Mapped[int] = mapped_column(Integer)  # 1 city, 2 town, then smaller
-    lat: Mapped[float] = mapped_column(Double)
-    lon: Mapped[float] = mapped_column(Double)
-
-
-class OsmImport(Base):
-    __tablename__ = "osm_imports"
-    __table_args__ = TABLE_ARGS
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    region: Mapped[str] = mapped_column(String(64))
-    data_date: Mapped[date] = mapped_column(Date)
-    places: Mapped[int] = mapped_column(Integer)
+    run_id: Mapped[int] = mapped_column(ForeignKey("research_runs.id"))
+    url: Mapped[str | None] = mapped_column(String(512))
+    domain: Mapped[str | None] = mapped_column(String(255))
+    name: Mapped[str | None] = mapped_column(String(255))
+    source: Mapped[str | None] = mapped_column(String(64))
+    stage: Mapped[str] = mapped_column(String(16), default="discover")
+    status: Mapped[str] = mapped_column(String(16), default="found")
+    drop_reason: Mapped[str | None] = mapped_column(String(200))
+    company_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)

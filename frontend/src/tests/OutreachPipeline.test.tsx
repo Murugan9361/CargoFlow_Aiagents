@@ -49,9 +49,12 @@ const LIVE: Record<string, unknown> = {
       upset: false,
       suppressed: false,
       research: {
-        source: 'CSV upload',
-        verified_email: false,
+        source: 'Research Agent',
+        verified_email: true,
         date_found: '2026-12-19T04:00:00',
+        genuine: true,
+        from: 'From Research run 73, approved by admin on 19 Dec',
+        run_id: 73,
       },
     },
     {
@@ -73,9 +76,12 @@ const LIVE: Record<string, unknown> = {
       upset: false,
       suppressed: false,
       research: {
-        source: 'CSV upload',
+        source: 'Research Agent',
         verified_email: false,
         date_found: '2026-12-19T04:00:00',
+        genuine: true,
+        from: 'From Research run 73, approved by admin on 19 Dec',
+        run_id: 73,
       },
     },
   ],
@@ -91,7 +97,7 @@ const LIVE: Record<string, unknown> = {
       review_note: null,
       problems: [],
       facts_used: ['name', 'organisation'],
-      email_status: 'simulated',
+      email_status: 'smtp_accepted',
       approved_by: 'owner (a@b.in)',
       approved_at: '2026-12-19T04:10:00',
     },
@@ -105,8 +111,8 @@ const LIVE: Record<string, unknown> = {
       paused: false,
       state: 'ready',
       next_send_at: null,
-      mode: 'simulation',
-      mode_reason: 'Cause: EMAIL_SIMULATION_MODE is true.',
+      mode: 'smtp',
+      mode_reason: '',
       mailbox: 'outreach@cargoflow.in',
       test_recipient: 'outreach@cargoflow.in',
       imap_configured: false,
@@ -121,8 +127,7 @@ const LIVE: Record<string, unknown> = {
         mailbox: 'outreach@cargoflow.in',
         scheduled_at: '2026-12-19T04:11:00',
         status: 'sent',
-        simulated: true,
-        message_id: 'simulated-1',
+        message_id: '<7@mail.test>',
         error: null,
       },
     ],
@@ -132,7 +137,7 @@ const LIVE: Record<string, unknown> = {
       lead_id: 41,
       type: 'sent',
       at: '2026-12-19T04:11:00',
-      detail: 'Simulated send',
+      detail: 'Accepted by the email provider',
     },
   ],
   '/no-reply': [
@@ -148,6 +153,29 @@ const LIVE: Record<string, unknown> = {
   '/viewed': [],
   '/handoff': [],
   '/whatsapp': [],
+  '/research-inbox': {
+    receiving: true,
+    last_event_at: '2026-12-19T04:00:00',
+    leads: 2,
+    by_run: [{ run_id: 73, leads: 2 }],
+    undrafted: 1,
+    refused: [],
+  },
+}
+
+/** No email provider connected and nothing has arrived: the state of a clean install. */
+const NOTHING: Record<string, unknown> = {
+  '/send-queue': {
+    settings: {
+      ...(LIVE['/send-queue'] as { settings: Record<string, unknown> }).settings,
+      sent_today: 0,
+      mode: 'off',
+      mode_reason: 'Real sending is switched off.',
+      state: 'sending is off: no email provider is connected',
+    },
+    items: [],
+  },
+  '/research-inbox': { receiving: true, last_event_at: null, leads: 0, by_run: [], undrafted: 0, refused: [] },
 }
 
 function stubGateway(fail = false, data: Record<string, unknown> = LIVE) {
@@ -155,9 +183,8 @@ function stubGateway(fail = false, data: Record<string, unknown> = LIVE) {
     const path = new URL(url, 'http://gw').pathname.replace('/api/outreach', '')
     if (fail)
       return new Response(JSON.stringify({ detail: 'outreach-agent is unavailable' }), { status: 503 })
-    return new Response(JSON.stringify(path === '/send-queue' ? LIVE[path] : (data[path] ?? [])), {
-      status: 200,
-    })
+    const body = path in data ? data[path] : path === '/send-queue' || path === '/research-inbox' ? LIVE[path] : []
+    return new Response(JSON.stringify(body), { status: 200 })
   })
   vi.stubGlobal('fetch', fetch)
   return fetch
@@ -193,21 +220,65 @@ describe('Outreach pipeline (live data only)', () => {
     expect(within(tabBar()).getByRole('button', { name: /Bounced/ }).className).toBe('on')
   })
 
-  it('shows the live banner on the dashboard and offers no data-source switch', async () => {
+  it('says on the dashboard whether the Research Agent is connected, and offers no data-source switch', async () => {
     signIn()
     stubGateway()
     renderAt()
-    expect(await screen.findByText('Live data from the Outreach Agent service')).toBeTruthy()
+    expect(await screen.findByText(/Receiving from the Research Agent\./)).toBeTruthy()
+    expect(screen.queryByText(/Live data from the Outreach Agent service/)).toBeNull()
     expect(screen.queryByRole('group', { name: 'Data source' })).toBeNull()
-    expect(screen.queryByText(/sample/i)).toBeNull()
+    expect(screen.queryByText(/sample|simulat/i)).toBeNull()
   })
 
-  it('shows an empty state, not made-up rows, when the service has no leads', async () => {
+  it('says the Research Agent is not connected when it is not', async () => {
     signIn()
-    stubGateway(false, {})
+    stubGateway(false, { '/research-inbox': { ...(LIVE['/research-inbox'] as object), receiving: false } })
     renderAt()
-    expect(await screen.findByText(/No leads yet/)).toBeTruthy()
+    expect(await screen.findByText(/Not receiving from the Research Agent/)).toBeTruthy()
+  })
+
+  it('shows an empty state with zeros, and a Sent card that says sending is off, on a clean install', async () => {
+    signIn()
+    stubGateway(false, NOTHING)
+    renderAt()
+    expect(await screen.findByText(/No leads yet\. Approve leads in the Research Agent/)).toBeTruthy()
+    expect(screen.getByText('Nothing has arrived yet.', { exact: false })).toBeTruthy()
     expect(within(tabBar()).getAllByRole('button')[1].textContent).toBe('2Leads0')
+    const sent = screen.getByText('Sent', { selector: '*' }).closest('div') as HTMLElement
+    expect(within(sent).getByText('Not connected: sending is off')).toBeTruthy()
+    expect(screen.queryByText(/Simulated/i)).toBeNull()
+  })
+
+  it('has no way to add a lead on the Leads tab: no import, no CSV, no file chooser', async () => {
+    signIn()
+    stubGateway()
+    const view = renderAt('leads')
+    await screen.findByText('Pixelforge Technologies')
+    expect(screen.queryByRole('button', { name: /import|upload csv/i })).toBeNull()
+    expect(view.container.querySelector('input[type="file"]')).toBeNull()
+    expect(screen.queryByText(/CSV/)).toBeNull()
+    expect(screen.getAllByText('From Research run 73, approved by admin on 19 Dec').length).toBeGreaterThan(0)
+  })
+
+  it('lists a refused Research hand-off in Events with its reason', async () => {
+    signIn()
+    stubGateway(false, {
+      ...LIVE,
+      '/events': [
+        { lead_id: null, type: 'refused', at: '2026-12-19T05:00:00', detail: 'Lead refused: it is incomplete: run_id' },
+      ],
+    })
+    renderAt('events')
+    expect(await screen.findByText('Lead refused: it is incomplete: run_id')).toBeTruthy()
+    expect(screen.getByText('Research hand-off')).toBeTruthy()
+  })
+
+  it('shows an Automation tab that says nothing is sent while no provider is connected', async () => {
+    signIn()
+    stubGateway(false, { ...LIVE, ...NOTHING })
+    renderAt('automation')
+    expect(await screen.findByText(/Not connected: sending is off/)).toBeTruthy()
+    expect(screen.queryByText(/simulat/i)).toBeNull()
   })
 
   it('says when live data is unavailable and offers only a retry', async () => {

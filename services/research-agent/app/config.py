@@ -4,23 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pydantic import BaseModel
-
-from app import cities
-
 SERVICE_NAME = "research-agent"
-ICP_PATH = Path(__file__).with_name("icp.json")
-
-
-class ICP(BaseModel):
-    business_types: list[str]
-    staff_min: int
-    staff_max: int
-    cities: list[str]
-
-
-def load_icp() -> ICP:
-    return ICP.model_validate(json.loads(ICP_PATH.read_text(encoding="utf-8")))
 
 
 def _optional_int(name: str) -> int | None:
@@ -40,19 +24,6 @@ def _switch(name: str, default: bool) -> bool:
     if raw not in ("true", "false"):
         raise ValueError(f"{name} must be 'true' or 'false', got {raw!r}")
     return raw == "true"
-
-
-def _allowed_cities(name: str, default: str) -> tuple[str, ...]:
-    raw = os.environ.get(name, "").strip() or default
-    if raw.casefold() == "all":
-        return ()
-    resolved = []
-    for part in raw.split(","):
-        city = cities.resolve(part)
-        if not city:
-            raise ValueError(f"{name}: {part.strip()!r} is not a supported city")
-        resolved.append(city)
-    return tuple(dict.fromkeys(resolved))
 
 
 def _positive_int(name: str, default: int) -> int:
@@ -82,55 +53,44 @@ def _list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(x.strip().lower() for x in raw.split(",") if x.strip()) if raw else tuple(default)
 
 
-def _extractor(name: str) -> str:
-    value = os.environ.get(name, "").strip().lower() or "rules"
-    if value not in ("rules", "openrouter"):
-        raise ValueError(f"{name} must be 'rules' or 'openrouter', got {value!r}")
-    return value
+def _listed_sources() -> tuple[str, ...]:
+    """The websites app/sources.json lists as never an organisation's own or never read: the default blocked list."""
+    data = json.loads(Path(__file__).with_name("sources.json").read_text(encoding="utf-8"))
+    return tuple(dict.fromkeys([*data["never_fetch"], *data["secondary"]]))
+
+
+def _codes(name: str) -> tuple[str, ...]:
+    """Two-letter country codes from a comma-separated setting, in capitals."""
+    found = []
+    for part in os.environ.get(name, "").split(","):
+        code = part.strip().upper()
+        if not code:
+            continue
+        if len(code) != 2 or not code.isalpha():
+            raise ValueError(f"{name}: {part.strip()!r} is not a two-letter country code")
+        found.append(code)
+    return tuple(dict.fromkeys(found))
 
 
 @dataclass(frozen=True)
 class WebSettings:
-    """Real-time company discovery. Only used when RESEARCH_ADAPTER_MODE=web. Free services only."""
+    """Real-time discovery of organisations on the open web. Only used when RESEARCH_ADAPTER_MODE=web."""
 
     searxng_url: str = ""
-    # "rules" needs no key and calls nobody. "openrouter" asks a free model and needs a key.
-    extractor: str = "rules"
-    max_sites_per_run: int = 60
-    openrouter_api_key: str = field(default="", repr=False)
-    openrouter_model: str = ""
-    max_companies_per_run: int = 10
-    max_searches_per_run: int = 10
-    max_ai_calls_per_run: int = 20
-    daily_search_limit: int = 40
-    # OpenRouter allows 50 free requests a day. Stay under it.
-    daily_ai_limit: int = 40
-    # Cities a real search may be run for. Empty means every supported city.
-    allowed_cities: tuple[str, ...] = ()
-    # OpenStreetMap: a free public map. Its operators ask for slow, cached, identified requests.
-    osm_enabled: bool = False
+    max_sites_per_run: int = 60  # for each batch of a run
+    max_searches_per_run: int = 12  # for each batch of a run
+    daily_search_limit: int = 1000
     # Each source can be switched off on its own.
     searxng_enabled: bool = True
     # The external research API still to be provided. Nothing calls it until its connector is written.
     research_api_url: str = ""
     research_api_key: str = field(default="", repr=False)
-    wikidata_enabled: bool = False
-    daily_wikidata_limit: int = 200
     websites_enabled: bool = True
-    nominatim_url: str = "https://nominatim.openstreetmap.org"
-    # Tried in this order; the next is used when one fails. Set OVERPASS_URL (comma separated) to change the list.
-    # Checked from this machine on 2026-12-22: maps.mail.ru answered JSON; overpass-api.de answered 502 (at capacity);
-    # kumi.systems and private.coffee answered 200 with an HTML page. Public servers change: UNVERIFIED beyond that day.
-    overpass_url: str = (
-        "https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass-api.de/api/interpreter,"
-        "https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter"
-    )
-    max_osm_requests_per_run: int = 4
-    daily_osm_limit: int = 100
     # --- speed (every wait in a run is set here, none is hard-coded in the pipeline) ---
-    search_timeout: float = 7.0  # one SearXNG request
+    search_timeout: float = 10.0  # one SearXNG request: longer than SearXNG's own limit, so it can name the slow engine
+    search_retry_pause: float = 2.5  # a query that met only slow or paused engines waits this long, then asks once more
     search_concurrency: int = 4  # query variants asked at the same time
-    search_engines: tuple[str, ...] = ("bing", "yahoo", "startpage")
+    search_engines: tuple[str, ...] = ("bing", "yahoo")
     engine_failures_before_skip: int = 2  # an engine that fails this many times in a row is skipped...
     engine_rest_seconds: float = 600.0  # ...for this long
     page_timeout: float = 8.0  # one website page, redirects included
@@ -138,21 +98,39 @@ class WebSettings:
     site_page_pause: float = 0.3  # between two pages of the same website
     contact_searches_per_run: int = 10  # "site:domain contact" searches for sites that show no contact
     verify_workers: int = 8  # organisations verified at the same time
-    discover_max_seconds: float = 60.0  # Discover stops here and keeps what it found
+    discover_max_seconds: float = 60.0  # for each batch: Discover stops here and keeps what it found
     verify_grace_seconds: float = 20.0  # extra time for organisations already being verified when it stops
     candidate_multiplier: int = 2  # candidates gathered for each organisation wanted
     cache_days: float = 7.0  # search results, fetched pages and extracted contacts, by domain
     extraction_model: str = ""  # a faster, cheaper model for the one batched contact-extraction call; "" = the agent's own
-    # Never an organisation's own website: directories, news, social, Q&A and aggregators. Added to the built-in list.
-    blocked_domains: tuple[str, ...] = (
-        "wikipedia.org", "facebook.com", "instagram.com", "linkedin.com", "youtube.com", "x.com", "twitter.com",
-        "quora.com", "reddit.com", "answers.com", "stackexchange.com", "askubuntu.com", "stackoverflow.com",
-        "zhihu.com", "whatsapp.com", "lowyat.net", "careerindia.com", "universityguru.com", "icbse.com",
-        "globaladmissions.com", "shikshan.org", "studyabroadaide.com", "microsoft.com", "sky.com", "medium.com",
-        "timesofindia.indiatimes.com", "thehindu.com", "indianexpress.com", "ndtv.com", "hindustantimes.com",
-        "collegedunia.com", "shiksha.com", "careers360.com", "collegedekho.com", "getmyuni.com", "justdial.com",
-        "sulekha.com", "indiamart.com", "naukri.com", "glassdoor.com", "ambitionbox.com", "edufever.com",
-    )
+    # Websites that are never an organisation's own (directories, news, social). The default is the lists in
+    # app/sources.json; WEB_BLOCKED_DOMAINS names more.
+    blocked_domains: tuple[str, ...] = field(default_factory=_listed_sources)
+    # Extra websites that are never fetched at all, because their terms do not allow automated reading.
+    never_fetch_domains: tuple[str, ...] = ()
+    # --- worldwide search ---
+    default_count: int = 10  # used only when the owner gives no number, and the chat says so once
+    max_per_run: int = 200  # the most organisations one run may save; a higher request is cut to this, and said
+    batch_size: int = 25  # a large request is collected, shown and approved in batches of this size
+    listing_pages_per_batch: int = 6  # list, ranking and directory pages opened to take organisation links from
+    site_searches_per_batch: int = 25  # searches for the official website of an organisation a list only names
+    ranking_pages: int = 6  # search results opened while looking for a published ranking
+    # Publishers whose rankings are widely recognised, beside government and accreditation bodies (by web address).
+    ranking_publishers: tuple[str, ...] = ()
+    user_agent: str = "CargoFlowResearchBot/1.0 (organisation contact research; honours robots.txt)"
+    domain_min_interval: float = 0.5  # seconds between two requests to the same website
+    # A place-lookup (geocoding) server chosen by the owner. Empty, the default, means places are used exactly as typed.
+    geocoder_url: str = ""
+    geocoder_min_interval: float = 1.1  # seconds between two lookups: public services allow one a second at most
+    geocoder_cache_days: float = 30.0
+    geocoder_per_run: int = 25  # addresses checked for distance in one "near X" run
+    near_radius_km: float = 10.0  # how far from the named place a "near X" result may be
+    recheck_days: float = 30.0  # a stored result older than this is read again before it is sent
+    # Country codes whose leads are never sent to the Outreach Agent (the page's setting can add more).
+    blocked_countries: tuple[str, ...] = ()
+    answer_pages: int = 5  # pages read to answer one plain research question
+    answer_searches: int = 2
+    answer_daily_searches: int = 100  # searches a day spent on plain questions
 
     @classmethod
     def from_env(cls) -> "WebSettings":
@@ -161,26 +139,15 @@ class WebSettings:
 
         return cls(
             searxng_url=text("SEARXNG_URL"),
-            extractor=_extractor("WEB_EXTRACTOR"),
             max_sites_per_run=_positive_int("WEB_MAX_SITES_PER_RUN", 60),
-            openrouter_api_key=text("OPENROUTER_API_KEY"),
-            openrouter_model=text("OPENROUTER_MODEL"),
-            max_companies_per_run=_positive_int("WEB_MAX_COMPANIES_PER_RUN", 10),
-            max_searches_per_run=_positive_int("WEB_MAX_SEARCHES_PER_RUN", 10),
-            max_ai_calls_per_run=_positive_int("WEB_MAX_AI_CALLS_PER_RUN", 20),
-            daily_search_limit=_positive_int("WEB_DAILY_SEARCH_LIMIT", 40),
-            daily_ai_limit=_positive_int("WEB_DAILY_AI_LIMIT", 40),
-            allowed_cities=_allowed_cities("WEB_ALLOWED_CITIES", "Chennai"),
-            osm_enabled=_switch("OSM_ENABLED", default=True),
+            max_searches_per_run=_positive_int("WEB_MAX_SEARCHES_PER_RUN", 12),
+            daily_search_limit=_positive_int("WEB_DAILY_SEARCH_LIMIT", 1000),
             searxng_enabled=_switch("SEARXNG_ENABLED", default=True),
-            wikidata_enabled=_switch("WIKIDATA_ENABLED", default=True),
             research_api_url=text("RESEARCH_API_URL"),
             research_api_key=text("RESEARCH_API_KEY"),
             websites_enabled=_switch("WEBSITES_ENABLED", default=True),
-            nominatim_url=text("NOMINATIM_URL") or cls.nominatim_url,
-            overpass_url=text("OVERPASS_URL") or cls.overpass_url,
-            daily_osm_limit=_positive_int("WEB_DAILY_OSM_LIMIT", 100),
-            search_timeout=_seconds("WEB_SEARCH_TIMEOUT", 7.0),
+            search_timeout=_seconds("WEB_SEARCH_TIMEOUT", 10.0),
+            search_retry_pause=_seconds("WEB_SEARCH_RETRY_PAUSE", 2.5),
             search_concurrency=_positive_int("WEB_SEARCH_CONCURRENCY", 4),
             search_engines=_list("SEARXNG_ENGINES", cls.search_engines),
             engine_failures_before_skip=_positive_int("WEB_ENGINE_FAILURES_BEFORE_SKIP", 2),
@@ -195,31 +162,72 @@ class WebSettings:
             candidate_multiplier=_positive_int("WEB_CANDIDATE_MULTIPLIER", 2),
             cache_days=_seconds("WEB_CACHE_DAYS", 7.0),
             extraction_model=text("WEB_EXTRACTION_MODEL"),
-            blocked_domains=(*cls.blocked_domains, *_list("WEB_BLOCKED_DOMAINS", ())),
+            blocked_domains=_list("WEB_BLOCKED_DOMAINS", _listed_sources()),
+            never_fetch_domains=_list("WEB_NEVER_FETCH_DOMAINS", ()),
+            default_count=_positive_int("WEB_DEFAULT_COUNT", 10),
+            max_per_run=_positive_int("WEB_MAX_PER_RUN", 200),
+            batch_size=_positive_int("WEB_BATCH_SIZE", 25),
+            listing_pages_per_batch=_positive_int("WEB_LISTING_PAGES_PER_BATCH", 6),
+            site_searches_per_batch=_positive_int("WEB_SITE_SEARCHES_PER_BATCH", 25),
+            ranking_pages=_positive_int("WEB_RANKING_PAGES", 6),
+            ranking_publishers=_list("WEB_RANKING_PUBLISHERS", ()),
+            user_agent=text("WEB_USER_AGENT") or cls.user_agent,
+            domain_min_interval=_seconds("WEB_DOMAIN_MIN_INTERVAL", 0.5),
+            geocoder_url="" if text("GEOCODER_URL").lower() in ("off", "none", "false") else text("GEOCODER_URL"),
+            geocoder_min_interval=_seconds("GEOCODER_MIN_INTERVAL", 1.1),
+            geocoder_cache_days=_seconds("GEOCODER_CACHE_DAYS", 30.0),
+            geocoder_per_run=_positive_int("GEOCODER_PER_RUN", 25),
+            near_radius_km=_seconds("WEB_NEAR_RADIUS_KM", 10.0),
+            recheck_days=_seconds("WEB_RECHECK_DAYS", 30.0),
+            blocked_countries=_codes("RESEARCH_BLOCKED_COUNTRIES"),
+            answer_pages=_positive_int("WEB_ANSWER_PAGES", 5),
+            answer_searches=_positive_int("WEB_ANSWER_SEARCHES", 2),
+            answer_daily_searches=_positive_int("WEB_ANSWER_DAILY_SEARCHES", 100),
         )
 
     def missing(self) -> list[str]:
-        from app.adapters.web.extract import is_free  # here, because app.adapters imports this module
+        return [] if self.searxng_url else ["SEARXNG_URL"]
 
-        required = {"SEARXNG_URL": self.searxng_url}
-        if self.extractor == "openrouter":
-            required |= {"OPENROUTER_API_KEY": self.openrouter_api_key, "OPENROUTER_MODEL": self.openrouter_model}
-        missing = [name for name, value in required.items() if not value]
-        if self.extractor == "openrouter" and self.openrouter_model and not is_free(self.openrouter_model):
-            missing.append("OPENROUTER_MODEL set to openrouter/free or a model ending in :free (paid models are not allowed)")
-        return missing
+    def count_for(self, asked: int | None) -> int:
+        """How many organisations a run looks for: what was asked, the default when no number was given, and
+        never more than one run may hold."""
+        return min(asked or self.default_count, self.max_per_run)
 
-    def per_run_limits(self) -> dict[str, int]:
-        ai = {"openrouter": self.max_ai_calls_per_run} if self.extractor == "openrouter" else {}
-        osm = {"osm": self.max_osm_requests_per_run} if self.osm_enabled else {}
-        wikidata = {"wikidata": 4} if self.wikidata_enabled else {}
-        return {"searxng": self.max_searches_per_run + self.contact_searches_per_run, **osm, **wikidata, **ai}
+    def batches(self, count: int) -> int:
+        """How many batches a request for `count` organisations is collected in."""
+        return max(1, -(-min(count, self.max_per_run) // self.batch_size))
+
+    def per_run_limits(self, batches: int = 1) -> dict[str, int]:
+        each = self.max_searches_per_run + self.contact_searches_per_run + self.site_searches_per_batch
+        return {"searxng": each * max(1, batches) + 4}  # and the few asked while looking for a published ranking
 
     def daily_limits(self) -> dict[str, int]:
-        ai = {"openrouter": self.daily_ai_limit} if self.extractor == "openrouter" else {}
-        osm = {"osm": self.daily_osm_limit} if self.osm_enabled else {}
-        wikidata = {"wikidata": self.daily_wikidata_limit} if self.wikidata_enabled else {}
-        return {"searxng": self.daily_search_limit, **osm, **wikidata, **ai}
+        return {"searxng": self.daily_search_limit}
+
+
+@dataclass(frozen=True)
+class ModelSettings:
+    """How the agent talks to its model provider. Nothing here is hard-coded in the calling code."""
+
+    # One chat turn is a tool call or a few sentences: a few hundred tokens. A larger limit raises the cost a provider
+    # estimates for one request (OpenRouter checks it against credits and an in-flight budget, and answers 402).
+    max_tokens: int = 400
+    extract_max_tokens: int = 1500  # reading contact details out of a batch of websites' text
+    attempts: int = 3  # tries for a 429, 408 or 5xx: 1 + 2 retries. 401, 402 and 403 are never retried
+    retry_cap_seconds: float = 20.0  # the longest wait between two tries, even if the provider asks for more
+    retry_after_seconds: float = 300.0  # how long basic mode lasts before the model is tried again
+    base_url: str = ""  # "" = the provider's own address; set it for a proxy or a compatible service
+
+    @classmethod
+    def from_env(cls) -> "ModelSettings":
+        return cls(
+            max_tokens=_positive_int("MODEL_MAX_TOKENS", cls.max_tokens),
+            extract_max_tokens=_positive_int("MODEL_EXTRACT_MAX_TOKENS", cls.extract_max_tokens),
+            attempts=_positive_int("MODEL_ATTEMPTS", cls.attempts),
+            retry_cap_seconds=_seconds("MODEL_RETRY_CAP_SECONDS", cls.retry_cap_seconds),
+            retry_after_seconds=_seconds("MODEL_BASIC_MODE_SECONDS", cls.retry_after_seconds),
+            base_url=os.environ.get("MODEL_BASE_URL", "").strip().rstrip("/"),
+        )
 
 
 @dataclass(frozen=True)

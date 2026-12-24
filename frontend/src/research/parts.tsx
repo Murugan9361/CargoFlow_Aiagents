@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react'
-import type { ResultRow } from '../api/research'
+import { useCanReview, useReview, type ResultRow } from '../api/research'
 import { safeLink } from '../components/Verification'
 import { wasSent } from './leads'
 
@@ -94,13 +94,47 @@ export function LevelBadge({ row }: { row: ResultRow }) {
 function decision(r: ResultRow): [[Tone, string], string] {
   const outreach = wasSent(r)
     ? r.handoff === 'sent'
-      ? 'Sent to Outreach'
+      ? `Sent to Outreach${r.handoff_at ? ` · ${new Date(r.handoff_at).toLocaleString()}` : ''}`
       : 'Queued for Outreach'
     : 'Not sent'
   if (r.review_status === 'approved') return [['pill', 'Approved'], outreach]
   if (r.review_status === 'rejected') return [['pill off', 'Rejected'], outreach]
   if (r.blocked_reason) return [['pill off', 'Cannot be approved'], outreach]
   return [['pill warn', 'Waiting for you'], outreach]
+}
+
+/** Approve or Reject one organisation. A row that cannot be approved says why and its Approve button is off. */
+function RowButtons({ row }: { row: ResultRow }) {
+  const review = useReview()
+  const canReview = useCanReview()
+  if (row.review_status || wasSent(row) || row.result === 'Duplicate') return null
+  const reason = row.blocked_reason
+  return (
+    <div className="approvebuttons">
+      <button
+        type="button"
+        className="btn"
+        disabled={!canReview || !!reason || review.isPending}
+        title={reason ?? undefined}
+        onClick={() => review.mutate({ id: row.id, decision: 'approve' })}
+      >
+        Approve
+      </button>
+      <button
+        type="button"
+        className="ghost"
+        disabled={!canReview || review.isPending}
+        onClick={() => review.mutate({ id: row.id, decision: 'reject' })}
+      >
+        Reject
+      </button>
+      {review.error && (
+        <small className="tone-text-bad" role="alert">
+          {review.error.message}
+        </small>
+      )}
+    </div>
+  )
 }
 
 /** Saved organisations with their contacts, sources and what was decided. */
@@ -131,6 +165,12 @@ export function LeadsTable({ rows }: { rows: ResultRow[] }) {
             <>
               <Badge of={badge} />
               <small className="stamp">{outreach}</small>
+              {r.blocked_reason && !r.review_status && (
+                <small className="stagenote amber" role="note">
+                  {r.blocked_reason}
+                </small>
+              )}
+              <RowButtons row={r} />
             </>,
           ],
         }

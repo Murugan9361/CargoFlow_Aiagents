@@ -1,0 +1,37 @@
+{
+  "_about": "How a website is treated as a source. Nothing here limits what may be searched for or where.",
+  "never_fetch": [
+    "linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "pinterest.com",
+    "tiktok.com", "snapchat.com", "threads.net", "telegram.org", "t.me", "whatsapp.com", "wa.me", "vk.com",
+    "quora.com", "reddit.com", "zoominfo.com", "rocketreach.co", "lusha.com", "apollo.io", "signalhire.com",
+    "crunchbase.com", "dnb.com", "easyleadz.com", "contactout.com", "hunter.io", "spokeo.com", "whitepages.com",
+    "pipl.com", "truecaller.com", "beenverified.com", "radaris.com", "peoplefinders.com", "justdial.com"
+  ],
+  "never_fetch_names": [
+    "google", "bing", "yahoo", "duckduckgo", "baidu", "yandex", "glassdoor", "indeed", "naukri", "tripadvisor",
+    "yelp", "booking", "agoda", "trivago", "expedia", "makemytrip", "goibibo", "zomato", "swiggy", "justdial",
+    "indiamart", "tradeindia", "sulekha", "alibaba", "made-in-china", "amazon", "ebay", "kompass", "yellowpages",
+    "pagesjaunes", "gelbeseiten", "paginasamarillas", "practo", "lybrate", "magicbricks", "99acres", "housing",
+    "ambitionbox", "trustpilot", "mouthshut", "sitejabber", "tradekey", "exportersindia", "zaubacorp", "tofler"
+  ],
+  "secondary": [
+    "wikipedia.org", "wikidata.org", "wikimedia.org", "britannica.com", "medium.com", "blogspot.com",
+    "wordpress.com", "substack.com", "merriam-webster.com", "cambridge.org", "goodfirms.co", "clutch.co",
+    "themanifest.com", "designrush.com", "f6s.com", "statista.com", "collegedunia.com", "shiksha.com",
+    "careers360.com", "collegedekho.com", "getmyuni.com", "credihealth.com", "urbanpro.com", "volza.com",
+    "thecompanycheck.com", "instafinancials.com", "indiafilings.com", "fundoodata.com", "ensun.io"
+  ],
+  "ranking_publishers": [
+    "topuniversities.com", "timeshighereducation.com", "shanghairanking.com", "usnews.com", "newsweek.com",
+    "forbes.com", "fortune.com", "ft.com", "economist.com", "cwur.org", "webometrics.info", "scimagoir.com",
+    "leidenranking.com", "nirfindia.org", "guinnessworldrecords.com", "brandfinance.com"
+  ],
+  "accreditation_words": [
+    "accreditation", "accredited", "accrediting", "akkreditierung", "acreditacion", "acreditacao", "regulator",
+    "regulatory", "registry", "ministry", "ministerio", "ministere", "ministerium", "statistics", "census"
+  ],
+  "public_interest_words": [
+    "council", "commission", "authority", "board", "department", "agency", "register", "standards", "association",
+    "federation", "institute", "society"
+  ]
+}

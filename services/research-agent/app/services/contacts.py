@@ -1,63 +1,106 @@
-"""Emails and phone numbers read from a company's own pages, each with the evidence for it.
+"""Emails and phone numbers read from a page, each with the evidence for it.
 
 Only values that a visitor to the page could see or copy are returned: a mailto: or tel: link, schema.org
 JSON-LD, text on the page, an address written as "name [at] domain [dot] com", or a Cloudflare-protected
 address decoded from the page's own data-cfemail value. Nothing is ever guessed or built from a pattern:
 no "info@" + domain, no email-finder lookups. A value that is not on the page does not exist.
+
+Phone numbers of any country are read with the phonenumbers library: a number is kept only if it is a valid
+number for the country the organisation is in (or is written with its country code), and is stored in the
+international form (+country code, number). Only an organisation's own contact points are kept: a mailbox that
+is one person's name (first.last@) is left out.
 """
 
 import re
 from dataclasses import asdict, dataclass
 
+import phonenumbers
+from phonenumbers import Leniency, PhoneNumberFormat, PhoneNumberMatcher
+
+from app import geo, sources
 from app.adapters.web.fetch import Page, Site
 from app.services.fit import is_business_email
 
 # Mailboxes that belong to an office, not to a person. Ranked in this order.
 ROLE_MAILBOXES = (
     "info", "contact", "admissions", "admission", "enquiry", "enquiries", "inquiry", "office", "principal",
-    "hello", "sales", "support", "admin", "helpdesk", "ops", "operations",
+    "registrar", "hello", "sales", "support", "admin", "helpdesk", "ops", "operations", "reception", "mail",
+    "kontakt", "contacto", "contato", "secretaria", "sekretariat", "service", "booking", "reservations", "press",
 )
 METHOD_ORDER = {"mailto": 0, "structured data": 1, "tel": 1, "decoded": 2, "text": 3}
 
 _EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}")
-# Only numbers written as phone numbers (+91 or a leading 0), so PIN codes and GST numbers are not picked up.
-_PHONE = re.compile(r"(?<![\w+])(?:\+\s?91|0)[\s().-]*(?:\d[\s().-]*){9}\d(?!\d)")
 _AT = r"[\[\(\{]\s*(?:at|AT)\s*[\]\)\}]"
 _DOT = r"[\[\(\{]\s*(?:dot|DOT)\s*[\]\)\}]"
 _OBFUSCATED = re.compile(
     rf"([A-Za-z0-9][A-Za-z0-9._%+-]*)\s*{_AT}\s*([A-Za-z0-9-]+(?:\s*(?:{_DOT}|\.)\s*[A-Za-z0-9-]+)+)"
 )
 _DOT_WORD = re.compile(rf"\s*{_DOT}\s*")
+# first.last@ or first_last@: one person's own mailbox, which this service does not collect.
+_PERSON_MAILBOX = re.compile(r"^[a-z]{2,}[._][a-z]{2,}(?:[._][a-z]{2,})?$")
 
 
 @dataclass(frozen=True)
 class Hit:
     kind: str  # "email" or "phone"
-    value: str  # an address, or a +91 number
+    value: str  # an address, or a number in international form
     source_url: str
     fetched_at: str
     snippet: str  # exactly what the page shows
     method: str  # mailto, tel, structured data, text or decoded
     role: bool = False  # an email only: an office mailbox such as info@ or admissions@
+    source_type: str = sources.PRIMARY  # primary (its own website or a public body) or secondary
 
     def evidence(self) -> dict[str, object]:
         out = {k: v for k, v in asdict(self).items() if k not in ("kind", "role")}
         if self.kind == "email":
-            out["kind"] = "role" if self.role else "personal"
+            out["kind"] = "role" if self.role else "general"
         return out
 
 
-def normalise_phone(raw: str) -> str | None:
-    digits = re.sub(r"\D", "", raw)
-    if digits.startswith("0091"):
-        digits = digits[4:]
-    elif len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    elif len(digits) == 11 and digits.startswith("0"):
-        digits = digits[1:]
-    if len(digits) == 10 and digits[0] != "0" and len(set(digits)) > 2 and digits not in ("1234567890", "9876543210"):
-        return "+91" + digits
-    return None
+def normalise_phone(raw: str, region: str | None = None) -> str | None:
+    """The number in international form ("+4930123456"), or None if it is not a valid phone number. A number
+    written without its country code is read as one of `region` (a two-letter country code)."""
+    text = (raw or "").strip()
+    if text.startswith("00"):
+        text = "+" + text[2:]
+    try:
+        number = phonenumbers.parse(text, None if text.startswith("+") else region)
+    except phonenumbers.NumberParseException:
+        return None
+    if not phonenumbers.is_valid_number(number):
+        return None
+    return phonenumbers.format_number(number, PhoneNumberFormat.E164)
+
+
+def phone_country(number: str | None) -> str | None:
+    """The country a stored number belongs to, from its country code."""
+    try:
+        code = phonenumbers.region_code_for_number(phonenumbers.parse(number or "", None))
+    except phonenumbers.NumberParseException:
+        return None
+    return code if code and geo.country_name(code) else None
+
+
+def phones_in(text: str, region: str | None = None) -> list[tuple[str, int, int]]:
+    """(number in international form, start, end) for every valid phone number written in the text."""
+    found = []
+    try:
+        for match in PhoneNumberMatcher(text, region, leniency=Leniency.VALID):
+            found.append((phonenumbers.format_number(match.number, PhoneNumberFormat.E164), match.start, match.end))
+    except Exception:  # the library refuses some very long inputs: no number is better than a wrong one
+        return found
+    return found
+
+
+def region_of(site: Site, country: str | None = None) -> str | None:
+    """The country whose phone format the site's numbers are read in: what the site declares, then its web
+    address's ending, then the country that was searched."""
+    for page in site.pages:
+        for key, value in page.declared:
+            if key == "country" and (code := (value.upper() if len(value) == 2 and geo.country_name(value) else geo.country_code(value))):
+                return code
+    return geo.suffix_country(site.domain) or country
 
 
 def _line(text: str, start: int, end: int) -> str:
@@ -69,22 +112,33 @@ def _line(text: str, start: int, end: int) -> str:
 
 def _own_domain(address: str, domain: str) -> bool:
     host = address.rpartition("@")[2]
-    return host == domain or host.endswith("." + domain)
+    return host == domain or host.endswith("." + domain) or domain.endswith("." + host)
 
 
-def _page_hits(page: Page, domain: str) -> list[Hit]:
+def is_role(address: str) -> bool:
+    return address.split("@")[0].lower() in ROLE_MAILBOXES
+
+
+def is_personal(address: str) -> bool:
+    local = address.split("@")[0].lower()
+    return local not in ROLE_MAILBOXES and bool(_PERSON_MAILBOX.fullmatch(local))
+
+
+def _page_hits(page: Page, domain: str | None, region: str | None, source_type: str = sources.PRIMARY) -> list[Hit]:
     at = page.fetched_at or ""
     hits: list[Hit] = []
 
     def email(raw: str, method: str, snippet: str) -> None:
         address = raw.strip().lower().rstrip(".")
-        if _EMAIL.fullmatch(address) and is_business_email(address) and _own_domain(address, domain):
-            role = address.split("@")[0] in ROLE_MAILBOXES
-            hits.append(Hit("email", address, page.url, at, snippet, method, role))
+        if not (_EMAIL.fullmatch(address) and is_business_email(address)) or is_personal(address):
+            return
+        if domain is not None and not _own_domain(address, domain):
+            return
+        hits.append(Hit("email", address, page.url, at, snippet, method, is_role(address), source_type))
 
     def phone(raw: str, method: str, snippet: str) -> None:
-        if number := normalise_phone(raw):
-            hits.append(Hit("phone", number, page.url, at, snippet, method))
+        if number := normalise_phone(raw, region):
+            hits.append(Hit("phone", number, page.url, at, snippet, method, source_type=source_type))
 
     for raw in page.emails:
         email(raw, "mailto", f"mailto:{raw}")
@@ -97,17 +151,18 @@ def _page_hits(page: Page, domain: str) -> list[Hit]:
         email(f"{m.group(1)}@{domain_part}", "decoded", _line(page.text, m.start(), m.end()))
     for m in _EMAIL.finditer(page.text):
         email(m.group(0), "text", _line(page.text, m.start(), m.end()))
-    for m in _PHONE.finditer(page.text):
-        phone(m.group(0), "text", _line(page.text, m.start(), m.end()))
+    for number, start, end in phones_in(page.text, region):
+        hits.append(Hit("phone", number, page.url, at, _line(page.text, start, end), "text", source_type=source_type))
     return hits
 
 
-def collect(site: Site) -> tuple[list[Hit], list[Hit]]:
+def collect(site: Site, country: str | None = None) -> tuple[list[Hit], list[Hit]]:
     """(emails, phones) found on the site's pages, one entry per value, best evidence first.
-    Office mailboxes (info@, admissions@) rank above personal ones."""
+    Office mailboxes (info@, admissions@) rank above others."""
+    region = region_of(site, country)
     best: dict[tuple[str, str], Hit] = {}
     for page in site.pages:
-        for hit in _page_hits(page, site.domain):
+        for hit in _page_hits(page, site.domain, region):
             key = (hit.kind, hit.value)
             old = best.get(key)
             if old is None or METHOD_ORDER[hit.method] < METHOD_ORDER[old.method]:
@@ -122,6 +177,13 @@ def collect(site: Site) -> tuple[list[Hit], list[Hit]]:
     return emails, phones
 
 
+def in_text(text: str, url: str, fetched_at: str, region: str | None, source_type: str = sources.SECONDARY) -> list[Hit]:
+    """Contacts written in a piece of text that is not the organisation's own page: one entry of a list or a
+    directory. They are leads to follow, kept as "secondary source, unconfirmed" until its own website shows them."""
+    page = Page(url=url, text=text, fetched_at=fetched_at)
+    return _page_hits(page, None, region, source_type)
+
+
 def _undo_obfuscation(m: "re.Match[str]") -> str:
     domain_part = _DOT_WORD.sub(".", re.sub(r"\s*\.\s*", ".", m.group(2)))
     return f"{m.group(1)}@{domain_part}"
@@ -134,12 +196,18 @@ def _decoded_text(page: Page) -> str:
     return f"{text} {extra}".lower()
 
 
-def appears_in(page: Page, value: str) -> bool:
+def appears_in(page: Page, value: str, region: str | None = None) -> bool:
     """Is `value` really on this page, after the page's own decoding? A value a model reports that fails
-    this check is dropped. An address must be written on the page; a number's digits must be in its text."""
+    this check is dropped. An address must be written on the page; a number's own digits must be in its text."""
     wanted = value.strip().lower()
     text = _decoded_text(page)
     if "@" in wanted:
         return _EMAIL.fullmatch(wanted) is not None and wanted in text
-    number = normalise_phone(value)
-    return bool(number) and number[3:] in re.sub(r"\D", "", text)
+    number = normalise_phone(value, region)
+    if not number:
+        return False
+    try:
+        national = str(phonenumbers.parse(number, None).national_number)
+    except phonenumbers.NumberParseException:
+        return False
+    return len(national) >= 5 and national in re.sub(r"\D", "", text)

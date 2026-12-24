@@ -5,6 +5,7 @@ template writes it from the stored prospect data. Either way the result is only 
 """
 
 import json
+import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -204,6 +205,14 @@ class Written:
 ProviderFactory = Callable[[], Awaitable[Any]]
 
 
+def _draft_tokens() -> int:
+    """One short email is a few hundred tokens. A larger limit raises the cost a provider estimates per request."""
+    try:
+        return max(100, int(os.environ.get("OUTREACH_DRAFT_MAX_TOKENS", "600")))
+    except ValueError:
+        return 600
+
+
 class Writer:
     """provider_factory returns the agent's LLM provider (the kit decides mock or live from the key store)."""
 
@@ -212,7 +221,10 @@ class Writer:
 
     async def write(self, prospect: m.Prospect, kind: str = "initial", attempt: int = 1) -> Written:
         ctx = context_for(prospect, kind, attempt)
-        provider = await self._factory() if self._factory else None
+        try:
+            provider = await self._factory() if self._factory else None
+        except Exception:  # noqa: BLE001 - no key (or no provider): the template writes, the chat says why
+            provider = None
         if provider is None or getattr(provider, "is_mock", True):
             return Written(template_email(ctx), "template")
         system = (PROMPTS / "system.md").read_text(encoding="utf-8")
@@ -224,7 +236,7 @@ class Writer:
                     system=system,
                     messages=[{"role": "user", "content": user + feedback}],
                     schema=DraftEmail,
-                    max_tokens=1024,
+                    max_tokens=_draft_tokens(),
                 )
                 return Written(check(result.parsed), str(provider.name)[:32])
             except (LLMError, InvalidDraft) as exc:

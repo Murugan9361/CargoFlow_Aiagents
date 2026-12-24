@@ -18,7 +18,7 @@ from typing import Any
 
 from cargoflow_shared.db import utcnow
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -32,7 +32,8 @@ EXPIRES = timedelta(minutes=15)
 USER = "owner"
 
 HELP = (
-    "I work on the 11 Outreach tabs. Try: “import leads”, “draft emails”, “show drafts that need review”, "
+    "I work on the 11 Outreach tabs. Leads arrive only from the Research Agent after you approve them there. Try: "
+    "“collect the data from research”, “draft emails”, “show drafts that need review”, "
     "“approve the school batch”, “start sending”, “pause sending”, “send status”, “suppress lead 12”, "
     "“route lead 5 to WhatsApp”, “hand off lead 7”, or “find colleges in Chennai”. Anything that changes data "
     "waits until you reply “confirm”."
@@ -54,7 +55,11 @@ _SECTOR = re.compile(r"\b(colleges?|schools?|it)\b", re.I)
 _THIS = re.compile(r"\b(this|these|those|selected|them|it)\b", re.I)
 _ALL = re.compile(r"\b(all|every|each)\b", re.I)
 RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("import_leads", re.compile(r"\b(import|pull|fetch|get)\b.*\b(leads?|research)\b|\bimport\b", re.I)),
+    ("research_inbox", re.compile(
+        r"\b(col+e?c?t\w*|chec?k|get|fetch|pull|import|load|bring|any|new|what|show|did)\b.*\b(res?[ae]+r?ch|rsearch|resarch|reserch)\b"
+        r"|\b(res?[ae]+r?ch|rsearch|resarch|reserch)\b.*\b(leads?|data|inbox|arrived)\b|^\s*import\b", re.I)),
+    ("open_research", re.compile(r"\bopen\b.*\bres?[ae]+r?ch\b", re.I)),
+    ("show_events", re.compile(r"\bevents?\b|\bwhat happened\b|\blog\b", re.I)),
     ("pause_sending", re.compile(r"\b(pause|hold|stop)\b.*\b(send\w*|queue|emails?)\b|^\s*pause\b", re.I)),
     ("start_sending", re.compile(r"\b(start|resume|unpause|restart|continue)\b.*\b(send\w*|queue|emails?)\b", re.I)),
     ("send_status", re.compile(r"\b(send\w* status|queue|sent today|daily limit|how many (?:were |are )?sent)\b",
@@ -118,6 +123,9 @@ def rules(text: str, ctx: t.Context) -> Decision:
         if name == "route_whatsapp" and not re.search(r"\b(route|move|send|hand|pass|to)\b", q, re.I):
             break  # "show the WhatsApp tab" is a search, not a routing request
         args: dict[str, Any] = {}
+        if name == "open_research":
+            return Decision(reply="Open the Research Agent from the Agents menu (/agents/research), approve the rows "
+                                  "you want, and they arrive here. Nothing can be added by hand.")
         if name in ("suppress", "route_whatsapp", "create_handoff"):
             names = [] if ids or _THIS.search(q) else _name_in(q)
             args.update({"names": names} if names else {"lead_ids": lead_ids})
@@ -189,6 +197,34 @@ def respond(runner: Runner, text: str, user: str = USER) -> tuple[str, list[dict
         _save(session, thread, "assistant", reply, cards)
         session.commit()
         return reply, cards
+
+
+DEFAULT_BUTTONS = ("Collect the data from research", "Show events")
+
+
+def suggestions(runner: Runner) -> list[str]:
+    """2 to 4 next steps chosen from the real state: what has arrived, what waits for a draft or an approval."""
+    from app.services import operations
+
+    with Session(runner.engine) as session:
+        box = operations.research_inbox(session, runner)
+        waiting = session.scalar(
+            select(func.count()).select_from(m.Email).where(m.Email.status == m.EmailStatus.PENDING_APPROVAL)
+        ) or 0
+    out: list[str] = []
+    if not box["leads"]:
+        out += ["Collect the data from research", "Open the Research Agent", "Show events"]
+    else:
+        if box["undrafted"]:
+            out.append("Draft emails")
+        if waiting:
+            out += ["Show drafts that need review", "Show the batches"]
+        out += ["Collect the data from research", "Send status", "Show events"]
+    seen: list[str] = []
+    for label in out:
+        if label not in seen:
+            seen.append(label)
+    return seen[:4] if len(seen) >= 2 else [*seen, "Show events"][:4]
 
 
 def is_yes(text: str) -> bool:
@@ -366,7 +402,7 @@ def panel_cards(cards: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 for r in c.get("rows", [])
             ]  # fmt: skip
             out.append({"kind": "table", "title": c["title"], "body": where, "items": items})
-        elif kind == "send":
+        elif kind in ("send", "research", "events"):
             items = [{k: _s(v)} for k, v in (c.get("facts") or {}).items()]
             out.append({"kind": "list", "title": c["title"], "body": where, "items": items})
     return out

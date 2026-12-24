@@ -1,0 +1,14 @@
+{
+  "_note": "Words for kinds of organisation, used only to mend a typo in a plain request ('hostipal' is 'hospital') and to tell the kind from the place in 'the chennai hospital'. They are never a list of what may be searched: any kind of organisation can be asked for. Add more here or with RESEARCH_ORG_WORDS (comma-separated).",
+  "words": [
+    "hospital", "hospitals", "clinic", "clinics", "college", "colleges", "school", "schools", "university", "universities",
+    "institute", "institutes", "academy", "academies", "hotel", "hotels", "resort", "resorts", "restaurant", "restaurants",
+    "pharmacy", "pharmacies", "bakery", "bakeries", "factory", "factories", "company", "companies", "shop", "shops",
+    "store", "stores", "bank", "banks", "dealer", "dealers", "showroom", "showrooms", "supplier", "suppliers",
+    "manufacturer", "manufacturers", "distributor", "distributors", "wholesaler", "wholesalers", "workshop", "workshops",
+    "laboratory", "laboratories", "salon", "salons", "gym", "gyms", "temple", "temples", "agency", "agencies",
+    "contractor", "contractors", "consultant", "consultants", "firm", "firms", "centre", "centres", "center", "centers",
+    "warehouse", "warehouses", "transporter", "transporters", "forwarder", "forwarders", "exporter", "exporters",
+    "importer", "importers", "builder", "builders", "developer", "developers", "electrician", "electricians"
+  ]
+}

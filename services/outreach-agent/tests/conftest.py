@@ -3,6 +3,7 @@
 Nothing in these tests opens a network connection or sends an email.
 """
 
+import json
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import timedelta
@@ -13,20 +14,22 @@ import pytest
 from app import models as m
 from app.adapters import Delivery, OutgoingEmail
 from app.adapters.handoff import HandoffClient
-from app.adapters.research import ResearchClient
 from app.config import Settings
 from app.db import Base
 from app.kit import spec
-from app.services import drafting, emails, intake, sending
+from app.services import drafting, emails, intake, origin, sending
 from app.services.runner import Runner
 from cargoflow_shared.agent_kit import AgentKit
 from cargoflow_shared.db import utcnow
+from cargoflow_shared.llm.providers import Completion, Usage
+from cargoflow_shared.keystore import SecretBox
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-SETTINGS = Settings()  # every default: simulation on, real sending off, automation off
+SETTINGS = Settings()  # every default: sending off (no provider connected), automation off
 
 
 @pytest.fixture
@@ -76,42 +79,14 @@ class RecordingMailer:
         return Delivery("smtp", f"<{email.key}@test>", "250 OK")
 
 
-def company(**contact: Any) -> dict[str, Any]:
-    """A fictitious Research Agent company (GET /companies/{id})."""
-    person = {"name": "Priya Raman", "role": "MD", "email": "priya@marinafreight.example", "phone": "+91 98400 12345",
-              "email_verified": True, "source": "apollo"} | contact  # fmt: skip
-    return {
-        "id": 7,
-        "name": "Marina Freight",
-        "city": "Chennai",
-        "domain": "marinafreight.example",
-        "source": "web",
-        "review_status": "approved",
-        "enrichment": {
-            "city": "Chennai",
-            "branches": 3,
-            "staff_size": 40,
-            "business_type": "Forwarder",
-            "website": "https://marinafreight.example",
-        },
-        "decision_makers": [person],
-        "buying_signals": [{"kind": "hiring", "evidence": "Hiring two export executives"}],
-    }
-
-
-def research_returning(data: dict[str, Any] | None, status: int = 200) -> ResearchClient:
-    transport = httpx.MockTransport(lambda request: httpx.Response(status, json=data))
-    return ResearchClient("http://research.test", transport=transport)
-
-
 def handoff_returning(rows: list[dict[str, Any]]) -> HandoffClient:
     return HandoffClient("http://handoff.test", httpx.MockTransport(lambda r: httpx.Response(200, json=rows)))
 
 
 @pytest.fixture
 def runner(engine: Engine, kit: FakeKit) -> Runner:
-    return Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(company()),
-                  writer=drafting.Writer(), handoff_client=handoff_returning([]))  # fmt: skip
+    return Runner(SETTINGS, engine=engine, kit=kit, writer=drafting.Writer(),
+                  handoff_client=handoff_returning([]))  # fmt: skip
 
 
 def prospect_in(**kw: Any) -> intake.ProspectIn:
@@ -121,10 +96,55 @@ def prospect_in(**kw: Any) -> intake.ProspectIn:
     return intake.ProspectIn(**(base | kw))
 
 
+def research_event(n: int = 1, **body: Any) -> dict[str, Any]:
+    """A hand-off as the Research Agent publishes it after a person approved the row (tests only)."""
+    lead = {"organisation": "Lotus Test Logistics", "organisation_type": "Logistics", "city": "Pune", "country": "IN",
+            "website": "https://lotustest.example", "email": "asha@lotustest.example", "phone": "+91 90000 11111",
+            "emails": [{"kind": "role", "value": "asha@lotustest.example", "evidence": {"source_url": "https://lotustest.example/contact"}}],
+            "phones": [], "sources": [{"url": "https://lotustest.example/contact", "fetched_at": "2026-12-23T05:00:00Z"}],
+            "verified": True, "run_id": 7, "approved_by": "owner", "approved_at": "2026-12-23T05:30:00",
+            "company_id": n, "idempotency_key": f"research-lead:{n}", "correlation_id": f"c-{n}"} | body
+    return {"handoff_id": f"h-{n}", "lead_id": f"R-{n}", "from": "research", "to": "outreach", "kind": "normal",
+            "reason": "Approved research result", "payload": lead}
+
+
+def origin_of(n: int = 1, **body: Any) -> dict[str, Any]:
+    return origin.read(research_event(n, **body))[1]
+
+
 def add_prospect(session: Session, **kw: Any) -> m.Prospect:
-    prospect, _ = intake.receive(session, prospect_in(**kw))
+    n = 1 + (session.scalar(select(func.count()).select_from(m.Prospect)) or 0)
+    kw.setdefault("research_company_id", n)
+    kw["prospect_id"] = kw.get("prospect_id") or f"R-{n}"
+    prospect, _ = intake.receive(session, prospect_in(**kw), origin=origin_of(n))
     session.commit()
     return prospect
+
+
+def seed_leads(client: TestClient, *rows: dict[str, Any]) -> list[int]:
+    """Leads as an approved Research hand-off creates them: through intake, each with its Research origin.
+
+    There is no import, CSV or add-a-lead endpoint to use instead; the only way in is a Research event."""
+    engine = client.app.state.runner.engine  # type: ignore[attr-defined]
+    ids = []
+    with Session(engine) as session:
+        for row in rows:
+            n = 1 + (session.scalar(select(func.count()).select_from(m.Prospect)) or 0)
+            row = dict(row)
+            run = {"run_id": row.pop("run_id")} if "run_id" in row else {}
+            data = prospect_in(**({"prospect_id": f"R-{n}", "research_company_id": n} | row))
+            prospect, _ = intake.receive(session, data, origin=origin_of(n, **run))
+            session.commit()
+            ids.append(prospect.id)
+    return ids
+
+
+def sending_on(client: TestClient) -> RecordingMailer:
+    """Opens every real-sending lock on the app's runner and gives it a recording mailer (no connection is made)."""
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    runner.settings = replace(real(runner.settings), send_gap_min_seconds=0, send_gap_max_seconds=0)
+    runner.mailer = RecordingMailer()
+    return runner.mailer
 
 
 def drafted(session: Session, **kw: Any) -> m.Email:
@@ -139,9 +159,12 @@ def drafted(session: Session, **kw: Any) -> m.Email:
 
 
 def sent(
-    engine: Engine, session: Session, days_ago: int = 0, settings: Settings = SETTINGS, **kw: Any
+    engine: Engine, session: Session, days_ago: int = 0, settings: Settings | None = None, **kw: Any
 ) -> m.Prospect:
-    """A prospect whose initial email went out (simulated) `days_ago` days ago."""
+    """A prospect whose initial email went out (through the fake mailer) `days_ago` days ago."""
+    settings = settings or real()
+    # Real sending refuses reserved test domains (.example), so a sent lead uses a .co.in address.
+    kw["email"] = (kw.get("email") or "asha@lotustest.co.in").replace(".example", ".co.in")
     email = drafted(session, **kw)
     emails.approve(session, email.id, "tester", settings)
     session.commit()
@@ -155,8 +178,60 @@ def sent(
 
 def real(settings: Settings = SETTINGS) -> Settings:
     """Settings with every real-sending lock open (used only with a fake mailer)."""
-    return replace(settings, simulation_mode=False, real_sending_enabled=True, smtp_host="smtp.test",
+    return replace(settings, real_sending_enabled=True, smtp_host="smtp.test",
                    smtp_username="user", smtp_password="pw-not-real-123")  # fmt: skip
+
+
+class FakeModel:
+    """Stands in for OpenRouter in chat tests. It writes one plain summary line; the service decides the action."""
+
+    name, model, is_mock = "openrouter", "fake/model", False
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def ping(self) -> None:
+        return None
+
+    async def complete(self, *, system: str, messages: Any, schema: Any, max_tokens: int, **_: Any) -> Completion:
+        self.calls += 1
+        return Completion(schema(summary="Here is what I found.", cards=[]), Usage())
+
+
+@pytest.fixture
+def model(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> FakeModel:
+    """The agent has an OpenRouter key (saved encrypted through the key endpoint) and a fake model behind it."""
+    from app.kit import _OutreachFirst
+    from app.kit import kit as app_kit
+
+    fake = FakeModel()
+    monkeypatch.setattr(app_kit, "box", SecretBox(Fernet.generate_key().decode()))
+    monkeypatch.setattr(app_kit, "provider_factory", lambda provider, name, key, **kw: _OutreachFirst(fake))
+    assert client.put("/agent/secret", json={"api_key": "sk-or-v1-" + "t" * 40}).status_code == 200
+    return fake
+
+
+@pytest.fixture
+def chat(client: TestClient, model: FakeModel) -> Iterator[Any]:
+    """Sends a message through the kit's chat endpoint (the agent has a key; a fake model writes the summary)."""
+    from app import kit as k
+
+    old = list(k._runner)
+    k._runner[:] = [client.app.state.runner]  # type: ignore[attr-defined]
+    sid = client.post("/chat/sessions", json={"title": "test"}).json()["id"]
+
+    def say(text: str) -> dict[str, Any]:
+        body = client.post(f"/chat/sessions/{sid}/messages", json={"content": text}).text
+        events = {}
+        for block in body.split("\n\n"):
+            name = next((x[7:] for x in block.splitlines() if x.startswith("event: ")), None)
+            data = next((x[6:] for x in block.splitlines() if x.startswith("data: ")), None)
+            if name and data:
+                events[name] = json.loads(data)
+        return {"reply": events.get("result"), "action": events.get("action")}
+
+    yield say
+    k._runner[:] = old
 
 
 @pytest.fixture

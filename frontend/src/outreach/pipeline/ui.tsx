@@ -96,6 +96,7 @@ export function ConfirmButton({
   className = 'btn',
   confirmLabel = 'Confirm',
   canConfirm = true,
+  hint,
 }: {
   label: ReactNode
   title: string
@@ -106,13 +107,21 @@ export function ConfirmButton({
   className?: string
   confirmLabel?: string
   canConfirm?: boolean
+  /** Shown as the button's tooltip: used to say why it is off. */
+  hint?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   useDialog(ref, open)
   return (
     <>
-      <button type="button" className={className} disabled={disabled || busy} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={className}
+        disabled={disabled || busy}
+        title={hint}
+        onClick={() => setOpen(true)}
+      >
         {busy ? 'Working…' : label}
       </button>
       <dialog ref={ref} className="ob-dialog" aria-label={title} onClose={() => setOpen(false)}>
@@ -239,6 +248,7 @@ export function LiveButton({
   busy,
   ghost,
   disabled,
+  hint,
 }: {
   label: ReactNode
   title: string
@@ -247,6 +257,8 @@ export function LiveButton({
   busy?: boolean
   ghost?: boolean
   disabled?: boolean
+  /** Shown as the button's tooltip: used to say why it is off. */
+  hint?: string
 }) {
   return (
     <ConfirmButton
@@ -255,6 +267,7 @@ export function LiveButton({
       onConfirm={onConfirm}
       busy={busy}
       disabled={disabled}
+      hint={hint}
       className={ghost ? 'ghost' : 'btn'}
     >
       {detail}
@@ -310,14 +323,26 @@ export function CheckCell({
   label,
   checked,
   onChange,
+  disabled,
+  title,
 }: {
   label: string
   checked: boolean
   onChange: () => void
+  disabled?: boolean
+  /** Says why the box is off. */
+  title?: string
 }) {
   return (
     <td className="os-check" onClick={(e) => e.stopPropagation()}>
-      <input type="checkbox" aria-label={label} checked={checked} onChange={onChange} />
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        title={title}
+        onChange={onChange}
+      />
     </td>
   )
 }

@@ -259,13 +259,13 @@ def build_router(kit: AgentKit) -> APIRouter:
             await provider.ping()
         except ProviderError as exc:
             await kit.db(lambda s: kit.audit(s, ACTOR, "key.test", ok=False))
-            return {"ok": False, "mode": "live", "message": redact(str(exc))}
+            failed = {"ok": False, "mode": "live", "message": redact(str(exc))}
+            return failed | ({"kind": exc.kind} if hasattr(exc, "kind") else {})
         await kit.db(lambda s: kit.audit(s, ACTOR, "key.test", ok=True))
-        return {
-            "ok": True,
-            "mode": "live",
-            "message": f"{provider.name} accepted the key for {provider.model}.",
-        }
+        reader = getattr(provider, "account", None)  # credits or limits, where the provider reports them
+        credits = await reader() if reader else None
+        done = {"ok": True, "mode": "live", "message": f"{provider.name} accepted the key for {provider.model}."}
+        return done | ({"credits": credits} if credits else {})
 
     # ---- context -----------------------------------------------------------------------------
     @a.get("/context", tags=["context"])

@@ -16,7 +16,7 @@ from app.services import crm, inbox, pipeline, responses, sending
 from app.services.common import email_hash, is_unsubscribed
 from app.services.runner import Runner
 from cargoflow_shared.db import utcnow
-from conftest import SETTINGS, RecordingMailer, add_prospect, real
+from conftest import SETTINGS, RecordingMailer, add_prospect, real, research_event, sending_on
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
@@ -58,33 +58,32 @@ def sent_for_real(engine: Engine, session: Session, **kw: Any) -> m.Email:
 # ---- intake ---------------------------------------------------------------------------------------------
 
 
-def test_csv_upload_checks_required_fields_duplicates_and_suppression(
-    client: TestClient, session: Session
+async def test_research_leads_are_checked_for_duplicates_missing_email_and_suppression(
+    client: TestClient, session: Session, runner: Runner
 ) -> None:
     session.add(m.Unsubscribe(hash=email_hash("optout@lotustest.in") or "", source="manual"))
     session.commit()
-    csv_text = (
-        "Name,Designation,Organisation,Sector,City,Email,Phone,WhatsApp consent\n"
-        "Anitha Raman,Principal,Sunrise School,School,Chennai,anitha@sunrisetest.in,,no\n"
-        "Anitha R,Principal,Sunrise School,School,Chennai,anitha@sunrisetest.in,,no\n"
-        "Meena Iyer,Director,Lotus Public School,School,Madurai,optout@lotustest.in,,no\n"
-        "Rahul Mehta,CTO,Pixelforge Technologies,IT,Bengaluru,,+91 99860 31274,yes\n"
-        ",,,,,,,\n"
-        "No Org,Head,,IT,Pune,x@y.in,,\n"
-    )
-    r = client.post("/leads/upload-csv", json={**CONFIRM, "csv": csv_text, "filename": "leads.csv"})
-    assert r.status_code == 200, r.text
-    out = r.json()
-    assert (out["imported"], out["valid"], out["duplicates"], out["opted_out"]) == (4, 1, 1, 1)
-    reasons = {x["organisation"]: x["reason"] for x in out["invalid"]}
-    assert "business email is missing" in reasons["Pixelforge Technologies"]
-    assert any(x["row"] == 7 for x in out["invalid"])  # no organisation: never stored
-    leads = {lead["organisation"] + str(lead["id"]): lead for lead in client.get("/leads").json()}
-    pixel = next(v for v in leads.values() if v["organisation"] == "Pixelforge Technologies")
-    assert pixel["intake"] == "Invalid" and pixel["sector"] == "IT" and pixel["whatsapp_ok"] is True
-    assert pixel["research"]["source"] == "CSV upload"
-    actions = [a.action for a in session.scalars(select(m.Activity))]
-    assert "leads.imported" in actions  # audited
+    rows = [
+        (1, dict(organisation="Sunrise School", organisation_type="School", city="Chennai", email="anitha@sunrisetest.in")),
+        (2, dict(organisation="Sunrise School", organisation_type="School", city="Chennai", email="anitha@sunrisetest.in")),
+        (3, dict(organisation="Lotus Public School", organisation_type="School", city="Madurai", email="optout@lotustest.in")),
+        (4, dict(organisation="Pixelforge Technologies", organisation_type="IT", city="Bengaluru", email=None, emails=[],
+                 phone="+91 99860 31274", phones=[{"kind": "main", "value": "+91 99860 31274",
+                                                    "evidence": {"source_url": "https://lotustest.example/contact"}}])),
+    ]  # fmt: skip
+    for n, body in rows:
+        await runner.on_pass(research_event(n, **body), None)
+    leads = client.get("/leads").json()
+    by_name = {}
+    for lead in leads:
+        by_name.setdefault(lead["organisation"], []).append(lead)
+    assert len(leads) == 4 and len(by_name["Sunrise School"]) == 2
+    assert sorted(x["intake"] for x in by_name["Sunrise School"]) == ["Duplicate", "Valid"]
+    assert by_name["Lotus Public School"][0]["suppressed"] is True  # an opted-out address is never drafted
+    pixel = by_name["Pixelforge Technologies"][0]
+    assert pixel["intake"] == "Invalid" and pixel["sector"] == "IT"
+    assert pixel["research"]["source"] == "Research Agent" and pixel["research"]["run_id"] == 7
+    assert [a.action for a in session.scalars(select(m.Activity).where(m.Activity.action == "lead.rejected"))] == []
 
 
 # ---- drafts -----------------------------------------------------------------------------------------------
@@ -198,34 +197,37 @@ def test_paced_queue_sends_one_at_a_time_with_a_gap_and_honours_pause(
     second = drafted(
         session, prospect_id="S-2", company_name="Lotus Public School", email="meena@lotustest.in"
     )
+    settings = real()
     for e in (first, second):
-        crm.approve(session, e.id, "tester", SETTINGS)
+        crm.approve(session, e.id, "tester", settings)
     session.commit()
     t0, mailer = utcnow(), RecordingMailer()
-    assert sending.send_next(engine, SETTINGS, mailer, t0, random.Random(1)) == 1
-    assert sending.send_next(engine, SETTINGS, mailer, t0 + timedelta(seconds=10)) == 0  # inside the gap
+    assert sending.send_next(engine, SETTINGS, mailer, t0, random.Random(1)) == 0  # sending off: nothing goes out
+    assert mailer.sent == []
+    assert sending.send_next(engine, settings, mailer, t0, random.Random(1)) == 1
+    assert sending.send_next(engine, settings, mailer, t0 + timedelta(seconds=10)) == 0  # inside the gap
     with Session(engine) as s:
         gap = (s.get_one(m.OutreachSettings, 1).next_send_at - t0).total_seconds()
         assert 30 <= gap <= 120
-        sending.set_paused(s, SETTINGS, True, "tester")
+        sending.set_paused(s, settings, True, "tester")
         s.commit()
-    assert sending.send_next(engine, SETTINGS, mailer, t0 + timedelta(seconds=200)) == 0  # paused
+    assert sending.send_next(engine, settings, mailer, t0 + timedelta(seconds=200)) == 0  # paused
     with Session(engine) as s:
-        sending.set_paused(s, SETTINGS, False, "tester")
+        sending.set_paused(s, settings, False, "tester")
         s.commit()
-    assert sending.send_next(engine, SETTINGS, mailer, t0 + timedelta(seconds=200)) == 1
+    assert sending.send_next(engine, settings, mailer, t0 + timedelta(seconds=200)) == 1
     assert (
-        sending.send_next(engine, replace(SETTINGS, daily_limit=2), mailer, t0 + timedelta(seconds=999)) == 0
+        sending.send_next(engine, replace(settings, daily_limit=2), mailer, t0 + timedelta(seconds=999)) == 0
     )
 
 
 def test_an_email_with_a_message_id_is_never_sent_again(engine: Engine, session: Session) -> None:
     email = drafted(session)
-    crm.approve(session, email.id, "tester", SETTINGS)
+    crm.approve(session, email.id, "tester", real())
     email.smtp_message_id, email.mode = "<already@sent>", "smtp"
     session.commit()
     mailer = RecordingMailer()
-    assert sending.send_one(engine, SETTINGS, mailer, email.id) == 0 and mailer.sent == []
+    assert sending.send_one(engine, real(), mailer, email.id) == 0 and mailer.sent == []
 
 
 def test_crm_email_gets_no_second_footer_and_a_tracked_link_when_configured(
@@ -251,16 +253,20 @@ def test_send_test_goes_only_to_the_test_address(
 ) -> None:
     email = drafted(session)
     r = client.post("/send/test", json={**CONFIRM, "email_id": email.id})
-    assert (
-        r.status_code == 200
-        and r.json()["to"] == SETTINGS.smtp_from_email
-        and r.json()["mode"] == "simulation"
-    )
+    # Sending is off: the test email is not sent either, and the answer says so instead of pretending.
+    assert r.status_code == 200 and r.json()["ok"] is False and r.json()["mode"] == "off"
+    assert r.json()["message"].startswith("Not connected: sending is off")
+    mailer = sending_on(client)
+    r = client.post("/send/test", json={**CONFIRM, "email_id": email.id})
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["to"] == SETTINGS.smtp_from_email
+    assert [o.to for o in mailer.sent] == [SETTINGS.smtp_from_email]  # only the test address, never the lead
     session.expire_all()
     assert session.get_one(m.Email, email.id).status == "pending_approval"  # the draft itself is untouched
 
 
 def test_pause_and_resume_endpoints(client: TestClient) -> None:
+    assert client.get("/send-queue").json()["settings"]["state"] == "sending is off: no email provider is connected"
+    sending_on(client)
     assert client.post("/send/pause", json=CONFIRM).json()["paused"] is True
     assert client.get("/send-queue").json()["settings"]["state"] == "paused"
     assert client.post("/send/resume", json=CONFIRM).json()["paused"] is False

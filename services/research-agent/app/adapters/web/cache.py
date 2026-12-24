@@ -22,6 +22,8 @@ def site_from_json(raw: str | bytes) -> Site:
         Page(
             url=p["url"], text=p["text"], emails=tuple(p["emails"]), phones=tuple(p["phones"]), title=p["title"],
             site_name=p["site_name"], finds=tuple(tuple(f) for f in p["finds"]), fetched_at=p.get("fetched_at", ""),
+            links=tuple(tuple(x) for x in p.get("links", ())), lang=p.get("lang", ""), published=p.get("published", ""),
+            entries=tuple(tuple(x) for x in p.get("entries", ())), declared=tuple(tuple(x) for x in p.get("declared", ())),
         )
         for p in data["pages"]
     )
@@ -50,5 +52,17 @@ class CachedFetcher:
             await self._redis.set(self._key(site.domain), site_to_json(site), ex=self._seconds)
         return site
 
+    async def read_site_fresh(self, url: str) -> Site:
+        """Straight from the website, never from the cache: the owner asked for today's details. The cache is then
+        updated, so the next search sees the same pages."""
+        site = await self._inner.read_site(url)
+        if self._seconds > 0 and self._redis is not None and site.pages:
+            await self._redis.set(self._key(site.domain), site_to_json(site), ex=self._seconds)
+        return site
+
     async def read_page(self, url: str) -> Page:
         return await self._inner.read_page(url)
+
+    @property
+    def user_agent(self) -> str:
+        return getattr(self._inner, "user_agent", "")

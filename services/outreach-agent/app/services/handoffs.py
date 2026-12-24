@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.adapters.handoff import HandoffClient
 from app.models import Qualification as Q
-from app.services.common import log, normalize_phone
+from app.services.common import approval_blockers, log, normalize_phone
 
 log_ = logging.getLogger(__name__)
 TARGETS = ("handoff", "whatsapp")
@@ -104,7 +104,8 @@ def queue(
             row.requested_by = requested_by[:64]
             _cancel_other(prospect, target)
         return row
-    blockers = whatsapp_blockers(prospect) if target == "whatsapp" else []
+    # A lead nobody has approved yet is not routed to anyone: not to the WhatsApp Agent, not to a salesperson.
+    blockers = approval_blockers(prospect) + (whatsapp_blockers(prospect) if target == "whatsapp" else [])
     if row is None:
         row = m.Handoff(prospect_id=prospect.id, target=target)
         session.add(row)
@@ -127,6 +128,38 @@ def queue(
         trigger=row.trigger,
         detail=row.detail,
     )
+    return row
+
+
+def phone_data(prospect: m.Prospect) -> dict[str, Any]:
+    """The number of a lead that has no email, as plain data for the WhatsApp Agent. Consent is "none": passing a number
+    on is not permission to message it, and the WhatsApp Agent sends nothing to a number without a yes."""
+    return {
+        "phone": prospect.phone, "name": prospect.company_name, "company": prospect.company_name,
+        "campaign": prospect.run_title or "Research Agent",
+        "context": prospect.research_summary or f"Phone-only lead from Research: {prospect.company_name}.",
+        "opted_in": False, "consent_status": "none", "data_only": True,
+        "sector": prospect.sector, "city": prospect.location, "website": prospect.website,
+        "research_run_id": prospect.research_run_id, "lead_source": prospect.lead_source,
+    }
+
+
+def queue_phone_data(session: Session, prospect: m.Prospect, actor: str) -> m.Handoff | None:
+    """A lead the Research Agent found with a phone and no email: its number is passed to the WhatsApp Agent as data, with
+    consent "none". Only once a person has approved it, only once, and never as a message: the number of a person who
+    has not said yes is stored there, not contacted. Returns None when there is nothing to pass."""
+    if prospect.email or normalize_phone(prospect.phone) is None or approval_blockers(prospect):
+        return None
+    if prospect.response_status in (m.ResponseStatus.UNSUBSCRIBED, m.ResponseStatus.NOT_INTERESTED, m.ResponseStatus.UPSET):
+        return None
+    row = session.scalar(select(m.Handoff).where(m.Handoff.prospect_id == prospect.id, m.Handoff.target == "whatsapp"))
+    if row is not None:
+        return row
+    row = m.Handoff(prospect_id=prospect.id, target="whatsapp", status="pending", summary=phone_data(prospect),
+                    detail="Number passed as data only: consent none, no WhatsApp message is created.")
+    session.add(row)
+    prospect.handoffs.append(row)
+    log(session, prospect, actor, "handoff.pending", target="whatsapp", data_only=True, consent_status="none")
     return row
 
 

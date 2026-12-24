@@ -1,35 +1,41 @@
+import { useState } from 'react'
 import type { useApproval } from './approval'
 
-/** The question, its two answers and what came of them. */
+/** The approval card in the chat: how many are ready, Approve and send, Not now, and what came of it. */
 export function ApprovalQuestion({ approval }: { approval: ReturnType<typeof useApproval> }) {
+  const [later, setLater] = useState(false)
   return (
     <>
-      {approval.done && <p role="status">{approval.done}</p>}
-      {approval.problems.map((problem) => (
-        <p key={problem} className="small tone-text-bad" role="alert">
-          {problem}
-        </p>
-      ))}
+      {approval.sending && <p role="status">Sending...</p>}
+      {!approval.sending && approval.done && <p role="status">{approval.done}</p>}
       {approval.error && (
         <p className="small tone-text-bad" role="alert">
           {approval.error.message}
         </p>
       )}
-      {approval.waiting.length > 0 && (
+      {approval.waiting > 0 && !approval.sending && !later && (
         <>
           <p>
-            <b>Do you approve these leads to be sent to the Outreach Agent?</b>
+            <b>Waiting for your approval: {approval.waiting} ready to send to the Outreach Agent.</b>
           </p>
           <p className="small mut">{approval.question}</p>
           <div className="approvebuttons">
             <button type="button" className="btn" disabled={approval.disabled} onClick={approval.approve}>
-              APPROVE
+              Approve and send
             </button>
-            <button type="button" className="ghost" disabled={approval.disabled} onClick={approval.reject}>
-              REJECT
+            <button
+              type="button"
+              className="ghost"
+              disabled={approval.busy}
+              onClick={() => {
+                approval.notNow()
+                setLater(true)
+              }}
+            >
+              Not now
             </button>
           </div>
-          {approval.busy && <p className="small mut">Working…</p>}
+          <p className="small mut">You can also type: approve all verified · approve 1, 3 · reject 2 · show ready</p>
         </>
       )}
     </>

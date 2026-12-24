@@ -7,7 +7,7 @@ from app import models as m
 from app.services import drafting, emails, handoffs, intake, responses, sending
 from app.services.common import Conflict, NotEligible, is_unsubscribed
 from cargoflow_shared.db import utcnow
-from conftest import SETTINGS, FakeKit, RecordingMailer, add_prospect, drafted, handoff_returning, sent
+from conftest import SETTINGS, FakeKit, RecordingMailer, add_prospect, drafted, handoff_returning, real, sent
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -173,10 +173,11 @@ def test_unsubscribe_is_enforced_everywhere(engine: Engine, session: Session) ->
 
     # A new record with the same address, from another research run, is blocked as well.
     again = add_prospect(
-        session, prospect_id="T-new", company_name="Lotus Again", website="https://again.example"
+        session, prospect_id="T-new", company_name="Lotus Again", website="https://again.example",
+        email="asha@lotustest.co.in"
     )
     assert again.intake_status == "duplicate"
-    fresh = add_prospect(session, prospect_id="T-x", company_name="Other", email="ASHA@lotustest.example ")
+    fresh = add_prospect(session, prospect_id="T-x", company_name="Other", email="ASHA@lotustest.co.in ")
     with pytest.raises(NotEligible):
         emails.add_draft(session, fresh, drafting.Written(drafting.DraftEmail(subject="s", body="b"), "t"))
 
@@ -196,15 +197,15 @@ def test_unsubscribe_cancels_an_approved_email_before_it_goes(engine: Engine, se
 
 
 def test_send_time_check_catches_an_unsubscribe_after_approval(engine: Engine, session: Session) -> None:
-    email = drafted(session)
-    emails.approve(session, email.id, "t", SETTINGS)
+    email = drafted(session, email="asha@lotustest.co.in")
+    emails.approve(session, email.id, "t", real())
     session.commit()
     from app.services.common import email_hash
 
     session.add(m.Unsubscribe(hash=email_hash(email.prospect.email), source="manual"))
     session.commit()
     mailer = RecordingMailer()
-    assert sending.send_one(engine, SETTINGS, mailer, email.id) == 0 and mailer.sent == []
+    assert sending.send_one(engine, real(), mailer, email.id) == 0 and mailer.sent == []
     session.expire_all()
     assert session.get_one(m.Email, email.id).status == "cancelled"
 

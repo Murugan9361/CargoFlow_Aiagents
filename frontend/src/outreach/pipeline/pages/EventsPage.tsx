@@ -5,7 +5,7 @@ import { liveApi } from '../live'
 import { CLASS_TONE, EVENT_TONE, classify, counts, dash, findLead, type EventClass } from '../model'
 import { ActionNote, Chip, LiveButton, PageIntro, Select } from '../ui'
 
-const CLASSES: readonly EventClass[] = ['No reply yet', 'Bounce', 'Reply/Click/Demo', 'Logged']
+const CLASSES: readonly EventClass[] = ['No reply yet', 'Bounce', 'Reply/Click/Demo', 'Logged', 'Refused']
 
 export function EventsPage() {
   const data = useData()
@@ -83,19 +83,19 @@ export function EventsPage() {
           {rows.length} of {data.events.length} events. Auto-replies count as no reply.
         </p>
         {data.events.length === 0 ? (
-          <Empty>No events yet. They start when the first approved email is sent.</Empty>
+          <Empty>No events yet. They start when the first lead arrives from the Research Agent.</Empty>
         ) : rows.length === 0 ? (
           <Empty>No event has this classification.</Empty>
         ) : (
           <ol className="os-timeline os-events">
             {rows.map((e, i) => {
-              const l = findLead(data, e.leadId)
+              const l = e.leadId === null ? undefined : findLead(data, e.leadId)
               const k = classify(data, e)
               return (
                 <li key={`${e.leadId}-${e.type}-${e.sortKey}-${i}`}>
                   <span className="small mut">{e.time}</span>
                   <span>
-                    <b>{dash(l?.name ?? l?.organisation)}</b>{' '}
+                    <b>{e.leadId === null ? 'Research hand-off' : dash(l?.name ?? l?.organisation)}</b>{' '}
                     <span className="small mut">{l?.organisation}</span>
                     <span className="stamp">{e.detail}</span>
                   </span>

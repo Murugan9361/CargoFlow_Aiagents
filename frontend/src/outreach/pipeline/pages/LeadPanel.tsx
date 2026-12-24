@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { ErrorState, Loading } from '../../../components/States'
 import { useAction, useOutreach } from '../DataContext'
 import { leadApi, liveApi, when, type Classification, type LeadDetail } from '../live'
-import { CUSTOMER_TONE, STAGE_LABEL, STAGE_TONE, dash } from '../model'
+import { CUSTOMER_TONE, STAGE_LABEL, STAGE_TONE, dash, heldBack, leadStatus, notApprovedWhy } from '../model'
 import { ActionNote, Chip, ConfirmButton, Facts, LiveButton } from '../ui'
 
 const CLASSES: { value: Classification; label: string }[] = [
@@ -45,15 +45,20 @@ export function LeadPanel({ id }: { id: number }) {
 }
 
 function Header({ d }: { d: LeadDetail }) {
-  const { actor } = useOutreach()
+  const { actor, data } = useOutreach()
   const action = useAction()
   const [note, setNote] = useState('')
   const [evidence, setEvidence] = useState('')
   const initial = d.emails.find((e) => e.kind === 'initial')
+  // A lead nobody has approved is not drafted, handed off or sent to WhatsApp; the buttons say why they are off.
+  const row = data?.leads.find((l) => l.id === d.id)
+  const held = heldBack(row)
+  const why = held ? notApprovedWhy(row) : undefined
+  const status = row && held ? leadStatus(row) : { label: STAGE_LABEL[d.stage], tone: STAGE_TONE[d.stage] }
   return (
     <section className="stack">
       <div className="pills">
-        <Chip tone={STAGE_TONE[d.stage]}>{STAGE_LABEL[d.stage]}</Chip>
+        <Chip tone={status.tone}>{status.label}</Chip>
         {d.customer && <Chip tone={CUSTOMER_TONE[d.customer]}>{d.customer}</Chip>}
         {d.upset && <Chip tone="red">Upset: handed over</Chip>}
         {d.suppressed && <Chip tone="red">Suppressed</Chip>}
@@ -67,7 +72,8 @@ function Header({ d }: { d: LeadDetail }) {
           title="Draft this lead's email?"
           detail="One plain-text email, which then waits in its sector batch for approval. Nothing is sent."
           busy={action.busy}
-          disabled={!!initial || d.blockers.length > 0}
+          hint={why}
+          disabled={held || !!initial || d.blockers.length > 0}
           onConfirm={() =>
             void action.run(
               () => leadApi.draft(d.id, actor),
@@ -81,7 +87,8 @@ function Header({ d }: { d: LeadDetail }) {
           title="Hand this lead to the Handoff Agent?"
           detail="A one-page brief, a salesperson assigned, and a call within 15 minutes in business hours."
           busy={action.busy}
-          disabled={d.stage === 'handoff'}
+          hint={why}
+          disabled={held || d.stage === 'handoff'}
           onConfirm={() =>
             void action.run(
               () => liveApi.route([d.id], 'handoff', actor),
@@ -95,7 +102,8 @@ function Header({ d }: { d: LeadDetail }) {
           title="Route this lead to the WhatsApp Agent?"
           detail="Only with a number and WhatsApp consent; otherwise the lead stays Email only."
           busy={action.busy}
-          disabled={d.stage === 'whatsapp' || d.suppressed}
+          hint={why}
+          disabled={held || d.stage === 'whatsapp' || d.suppressed}
           onConfirm={() =>
             void action.run(
               () => liveApi.route([d.id], 'whatsapp', actor),
@@ -160,6 +168,7 @@ function Header({ d }: { d: LeadDetail }) {
           </ConfirmButton>
         )}
       </div>
+      {why && <p className="small mut">{why}</p>}
       {d.blockers.length > 0 && <p className="small mut">Not eligible for email: {d.blockers.join('; ')}.</p>}
     </section>
   )
@@ -189,6 +198,7 @@ function Details({ d }: { d: LeadDetail }) {
       <h4>Research Agent details</h4>
       <Facts
         rows={[
+          { label: 'Came from', value: dash(d.origin_line) },
           { label: 'Research summary', value: dash(d.research_summary) },
           { label: 'Description', value: dash(d.description) },
           { label: 'Research company id', value: dash(d.research_company_id) },

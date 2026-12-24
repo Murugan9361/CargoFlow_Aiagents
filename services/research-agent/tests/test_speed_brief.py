@@ -272,9 +272,10 @@ def test_structured_data_contacts_are_used() -> None:
     assert e and e[0].method == "structured data"
 
 
-def test_a_role_address_ranks_above_a_personal_one() -> None:
+def test_a_role_address_is_kept_and_a_named_persons_mailbox_is_not() -> None:
+    # Organisation-level contacts only: a named person's mailbox is personal data and is not collected at all.
     e, _ = hits("", emails=["ravi.kumar@aaa.in", "admissions@aaa.in"])
-    assert e[0].value == "admissions@aaa.in" and e[1].evidence()["kind"] == "personal"
+    assert [h.value for h in e] == ["admissions@aaa.in"] and e[0].evidence()["kind"] == "role"
 
 
 def test_an_address_is_never_guessed() -> None:
@@ -307,7 +308,7 @@ async def test_verification_runs_in_parallel_but_no_more_than_the_worker_limit(g
     assert 1 < peak <= web_settings().web.verify_workers
 
 
-# ---- the lead, auto-approve, secrets ----------------------------------------------------------------------
+# ---- the lead, secrets ----------------------------------------------------------------------
 
 
 def test_an_unverified_row_cannot_be_approved_and_a_verified_one_sends_exactly_one_event(rig) -> None:  # noqa: F811
@@ -334,23 +335,6 @@ def test_the_lead_carries_every_contact_with_its_evidence(rig) -> None:  # noqa:
     payload = published(client, redis)[0]["payload"]
     assert payload["emails"][0]["value"] == "info@example.in" and payload["emails"][0]["evidence"]["method"] == "mailto"
     assert payload["emails"][0]["kind"] == "role"
-
-
-def test_auto_approve_is_off_by_default_and_switching_it_on_is_audited(rig) -> None:  # noqa: F811
-    from app.kit import kit  # noqa: F401
-    from app.main import app
-
-    client, _, redis = rig
-    app.state.runner._redis = redis
-    assert client.get("/settings").json()["auto_approve_verified"] is False
-    assert client.put("/settings", json={"enabled": True, "auto_approve_verified": True}).status_code == 200
-    assert client.get("/settings").json()["auto_approve_verified"] is True
-
-    async def audit():
-        return [f for _, f in await redis.xrange(f"{app.state.runner.prefix}:audit:research-agent")]
-
-    entries = client.portal.call(audit)
-    assert any(e.get(b"action") == b"auto_approve_switched" and e.get(b"enabled") == b"True" for e in entries)
 
 
 def test_the_blocked_list_is_configuration_not_code() -> None:

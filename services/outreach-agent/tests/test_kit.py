@@ -1,4 +1,4 @@
-"""Agent kit wiring for the outreach-agent: its own tables, mock chat, and Tamil text in MySQL."""
+"""Agent kit wiring for the outreach-agent: its own tables, a chat that needs a key (no mock mode), and Tamil text in MySQL."""
 
 import os
 
@@ -40,17 +40,20 @@ def test_kit_tables_are_part_of_this_services_own_metadata() -> None:
     assert KIT_TABLES <= set(Base.metadata.tables)
 
 
-def test_chat_runs_in_mock_mode_and_keeps_tamil(client: TestClient) -> None:
+def test_chat_without_a_key_says_so_and_makes_nothing_up(client: TestClient) -> None:
     sid = client.post("/chat/sessions", json={"title": "test", "lead_id": "L1"}).json()["id"]
     body = client.post(f"/chat/sessions/{sid}/messages", json={"content": TAMIL}).text
-    assert "event: started" in body and '"mock": true' in body and "event: done" in body
+    assert "event: error" in body and "No API key is set for the Outreach Agent" in body
+    assert '"mock"' not in body and "event: token" not in body  # no fake answer, no demo mode
     messages = client.get(f"/chat/sessions/{sid}").json()["messages"]
-    assert [m["role"] for m in messages] == ["user", "assistant"] and messages[0]["content"] == TAMIL
+    assert not [m for m in messages if m["role"] == "assistant"]  # nothing is made up in its place
 
 
-def test_settings_say_mock_mode_until_a_key_is_entered(client: TestClient) -> None:
+def test_settings_say_no_key_until_one_is_entered(client: TestClient) -> None:
     s = client.get("/agent/settings").json()
-    assert s["agent"] == "outreach" and s["llm_mode"] == "mock" and s["use_shared_key"] is False
+    assert s["agent"] == "outreach" and s["llm_mode"] == "no_key" and s["use_shared_key"] is False
+    assert s["provider"] == "openrouter" and list(s["providers"]) == ["openrouter"]
+    assert s["llm_mode_note"].startswith("No API key is set for the Outreach Agent")
 
 
 def test_existing_routes_still_work(client: TestClient) -> None:

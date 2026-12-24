@@ -9,6 +9,9 @@ import { ChatPanel } from '../chat/ChatPanel'
 import { ErrorBoundary } from './ErrorBoundary'
 import { istDate, istGreeting } from '../lib/time'
 
+/** The buttons Outreach's chat offers before its first answer; after that the agent sets them from what has arrived. */
+const OUTREACH_STARTERS = ['Collect the data from research', 'Show events']
+
 /** The menu in named groups: each group heading says what the links under it are for. */
 const NAV_GROUPS = [
   { name: 'Overview', items: [{ to: '/', icon: '▦', label: 'Dashboard' }] },
@@ -190,7 +193,12 @@ export function AppShell() {
       </main>
       {chatWith && !ownChat && (
         <ErrorBoundary label="The chat" resetKey={chatWith}>
-          <ChatPanel key={chatWith} agent={chatWith} />
+          <ChatPanel
+            key={chatWith}
+            agent={chatWith}
+            noDemo={chatWith === 'outreach'}
+            followUpButtons={chatWith === 'outreach' ? OUTREACH_STARTERS : undefined}
+          />
         </ErrorBoundary>
       )}
     </div>

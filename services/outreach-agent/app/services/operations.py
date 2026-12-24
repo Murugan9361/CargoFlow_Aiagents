@@ -4,7 +4,7 @@ same audit entries. Each function commits its own work and returns plain data fo
 """
 
 import asyncio
-from datetime import date, timedelta
+import logging
 from typing import Any
 
 from cargoflow_shared.db import utcnow
@@ -15,9 +15,8 @@ from app import models as m
 from app import schemas as s
 from app.adapters import NotSent, OutgoingEmail, Rejected, Uncertain
 from app.adapters.imap import MailboxError
-from app.adapters.research import CompanyNotFound
 from app.models import EmailStatus as E
-from app.services import crm, emails, handoffs, inbox, intake, pipeline, responses, sending
+from app.services import crm, emails, handoffs, inbox, intake, origin, pipeline, responses, sending, submissions
 from app.services.common import (
     Conflict,
     NotEligible,
@@ -31,124 +30,47 @@ from app.services.common import (
 )
 from app.services.runner import Runner
 
+log_ = logging.getLogger(__name__)
 WAITING = (E.DRAFT, E.PENDING_APPROVAL)
-# The gateway gives a request 15 seconds. After this long the import answers and carries on in the background.
-IMPORT_WAIT_SECONDS = 6.0
-IMPORT_BATCH = 5
-NOT_APPROVED = "Not approved on the Research page yet"
 TARGETS = {"handoff": "Handoff Agent", "whatsapp": "WhatsApp Agent"}
 
 
 # ---- leads --------------------------------------------------------------------------------------------
 
 
-async def _intake(
-    runner: Runner, rows: list[tuple[Any, intake.ProspectIn, dict[str, Any] | None]], actor: str
-) -> list[dict[str, Any]]:
-    """Stores each row (no draft yet: the Drafts tab writes them) and reports what the intake check found."""
-    out = []
-    for ref, data, raw in rows:
-        prospect_id, created = await runner.receive(data, raw=raw, actor=actor, draft=False)
-        with Session(runner.engine) as session:
-            p = session.get_one(m.Prospect, prospect_id)
-            check, note = pipeline.intake_check(p, pipeline._suppressed_since(session))
-            out.append(
-                {
-                    "ref": ref,
-                    "lead_id": p.id,
-                    "organisation": p.company_name,
-                    "created": created,
-                    "intake": check,
-                    "reason": note if created else "Already imported",
-                }
-            )
-    return out
-
-
-def _summary(results: list[dict[str, Any]], invalid: list[dict[str, Any]]) -> dict[str, Any]:
-    new = [r for r in results if r["created"]]
+def research_inbox(session: Session, runner: Runner) -> dict[str, Any]:
+    """What has arrived from the Research Agent, from real records only: leads by Research run, what is awaiting a
+    person's approval, what was refused and why, and when the last event came."""
+    leads = list(session.scalars(select(m.Prospect).order_by(m.Prospect.id)))
+    genuine = [p for p in leads if origin.is_genuine(p.research_origin)]
+    by_run: dict[int, int] = {}
+    waiting: dict[int, int] = {}
+    titles: dict[int, str] = {}
+    for p in genuine:
+        run = int(p.research_origin["run_id"])  # type: ignore[index]
+        by_run[run] = by_run.get(run, 0) + 1
+        if p.approval_status == m.ApprovalStatus.PENDING:
+            waiting[run] = waiting.get(run, 0) + 1
+        if p.run_title:
+            titles.setdefault(run, p.run_title)
+    # A submission waiting for a person is "awaiting approval", never "waiting for a draft".
+    undrafted = [p for p in genuine if not p.emails and p.intake_status == m.IntakeStatus.VALID
+                 and p.approval_status == m.ApprovalStatus.APPROVED]  # fmt: skip
+    refused = list(
+        session.scalars(select(m.Activity).where(m.Activity.action == "lead.rejected").order_by(m.Activity.id.desc()).limit(5))
+    )
+    last = max((p.created_at for p in genuine), default=None)
     return {
-        "imported": len(new),
-        "already_known": len(results) - len(new),
-        "valid": sum(r["intake"] == "Valid" for r in new),
-        "duplicates": sum(r["intake"] == "Duplicate" for r in new),
-        "opted_out": sum(r["intake"] == "Opted-out" for r in new),
-        "invalid": invalid
-        + [
-            {"row": r["ref"], "organisation": r["organisation"], "reason": r["reason"]}
-            for r in new
-            if r["intake"] == "Invalid"
-        ],
-        "lead_ids": [r["lead_id"] for r in new],
+        "receiving": bool(runner.settings.redis_url),
+        "last_event_at": last.isoformat() + "Z" if last else None,
+        "leads": len(genuine),
+        "by_run": [{"run_id": r, "leads": n, "awaiting": waiting.get(r, 0)} for r, n in sorted(by_run.items(), reverse=True)],
+        "awaiting_approval": sum(waiting.values()),
+        "submissions": [{"run_id": r, "leads": by_run[r], "awaiting": n, "title": titles.get(r) or f"Research run {r}"}
+                        for r, n in sorted(waiting.items(), reverse=True)],  # fmt: skip
+        "undrafted": len(undrafted),
+        "refused": [{"reason": (a.detail or {}).get("reason"), "at": a.created_at.isoformat() + "Z"} for a in refused],
     }
-
-
-async def import_research(runner: Runner, actor: str, limit: int = 1000, days: int = 90) -> dict[str, Any]:
-    """Imports up to `limit` research companies Outreach does not have yet. Returns the result, or if it takes
-    longer than a web request may, what is done so far with `more` true. One import runs at a time: asking
-    again while it runs reports on the same one."""
-    if runner.import_task is None or runner.import_task.done():
-        runner.import_progress = _summary([], []) | {"more": True}
-        runner.import_task = asyncio.create_task(_import_research(runner, actor, limit, days))
-    task = runner.import_task
-    await asyncio.wait({task}, timeout=IMPORT_WAIT_SECONDS)
-    return task.result() if task.done() else runner.import_progress
-
-
-async def _import_research(runner: Runner, actor: str, limit: int, days: int) -> dict[str, Any]:
-
-    def stored() -> set[int]:
-        with Session(runner.engine) as session:
-            ids = select(m.Prospect.research_company_id).where(m.Prospect.research_company_id.is_not(None))
-            return set(session.scalars(ids))
-
-    known = await asyncio.to_thread(stored)
-    try:
-        recent, waiting, skipped = await runner.research.new_results(known, limit, date.today() - timedelta(days=days))
-    except Exception as exc:  # noqa: BLE001 - the page shows the reason
-        raise Conflict(f"The Research Agent could not be reached ({type(exc).__name__})") from None
-    invalid = [
-        {"row": f"research #{w['id']}", "organisation": w.get("company"), "reason": NOT_APPROVED} for w in waiting
-    ]
-
-    async def read(item: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any] | None, str]:
-        ref = f"research #{item['id']}"
-        try:
-            company = await runner.research.company(int(item["id"]))
-        except CompanyNotFound:
-            return ref, item, None, "Not in the Research Agent any more"
-        except Exception as exc:  # noqa: BLE001
-            return ref, item, None, f"Could not be read ({type(exc).__name__})"
-        return ref, item, company, NOT_APPROVED if intake.awaiting_approval(company) else ""
-
-    results: list[dict[str, Any]] = []
-    for start in range(0, len(recent), IMPORT_BATCH):
-        batch = recent[start : start + IMPORT_BATCH]
-        rows = []
-        for ref, item, company, problem in await asyncio.gather(*(read(i) for i in batch)):
-            if company is None or problem:
-                invalid.append({"row": ref, "organisation": item.get("company"), "reason": problem})
-                continue
-            rows.append((ref, intake.from_research_company(company), company))
-        results += await _intake(runner, rows, actor)
-        runner.import_progress = _summary(results, invalid) | {"more": True}
-    summary = _summary(results, invalid) | {"more": False}
-    summary["already_known"] += skipped
-    with Session(runner.engine) as session:
-        log(session, None, actor, "leads.imported", source="research_agent", found=len(recent),
-            imported=summary["imported"], invalid=len(summary["invalid"]))  # fmt: skip
-        session.commit()
-    return summary
-
-
-async def upload_csv(runner: Runner, actor: str, csv: str, filename: str | None) -> dict[str, Any]:
-    good, bad = pipeline.parse_csv(csv)
-    summary = _summary(await _intake(runner, [(n, data, None) for n, data in good], actor), bad)
-    with Session(runner.engine) as session:
-        log(session, None, actor, "leads.imported", source="csv", filename=filename, rows=len(good) + len(bad),
-            imported=summary["imported"], invalid=len(summary["invalid"]))  # fmt: skip
-        session.commit()
-    return summary
 
 
 def lead_detail(session: Session, lead_id: int) -> s.LeadDetail:
@@ -171,6 +93,10 @@ def lead_detail(session: Session, lead_id: int) -> s.LeadDetail:
     detail.blockers = contact_blockers(session, p)
     detail.reengagement_blockers = contact_blockers(session, p, for_reengagement=True)
     detail.stage, detail.customer, detail.upset = pipeline.stage(p), pipeline.customer(p), pipeline.upset(p)
+    detail.origin_line = origin.line(p.research_origin)
+    if (detail.origin_line and p.approval_status == m.ApprovalStatus.APPROVED and p.approved_by and p.approved_at
+            and not (p.research_origin or {}).get("approved_by")):  # a submission, approved here by a person
+        detail.origin_line += f"; approved in Outreach by {p.approved_by} on {p.approved_at.day} {p.approved_at:%b}"
     detail.suppressed = bool(p.email) and email_hash(p.email) in pipeline._suppressed_since(session)
     return detail
 
@@ -249,12 +175,50 @@ def record_email_event(session: Session, actor: str, email_id: int, kind: str, s
     return email.prospect_id
 
 
+# ---- submissions --------------------------------------------------------------------------------------
+
+
+async def approve_submission(runner: Runner, run_id: int, approver: str, lead_ids: list[int] | None,
+                             via: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """A signed-in person approves the pending leads of a Research run. The approval is recorded first (who, when,
+    one activity per lead, one audit entry); then drafting starts for exactly the leads approved and nothing else.
+    A running draft job never fails the approval: the leads are queued behind it, and the scheduler's
+    process_pending is the safety net. Emails are still only sent after a person approves each draft."""
+    result = await asyncio.to_thread(submissions.approve, runner, run_id, approver, lead_ids, via)
+    if result["approved"]:
+        try:
+            start_drafts(runner, approver[:64], result["approved"], queue=True)
+        except Exception:  # noqa: BLE001 - the approval stands; process_pending drafts these leads on the next tick
+            log_.exception("drafting could not start after an approval", extra={"run_id": run_id})
+
+    def progress() -> tuple[str, dict[str, Any]]:
+        with Session(runner.engine) as session:
+            return submissions.progress(session, runner, run_id)
+
+    state, drafting = await asyncio.to_thread(progress)
+    return {**result, "drafting": drafting, "state": state}
+
+
+async def reject_submission(runner: Runner, run_id: int, rejector: str, lead_ids: list[int] | None,
+                            reason: str | None, via: str | None = None) -> dict[str, Any]:  # fmt: skip
+    """A signed-in person rejects the pending leads of a Research run. They are never drafted."""
+    result = await asyncio.to_thread(submissions.reject, runner, run_id, rejector, lead_ids, reason, via)
+
+    def progress() -> str:
+        with Session(runner.engine) as session:
+            return submissions.progress(session, runner, run_id)[0]
+
+    return {**result, "state": await asyncio.to_thread(progress)}
+
+
 # ---- drafts -------------------------------------------------------------------------------------------
 
 
-def start_drafts(runner: Runner, actor: str, lead_ids: list[int] | None) -> dict[str, Any]:
-    """Starts writing one email per eligible lead (the model, or the template without a key). Poll draft_job."""
-    return runner.start_draft_all(lead_ids, actor)
+def start_drafts(runner: Runner, actor: str, lead_ids: list[int] | None, queue: bool = False) -> dict[str, Any]:
+    """Starts writing one email per eligible lead (the model, or the template without a key). Poll draft_job.
+    Only leads a person approved are written for. With `queue`, a running job is not an error: the leads are drafted
+    right after it."""
+    return runner.start_draft_all(lead_ids, actor, queue=queue)
 
 
 async def draft_one(runner: Runner, actor: str, lead_id: int) -> None:
@@ -366,9 +330,8 @@ async def send_test(runner: Runner, actor: str, email_id: int | None) -> dict[st
                              key=f"test-{utcnow().timestamp()}", reply_to=settings.reply_to)  # fmt: skip
     try:
         delivery = await asyncio.to_thread(runner.mailer.send, outgoing)
-        simulated = settings.sending_mode == "simulation"
         result = {"ok": True, "to": to, "mode": settings.sending_mode, "message_id": delivery.message_id,
-                  "message": "Simulated: nothing was sent" if simulated else f"Sent to {to}"}  # fmt: skip
+                  "message": f"Sent to {to}"}  # fmt: skip
     except (NotSent, Rejected, Uncertain) as exc:
         result = {"ok": False, "to": to, "mode": settings.sending_mode, "message_id": None, "message": str(exc)}
     with Session(runner.engine) as session:

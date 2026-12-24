@@ -1,80 +1,35 @@
-"""Decides what may be saved about a company, by checking it against the company's own website.
+"""What may be saved about an organisation, and the evidence kept for every value.
 
-Nothing here trusts the model. A name, address or business type it reports counts only if the
-text is really on the site, and emails and phone numbers are read from the pages by this code.
+Nothing here trusts a model or a search result. A name, address or kind of organisation counts only if the text
+is really on a page that was fetched in this run, and every value carries the page it was read from, when, the
+exact words, whether that page is a primary or a secondary source, and how the value was read.
 """
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from app import cities
-from app.adapters.web.extract import Claim
+from app import geo, sources
 from app.adapters.web.fetch import Page, Site
 from app.services import contacts
-from app.services.fit import is_business_email
 
 ENRICHED = "Enriched"
 NEEDS_REVIEW = "Needs review"
 
 VERIFIED, UNVERIFIED, NOT_FOUND = "verified", "unverified", "not_found"
 
-# Directories, marketplaces and social sites list companies. They are never a company's own website.
-NOT_COMPANY_SITES = frozenset({
-    "indiamart.com", "justdial.com", "tradeindia.com", "sulekha.com", "exportersindia.com", "zaubacorp.com",
-    "tofler.in", "thecompanycheck.com", "instafinancials.com", "indiafilings.com", "yellowpages.in", "asklaila.com",
-    "linkedin.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "pinterest.com",
-    "wikipedia.org", "quora.com", "reddit.com", "medium.com", "blogspot.com", "wordpress.com",
-    "naukri.com", "indeed.com", "glassdoor.com", "glassdoor.co.in", "ambitionbox.com", "shine.com",
-    "google.com", "google.co.in", "bing.com", "goodfirms.co", "clutch.co", "volza.com", "seair.co.in",
-    "dnb.com", "apollo.io", "zoominfo.com", "rocketreach.co", "lusha.com", "crunchbase.com",
-    # Listing sites for colleges, hospitals, hotels and restaurants.
-    "collegedunia.com", "shiksha.com", "careers360.com", "collegedekho.com", "getmyuni.com", "practo.com",
-    "lybrate.com", "credihealth.com", "booking.com", "tripadvisor.com", "tripadvisor.in", "makemytrip.com",
-    "goibibo.com", "agoda.com", "zomato.com", "swiggy.com",
-    "collegesearch.in", "targetstudy.com", "collegebatch.com", "edudwar.com", "indiacom.com", "grotal.com",
-    "magicbricks.com", "99acres.com", "housing.com", "trivago.in", "trivago.com", "mouthshut.com", "yelp.com",
-    "kompass.com", "themanifest.com", "designrush.com", "mapsofindia.com", "indiatimes.com", "britannica.com",
-    "merriam-webster.com", "cambridge.org", "wikidata.org", "indiacollegeshub.com", "cghshospitals.com",
-    "pmjayhospitals.com", "builtinchennai.in", "tamilagam.in",
-    "logisticscompaniesdirectory.com", "cargolinked.com", "fundoodata.com", "easyleadz.com", "signalhire.com",
-    "tradekey.com", "alibaba.com", "made-in-china.com", "ensun.io", "nicelocal.in", "threebestrated.in",
-    "sitejabber.com", "f6s.com", "urbanpro.com",
-})
-BLOCKED_SUFFIXES = (".gov.in", ".nic.in", ".gov", ".edu", ".ac.in")
-
-# The only kinds of company a real search may save.
-TARGET_TYPES = frozenset({"Forwarder", "CHA", "NVOCC", "3PL"})
-
-TYPE_WORDS = {
-    "Forwarder": ("freight forward", "forwarding", "forwarder"),
-    "CHA": ("cha", "custom house agent", "customs house agent", "customs broker", "customs clearance", "custom clearance", "clearing agent"),
-    "NVOCC": ("nvocc", "non vessel operating"),
-    "3PL": ("3pl", "third party logistics", "warehousing", "contract logistics"),
-    "Courier": ("courier",),
-}
-LOGISTICS_WORDS = (
-    "freight", "logistics", "cargo", "forwarding", "forwarder", "customs", "nvocc", "3pl",
-    "warehousing", "courier", "shipping", "clearing", "transport",
-)
 PARKED_PHRASES = (
     "domain is for sale", "domain for sale", "buy this domain", "this domain is parked", "domain parking",
     "this domain may be for sale", "website coming soon", "account suspended", "default web page",
 )
-# A name made only of these words identifies nobody.
+# Words of a company's legal form or of a page heading: a name made only of these identifies nobody.
 GENERIC_NAME_WORDS = frozenset({
-    "logistics", "logistic", "freight", "cargo", "shipping", "services", "service", "forwarders", "forwarder",
-    "forwarding", "transport", "courier", "couriers", "clearing", "agency", "agents", "agent", "india", "indian",
-    "international", "global", "company", "co", "pvt", "private", "ltd", "limited", "llp", "inc", "group",
-    "solutions", "and", "the", "best", "top", "home", "welcome", "lines", "line", "express", "customs",
+    "services", "service", "agency", "agents", "agent", "international", "global", "company", "co", "pvt", "private",
+    "ltd", "limited", "llp", "inc", "group", "solutions", "and", "the", "best", "top", "home", "welcome", "official",
+    "website", "site", "page", "gmbh", "ag", "sa", "srl", "bv", "plc", "llc", "corp", "corporation",
 })
-_LEGAL_ENDINGS = {"pvt", "private", "ltd", "limited", "llp", "inc", "p", "opc"}
-ROLE_MAILBOXES = ("info", "contact", "sales", "enquiry", "enquiries", "inquiry", "office", "admin", "support", "hello", "ops", "operations")
-
-_EMAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}")
-# Only numbers written as phone numbers (+91 or a leading 0), so PIN codes and GST numbers are not picked up.
-_PHONE = re.compile(r"(?<![\w+])(?:\+\s?91|0)[\s().-]*(?:\d[\s().-]*){9}\d(?!\d)")
+_LEGAL_ENDINGS = {"pvt", "private", "ltd", "limited", "llp", "inc", "p", "opc", "gmbh", "ag", "sa", "srl", "bv", "plc", "llc"}
 
 
 def words(value: str) -> str:
@@ -91,47 +46,44 @@ def _page_with(site: Site, phrase: str) -> Page | None:
     return next((p for p in site.pages if _contains(p.text, phrase)), None)
 
 
-# Web addresses only a government body or a recognised Indian institution can register.
-OFFICIAL_SUFFIXES = (".gov.in", ".nic.in", ".ac.in", ".edu.in", ".res.in")
-
-
 def is_company_domain(domain: str | None, *, any_organisation: bool = False) -> bool:
-    """With any_organisation, college and government domains count too: they can be leads themselves."""
-    if not domain or "." not in domain or (not any_organisation and domain.endswith(BLOCKED_SUFFIXES)):
+    """Could this web address be a company's own? Anything but a site that is never read or a known listing site
+    (app/sources.py). With `any_organisation`, government and education addresses count too: a search for
+    organisations of any kind can have them as leads."""
+    if not sources.is_own_site_candidate(domain):
         return False
-    return not any(domain == d or domain.endswith("." + d) for d in NOT_COMPANY_SITES)
+    return any_organisation or not geo.is_public_body(domain)
 
 
-def precheck(site: Site) -> str | None:
-    """A reason to reject the site before any money is spent on the model, or None."""
-    text = words(" ".join(p.text for p in site.pages))
-    if len(text) < 200:
-        return "too little content"
-    if any(words(phrase) in text for phrase in PARKED_PHRASES):
-        return "parked or placeholder website"
-    if not any(w in text for w in LOGISTICS_WORDS):
-        return "nothing about logistics on the website"
-    return None
-
-
-def _name_on_site(site: Site, name: str | None) -> tuple[str, Page] | None:
-    if not name:
+def snippet_of(text: str, value: str | None, size: int = 240) -> str | None:
+    """The line of a page that holds a value: the exact words shown as its evidence."""
+    if not value:
         return None
-    tokens = words(name).split()
-    while tokens and tokens[-1] in _LEGAL_ENDINGS:
-        tokens.pop()
-    if not any(t not in GENERIC_NAME_WORDS and len(t) >= 2 for t in tokens):
+    needle = words(value)
+    if not needle:
         return None
-    page = _page_with(site, " ".join(tokens))
-    return (" ".join(name.split())[:255], page) if page else None
+    for line in text.split("\n"):
+        if f" {needle} " in f" {words(line)} ":
+            return " ".join(line.split())[:size]
+    return " ".join(value.split())[:size]
 
 
-def _emails(site: Site) -> list[tuple[str, str]]:
-    return [(h.value, h.source_url) for h in contacts.collect(site)[0]]
+def proof(value: str | None, source_url: str | None, *, verified: bool = True, fetched_at: str | None = None,
+          snippet: str | None = None, method: str | None = None, source_type: str | None = None,
+          own_domain: str | None = None, **extra: Any) -> dict[str, Any]:
+    """One value with its evidence, or the plain statement that it was not found."""
+    if not value:
+        return {"status": NOT_FOUND, "value": None, "source_url": None, "note": sources.NOT_FOUND}
+    from app.adapters.web.fetch import domain_of
 
-
-def _phones(site: Site) -> list[tuple[str, str]]:
-    return [(h.value, h.source_url) for h in contacts.collect(site)[1]]
+    kind = source_type or sources.kind_of(domain_of(source_url or "") or "", own_domain)
+    out = {
+        "status": VERIFIED if verified and kind == sources.PRIMARY else UNVERIFIED, "value": value, "source_url": source_url,
+        "source_type": kind, "fetched_at": fetched_at, "snippet": snippet, "method": method,
+    }
+    if kind == sources.SECONDARY:
+        out["note"] = sources.UNCONFIRMED
+    return out | {k: v for k, v in extra.items() if v is not None}
 
 
 @dataclass(frozen=True)
@@ -148,86 +100,62 @@ class Company:
     address: str | None
     address_source: str | None
     emails: list[tuple[str, str]]  # (address, page it is on)
-    phones: list[tuple[str, str]]  # (+91 number, page it is on)
-    location_required: bool = True  # False when the owner gave websites and no city
-    searched_for: str | None = None  # the category of a general search
+    phones: list[tuple[str, str]]  # (number in international form, page it is on)
+    location_required: bool = True  # False when the owner gave websites, or asked for the whole world
+    searched_for: str | None = None  # the kind of organisation asked for
     email_hits: tuple[contacts.Hit, ...] = ()  # every email with its evidence, best first
     phone_hits: tuple[contacts.Hit, ...] = ()
+    domain: str | None = None
+    fetched: dict[str, str] = field(default_factory=dict)  # {page address: when it was fetched}
+    snippets: dict[str, str | None] = field(default_factory=dict)  # {field: the exact words}
+    methods: dict[str, str | None] = field(default_factory=dict)  # {field: how it was read}
+    location_verified: bool = True  # False: the place is mentioned but not shown as where the organisation is
+    country: str | None = None  # two-letter code, read from the site
+    country_source: str | None = None
+    coordinates: list[float] | None = None
 
     def status(self) -> str:
-        if (self.city_source or not self.location_required) and self.type_verified and (self.emails or self.phones):
+        located = (self.city_source and self.location_verified) or not self.location_required
+        if located and self.type_verified and (self.emails or self.phones):
             return ENRICHED
         return NEEDS_REVIEW
 
     def evidence(self, city: str | None) -> dict[str, Any]:
-        def field(value: str | None, source: str | None, verified: bool = True, **extra: Any) -> dict[str, Any]:
-            if not value:
-                return {"status": NOT_FOUND, "value": None, "source_url": None}
-            return {"status": VERIFIED if verified else UNVERIFIED, "value": value, "source_url": source, **extra}
+        own = self.domain
+
+        def one(name: str, value: str | None, source: str | None, verified: bool = True, **extra: Any) -> dict[str, Any]:
+            return proof(value, source, verified=verified, fetched_at=self.fetched.get(source or ""),
+                         snippet=self.snippets.get(name), method=self.methods.get(name) or "text", own_domain=own, **extra)
+
+        def contact(hits: tuple[contacts.Hit, ...], pair: tuple[str | None, str | None]) -> dict[str, Any]:
+            hit = next((h for h in hits if h.value == pair[0]), None)
+            if hit is None:
+                return proof(pair[0], pair[1], fetched_at=self.fetched.get(pair[1] or ""), method="text", own_domain=own)
+            return proof(hit.value, hit.source_url, fetched_at=hit.fetched_at, snippet=hit.snippet, method=hit.method,
+                         source_type=hit.source_type)
 
         email = self.emails[0] if self.emails else (None, None)
         phone = self.phones[0] if self.phones else (None, None)
         return {
             "checked_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "searched_city": city,
+            "checked_by": "code",  # read and checked by fixed rules; "code and model" when a model helped read a contact
+            "searched_city": city if self.location_required else None,
             **({"searched_for": self.searched_for} if self.searched_for else {}),
+            **({"country": self.country, "country_source": self.country_source} if self.country else {}),
+            **({"coordinates": self.coordinates} if self.coordinates else {}),
             "contacts": {
                 "emails": [h.evidence() for h in self.email_hits],
                 "phones": [h.evidence() for h in self.phone_hits],
             },
             "fields": {
-                "company_name": field(self.name, self.name_source),
-                "website": field(self.website, self.website),
-                "location": field(self.city_as_written, self.city_source),
-                "address": field(self.address, self.address_source),
-                "business_type": field(self.business_type, self.type_source, self.type_verified, quote=self.type_evidence),
-                "email": field(email[0], email[1]),
-                "phone": field(phone[0], phone[1]),
+                "company_name": one("company_name", self.name, self.name_source),
+                "website": proof(self.website, self.website, fetched_at=self.fetched.get(self.website), method="opened",
+                                 source_type=sources.PRIMARY, snippet=self.website),
+                "location": one("location", self.city_as_written, self.city_source, self.location_verified),
+                "address": one("address", self.address, self.address_source),
+                "business_type": one("business_type", self.business_type, self.type_source, self.type_verified,
+                                     quote=self.type_evidence),
+                "email": contact(self.email_hits, email),
+                "phone": contact(self.phone_hits, phone),
             },
         }
-
-
-def _is_indian(site: Site) -> bool:
-    if site.domain.endswith(".in") or _phones(site):
-        return True
-    text = " ".join(p.text for p in site.pages)
-    return _contains(text, "india") or any(_contains(text, n) for names in cities.load().values() for n in names)
-
-
-def check(site: Site, claim: Claim, city: str) -> Company | None:
-    """The verifiable facts about the company behind `site`, or None if there is no such company to save."""
-    if not claim.is_logistics_company or claim.business_type not in TARGET_TYPES or not _is_indian(site):
-        return None
-    named = _name_on_site(site, claim.company_name)
-    if not named:
-        return None
-    name, name_page = named
-
-    city_page, city_written = None, None
-    for page in site.pages:
-        if written := cities.address_in(page.text, city):
-            city_page, city_written = page, written
-            break
-
-    type_verified, type_evidence, type_source = False, None, None
-    if claim.business_type and claim.business_type_quote:
-        page = _page_with(site, claim.business_type_quote)
-        if page and any(w in words(claim.business_type_quote) for w in TYPE_WORDS[claim.business_type]):
-            if claim.business_type != "CHA" or _contains(claim.business_type_quote, "cha") or any(
-                w in words(claim.business_type_quote) for w in TYPE_WORDS["CHA"][1:]
-            ):
-                type_verified, type_evidence, type_source = True, claim.business_type_quote[:300], page.url
-
-    address = address_source = None
-    if claim.address and len(words(claim.address).split()) >= 3:
-        if page := _page_with(site, claim.address):
-            address, address_source = " ".join(claim.address.split())[:500], page.url
-
-    return Company(
-        name=name, name_source=name_page.url, website=site.pages[0].url,
-        city_source=city_page.url if city_page else None, city_as_written=city_written,
-        business_type=claim.business_type, type_verified=type_verified,
-        type_evidence=type_evidence, type_source=type_source,
-        address=address, address_source=address_source,
-        emails=_emails(site), phones=_phones(site),
-    )

@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from app import models as m
 from app import schemas as s
-from app.routers import RunnerDep, SessionDep, who
-from app.services import handoffs, operations, pipeline, sending
+from app.routers import RunnerDep, SessionDep, SignedIn, who
+from app.services import handoffs, operations, pipeline, sending, submissions
 from app.services.common import log
 
 router = APIRouter(tags=["outreach pipeline"])
@@ -29,26 +29,36 @@ def list_leads(session: SessionDep) -> list[dict[str, Any]]:
     return pipeline.leads(session)
 
 
-class ImportIn(s.Action):
-    limit: int = Field(1000, ge=1, le=1000)
-    days: int = Field(90, ge=1, le=366)
+@router.get("/research-inbox")
+def research_inbox(runner: RunnerDep, session: SessionDep) -> dict[str, Any]:
+    """What has arrived from the Research Agent (the only way a lead enters this service)."""
+    return operations.research_inbox(session, runner)
 
 
-@router.post("/leads/import")
-async def import_leads(body: ImportIn, runner: RunnerDep) -> dict[str, Any]:
-    """Pulls the newest companies from the Research Agent and runs each through the intake check."""
-    return await operations.import_research(runner, who(body.actor), body.limit, body.days)
+# ---- submissions from the Research Agent: approved here by a signed-in person ---------------------------------------
 
 
-class CsvIn(s.Action):
-    csv: str = Field(min_length=1, max_length=1_000_000)
-    filename: str | None = Field(None, max_length=200)
+@router.get("/submissions")
+def list_submissions(runner: RunnerDep, session: SessionDep) -> dict[str, Any]:
+    """Every Research run that submitted leads for approval, newest first, with what is waiting and what is drafted."""
+    return submissions.list_all(session, runner)
 
 
-@router.post("/leads/upload-csv")
-async def upload_csv(body: CsvIn, runner: RunnerDep) -> dict[str, Any]:
-    """CSV text (the page reads the file). Required: organisation and email; checked like every lead."""
-    return await operations.upload_csv(runner, who(body.actor), body.csv, body.filename)
+@router.get("/submissions/{run_id}")
+def read_submission(run_id: int, runner: RunnerDep, session: SessionDep) -> dict[str, Any]:
+    return submissions.one(session, runner, run_id)
+
+
+@router.post("/submissions/{run_id}/approve")
+async def approve_submission(run_id: int, body: s.SubmissionApproveIn, runner: RunnerDep, person: SignedIn) -> dict[str, Any]:
+    """A signed-in person approves the run's pending leads (the `x-user` header is the approver). Drafting then starts
+    for exactly the leads approved. Nothing is sent: each draft still needs its own approval."""
+    return await operations.approve_submission(runner, run_id, person, body.lead_ids, body.actor)
+
+
+@router.post("/submissions/{run_id}/reject")
+async def reject_submission(run_id: int, body: s.SubmissionRejectIn, runner: RunnerDep, person: SignedIn) -> dict[str, Any]:
+    return await operations.reject_submission(runner, run_id, person, body.lead_ids, body.reason, body.actor)
 
 
 @router.get("/leads/{lead_id}", response_model=s.LeadDetail)

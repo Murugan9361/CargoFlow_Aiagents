@@ -1,7 +1,7 @@
 import { useResultPage, type ResearchRun, type ResultRow } from '../api/research'
 import { istDay } from '../lib/time'
 
-// The server saves at most 50 in one search.
+// One page of what a search saved: the most the results endpoint gives at once.
 const ALL = 100
 
 /** Everything one search saved. */
@@ -18,11 +18,22 @@ export const wasSent = (row: ResultRow) => !!row.handoff && row.handoff !== 'rej
 export const canGoToOutreach = (row: ResultRow) =>
   !row.blocked_reason && row.result !== 'Duplicate' && row.review_status !== 'rejected' && !wasSent(row)
 
-/** What a search was for, in a line. */
+const ACRONYMS = new Set(['it', 'bpo', 'hr', 'ai', 'ngo', 'ca', 'cha', 'nvocc', '3pl', 'sme', 'msme'])
+
+/** "it companies" -> "IT companies": sentence case, with known acronyms in capitals. */
+export function kindTitle(what: string): string {
+  const words = what.split(' ').map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w))
+  return `${words[0][0].toUpperCase()}${words[0].slice(1)}${words.length > 1 ? ' ' + words.slice(1).join(' ') : ''}`
+}
+
+/**
+ * What a search was for, in a line, from that search's own stored request. Used where the server sends no title
+ * (the list of earlier searches); an open run shows the title the server wrote for it.
+ */
 export function asked(run: ResearchRun): string {
   const q = run.query
-  if (!q) return 'Logistics companies'
+  if (!q?.what) return 'Search'
   const place = [q.area, q.city].filter(Boolean).join(', ')
-  const where = place ? `${q.radius_km ? `within ${q.radius_km} km of` : 'in'} ${place}` : 'on given websites'
-  return `${q.what[0].toUpperCase()}${q.what.slice(1)} ${where}`
+  const where = q.world ? 'worldwide' : place ? `in ${place}` : 'on given websites'
+  return `${kindTitle(q.what)} ${where}`
 }

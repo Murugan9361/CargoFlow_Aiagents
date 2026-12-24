@@ -7,6 +7,7 @@ Model names come from shared/config/llm_models.json, never from code.
 
 import asyncio
 import json
+import os
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -79,6 +80,11 @@ def models_for(provider: str) -> list[str]:
 
 def default_model(provider: str) -> str:
     return str(llm_config()["providers"][provider]["default_model"])
+
+
+def label_of(provider: str) -> str:
+    """The name the page shows for a provider."""
+    return {"anthropic": "Anthropic", "openai": "OpenAI", "openrouter": "OpenRouter"}.get(provider, provider)
 
 
 def is_verified(provider: str) -> bool:
@@ -235,11 +241,61 @@ class OpenAIProvider:
 
 
 class OpenRouterProvider(OpenAIProvider):
-    """OpenRouter speaks the same chat API as OpenAI, at its own address. UNVERIFIED until tested with a real key."""
+    """OpenRouter's chat completions API (https://openrouter.ai/api/v1/chat/completions, Bearer key, model ids such as
+    "anthropic/claude-sonnet-5.5"). Written from OpenRouter's official docs (read 2026-12-23) and tested against a fake
+    transport only: UNVERIFIED against a real key.
+
+    Differences from the OpenAI class: the token limit is `max_tokens` (the parameter its request schema lists), the
+    optional attribution headers come from the environment, and every error is classified in plain words with the
+    retry rules in cargoflow_shared.llm.errors (401 and 402 are never retried, 429 and 5xx are). The base URL can be
+    changed with OPENROUTER_BASE_URL."""
 
     name = "openrouter"
     base_url = "https://openrouter.ai/api/v1"
     label = "OpenRouter"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        override = os.environ.get("OPENROUTER_BASE_URL", "").strip().rstrip("/")
+        if override:
+            self.base_url = override
+
+    def _attribution(self) -> dict[str, str]:
+        """Optional. HTTP-Referer is the app's address and X-OpenRouter-Title its name (X-Title is still accepted)."""
+        out = {}
+        if referer := os.environ.get("OPENROUTER_APP_URL", "").strip():
+            out["HTTP-Referer"] = referer
+        if title := os.environ.get("OPENROUTER_APP_TITLE", "").strip():
+            out["X-OpenRouter-Title"] = title
+        return out
+
+    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+        from cargoflow_shared.llm import errors
+
+        body = dict(body)
+        if "max_completion_tokens" in body:
+            body["max_tokens"] = body.pop("max_completion_tokens")
+        data = await errors.post_chat(
+            self._client, f"{self.base_url}/chat/completions", self._key, body, label=self.label,
+            sleep=self._sleep, attempts=self._attempts, extra_headers=self._attribution(),
+        )
+        if isinstance(data.get("error"), dict):  # an error can arrive inside a 200 answer
+            raise errors.failure_of_body(data["error"], self.label)
+        return data
+
+    async def account(self) -> dict[str, Any] | None:
+        """The key's credit information (GET /key), when OpenRouter reports it, else None. Never raises."""
+        try:
+            response = await self._client.get(
+                f"{self.base_url}/key", headers={"Authorization": f"Bearer {self._key}", **self._attribution()}
+            )
+            info = response.json().get("data") if response.status_code == 200 else None
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return None
+        if not isinstance(info, dict):
+            return None
+        return {"limit": info.get("limit"), "remaining": info.get("limit_remaining"), "used": info.get("usage"),
+                "free_tier": info.get("is_free_tier")}
 
 
 class MockProvider:

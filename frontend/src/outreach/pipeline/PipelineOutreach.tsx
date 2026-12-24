@@ -15,6 +15,7 @@ import { EventsPage } from './pages/EventsPage'
 import { LeadsPage } from './pages/LeadsPage'
 import { BouncedPage, NoReplyPage, ViewedPage } from './pages/OutcomePages'
 import { HandoffPage, WhatsAppPage } from './pages/RoutingPages'
+import { useSubmissions } from './submissions'
 import './pipeline.css'
 
 type Counts = ReturnType<typeof counts>
@@ -22,7 +23,7 @@ const BADGE: Record<PipelineTab, { count: (c: Counts) => number; note: string }>
   dashboard: { count: (c) => c.leads, note: 'leads in total' },
   leads: { count: (c) => c.leads, note: 'leads' },
   drafts: { count: (c) => c.drafts, note: 'leads with a draft waiting' },
-  batches: { count: (c) => c.waitingBatches, note: 'batches waiting for approval' },
+  batches: { count: (c) => c.waitingBatches, note: 'batches and submissions waiting for approval' },
   automation: { count: (c) => c.automation, note: 'leads approved, not sent yet' },
   events: { count: (c) => c.events, note: 'events' },
   'no-reply': { count: (c) => c.noReply, note: 'leads waiting for a reply' },
@@ -35,13 +36,15 @@ const BADGE: Record<PipelineTab, { count: (c: Counts) => number; note: string }>
 export function PipelineOutreach() {
   const { data, state, error, refresh, tab, go } = useOutreach()
   const c = data ? counts(data) : null
+  // Submissions from the Research Agent waiting for a person count on the Sector Batches tab, with the batches.
+  const waitingSubmissions = (useSubmissions().data ?? []).filter((s) => s.awaiting > 0).length
 
   return (
     <div className="os">
       <div className="os-main">
         <nav className="os-tabs" aria-label="Outreach sections">
           {TABS.map((t, i) => {
-            const n = c ? BADGE[t.value].count(c) : null
+            const n = c ? BADGE[t.value].count(c) + (t.value === 'batches' ? waitingSubmissions : 0) : null
             return (
               <button
                 key={t.value}

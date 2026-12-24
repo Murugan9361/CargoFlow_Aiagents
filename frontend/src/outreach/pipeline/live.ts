@@ -5,6 +5,7 @@
 import { gateway } from '../../api/client'
 import { formatIST } from '../../lib/time'
 import type {
+  Approval,
   Automation,
   BounceRow,
   CustomerStatus,
@@ -63,7 +64,17 @@ interface LeadOut {
     source: string
     verified_email: boolean
     date_found: string | null
+    genuine: boolean
+    from: string | null
+    run_id: number | null
   }
+  /** A lead the Research Agent submitted waits as pending_approval; nothing is drafted or sent for it. */
+  approval_status?: Approval
+  approved_by?: string | null
+  approved_at?: string | null
+  submitted_by?: string | null
+  submitted_at?: string | null
+  research_run_id?: number | null
 }
 interface DraftOut {
   id: number
@@ -89,7 +100,7 @@ interface QueueOut {
     paused: boolean
     state: string
     next_send_at: string | null
-    mode: 'simulation' | 'smtp'
+    mode: 'off' | 'smtp'
     mode_reason: string
     mailbox: string
     test_recipient: string
@@ -104,13 +115,12 @@ interface QueueOut {
     mailbox: string
     scheduled_at: string | null
     status: QueueRow['status']
-    simulated: boolean
     message_id: string | null
     error: string | null
   }[]
 }
 interface EventOut {
-  lead_id: number
+  lead_id: number | null
   type: EventType
   at: string | null
   detail: string
@@ -147,6 +157,14 @@ interface HandoffOut {
   status: string
   upset: boolean
 }
+interface InboxOut {
+  receiving: boolean
+  last_event_at: string | null
+  leads: number
+  by_run: { run_id: number; leads: number }[]
+  undrafted: number
+  refused: { reason: string | null; at: string }[]
+}
 interface WhatsAppOut {
   lead_id: number
   eligible: boolean
@@ -161,7 +179,7 @@ interface WhatsAppOut {
 /* ---------- load ---------- */
 
 export async function loadLive(): Promise<OutreachData> {
-  const [leads, drafts, queue, events, noReply, bounced, viewed, handoff, whatsapp] = await Promise.all([
+  const [leads, drafts, queue, events, noReply, bounced, viewed, handoff, whatsapp, inbox] = await Promise.all([
     get<LeadOut[]>('/leads'),
     get<DraftOut[]>('/drafts'),
     get<QueueOut>('/send-queue'),
@@ -171,6 +189,7 @@ export async function loadLive(): Promise<OutreachData> {
     get<ViewedOut[]>('/viewed'),
     get<HandoffOut[]>('/handoff'),
     get<WhatsAppOut[]>('/whatsapp'),
+    get<InboxOut>('/research-inbox'),
   ])
   const s = queue.settings
   const automation: Automation = {
@@ -208,12 +227,22 @@ export async function loadLive(): Promise<OutreachData> {
       customer: l.customer,
       upset: l.upset,
       suppressed: l.suppressed,
+      // A service that does not say is one that never held leads back: they are approved.
+      approval: l.approval_status ?? 'approved',
+      approvedBy: l.approved_by ?? null,
+      approvedAt: l.approved_at ? when(l.approved_at) : null,
+      submittedBy: l.submitted_by ?? null,
+      submittedAt: l.submitted_at ? when(l.submitted_at) : null,
+      researchRunId: l.research_run_id ?? l.research.run_id ?? null,
     })),
     research: leads.map((l): ResearchRow => ({
       leadId: l.id,
       source: l.research.source,
       verifiedEmail: l.research.verified_email,
       dateFound: when(l.research.date_found),
+      from: l.research.from,
+      runId: l.research.run_id,
+      genuine: l.research.genuine,
     })),
     drafts: drafts.map((d): Draft => ({
       id: d.id,
@@ -238,7 +267,6 @@ export async function loadLive(): Promise<OutreachData> {
       scheduled: when(q.scheduled_at),
       status: q.status,
       messageId: q.message_id,
-      simulated: q.simulated,
       error: q.error,
     })),
     events: events.map((e): OutreachEvent => ({
@@ -297,25 +325,19 @@ export async function loadLive(): Promise<OutreachData> {
           ]
         : [],
     })),
+    inbox: {
+      receiving: inbox.receiving,
+      lastEventAt: inbox.last_event_at ? when(inbox.last_event_at) : null,
+      leads: inbox.leads,
+      byRun: inbox.by_run.map((r) => ({ runId: r.run_id, leads: r.leads })),
+      undrafted: inbox.undrafted,
+      refused: inbox.refused.map((r) => ({ reason: r.reason ?? 'no reason recorded', at: when(r.at) })),
+    },
   }
 }
 
 /* ---------- actions (every one is confirmed on the page and audited by the service) ---------- */
 
-export interface ImportResult {
-  imported: number
-  already_known: number
-  valid: number
-  duplicates: number
-  opted_out: number
-  /** Research import only: it is still running in the background. */
-  more?: boolean
-  invalid: {
-    row: number | string
-    organisation: string | null
-    reason: string
-  }[]
-}
 export interface DraftJob {
   state: 'idle' | 'running' | 'done'
   total?: number
@@ -343,9 +365,6 @@ export interface TestResult {
 }
 
 export const liveApi = {
-  importResearch: (actor?: string) => post<ImportResult>('/leads/import', { actor }),
-  uploadCsv: (csv: string, filename: string, actor?: string) =>
-    post<ImportResult>('/leads/upload-csv', { csv, filename, actor }),
   generateDrafts: (actor?: string) => post<DraftJob>('/drafts/generate', { actor }),
   draftJob: () => get<DraftJob>('/drafts/generate'),
   generateFor: (leadIds: number[], actor?: string) =>
@@ -371,6 +390,87 @@ export const liveApi = {
     }),
   route: (leadIds: number[], target: 'handoff' | 'whatsapp', actor?: string) =>
     post<RouteResult>(`/${target}`, { lead_ids: leadIds, actor }),
+}
+
+/* ---------- what the Research Agent submitted, waiting for a person ---------- */
+
+export interface SourceRef {
+  url: string
+  fetched_at: string | null
+}
+export interface SubmissionLead {
+  id: number
+  company_name: string
+  email: string | null
+  phone: string | null
+  website: string | null
+  approval_status: Approval
+  /** Every page the values were read from. */
+  evidence: SourceRef[]
+  email_source: SourceRef | null
+  phone_source: SourceRef | null
+  intake_status: string
+  draft_status: string
+}
+/** How far the drafting of an approved submission has got. */
+export interface Drafting {
+  state: 'idle' | 'running' | 'done'
+  total: number
+  written: number
+  needs_review: number
+  skipped: number
+}
+export type SubmissionState = 'awaiting_approval' | 'partly_approved' | 'approved' | 'rejected'
+export interface Submission {
+  run_id: number
+  /** "Hospitals in Madurai". */
+  title: string
+  organisation_type: string | null
+  place: string | null
+  submitted_by: string
+  submitted_at: string
+  total: number
+  awaiting: number
+  approved: number
+  rejected: number
+  with_email: number
+  phone_only: number
+  state: SubmissionState
+  approved_by: string | null
+  approved_at: string | null
+  drafting: Drafting
+  leads: SubmissionLead[]
+}
+export interface ApproveResult {
+  run_id: number
+  approved: number[]
+  skipped: { id: number; why: string }[]
+  already: number
+  approved_by: string
+  approved_at: string
+  drafting: Drafting
+  state: SubmissionState
+}
+export interface RejectResult {
+  run_id: number
+  rejected: number[]
+  skipped: { id: number; why: string }[]
+  state: SubmissionState
+}
+
+export const submissionApi = {
+  /** Newest first. An answer that is not the documented shape is an error, never an empty list. */
+  list: async (): Promise<Submission[]> => {
+    const r = await get<{ submissions?: Submission[] }>('/submissions')
+    if (!r || !Array.isArray(r.submissions)) throw new Error('The Outreach service sent an answer for submissions that this page does not understand.')
+    return r.submissions
+  },
+  get: (runId: number) => get<Submission>(`/submissions/${runId}`),
+  /** No lead_ids approves every lead still waiting; lead_ids approves only those. */
+  approve: (runId: number, leadIds?: number[], actor?: string) =>
+    post<ApproveResult>(`/submissions/${runId}/approve`, { lead_ids: leadIds, actor }),
+  reject: (runId: number, leadIds?: number[], actor?: string, reason?: string) =>
+    post<RejectResult>(`/submissions/${runId}/reject`, { lead_ids: leadIds, reason, actor }),
 }
 
 /* ---------- one lead, for the Leads side panel ---------- */
@@ -416,6 +516,8 @@ export interface ActivityView {
 }
 export interface LeadDetail {
   id: number
+  /** "From Research run 73, approved by admin on 23 Dec", or null if the lead has no Research origin. */
+  origin_line: string | null
   research_company_id: number | null
   external_ref: string | null
   company_name: string

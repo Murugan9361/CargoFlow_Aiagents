@@ -1,4 +1,4 @@
-"""Drafting, preview and approval, simulation, SMTP configuration, duplicate prevention and verified events."""
+"""Drafting, preview and approval, sending off, SMTP configuration, duplicate prevention and verified events."""
 
 import smtplib
 from dataclasses import replace
@@ -7,11 +7,12 @@ from typing import Any
 import pytest
 from app import models as m
 from app.adapters import NotSent, OutgoingEmail
-from app.adapters.mailer import SimulatedMailer, make_mailer, make_smtp
+from app.adapters.mailer import OFF_MESSAGE, SendingOff, make_mailer, make_smtp
 from app.adapters.smtp import SmtpProvider
 from app.config import Settings
 from app.services import drafting, emails, sending
 from app.services.common import Conflict, NotEligible
+from cargoflow_shared.db import utcnow
 from cargoflow_shared.llm.providers import Completion, Usage
 from conftest import SETTINGS, RecordingMailer, add_prospect, drafted, real, sent
 from sqlalchemy import Engine, func, select
@@ -105,35 +106,75 @@ def test_batch_approval_checks_each_email(session: Session) -> None:
     assert {r["email_id"] for r in result["refused"]} == {other.id, 999}
 
 
-# ---- 7. simulation and real-sending locks -------------------------------------------------------------
+# ---- 7. sending off and real-sending locks ------------------------------------------------------------
 
 
-def test_defaults_never_send_for_real() -> None:
+def test_defaults_never_send() -> None:
     s = Settings.from_env({})
-    assert s.simulation_mode and not s.real_sending_enabled and not s.sends_for_real
-    assert s.sending_mode == "simulation" and isinstance(make_mailer(s), SimulatedMailer)
+    assert not s.real_sending_enabled and not s.sends_for_real
+    assert s.sending_mode == "off" and isinstance(make_mailer(s), SendingOff)
     assert s.smtp_from_email == "akashh.s@iattechnologies.com"
     assert not s.followup_enabled and not s.reengagement_enabled and s.reengagement_interval_days == 30
 
 
-def test_each_lock_alone_keeps_simulation() -> None:
-    full = {"EMAIL_SIMULATION_MODE": "false", "EMAIL_REAL_SENDING_ENABLED": "true", "SMTP_HOST": "smtp.test",
+def test_each_lock_alone_keeps_sending_off() -> None:
+    full = {"EMAIL_REAL_SENDING_ENABLED": "true", "SMTP_HOST": "smtp.test",
             "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p-not-real-1"}  # fmt: skip
     assert Settings.from_env(full).sends_for_real
-    for key, value in (
-        ("EMAIL_SIMULATION_MODE", "true"),
-        ("EMAIL_REAL_SENDING_ENABLED", "false"),
-        ("SMTP_HOST", ""),
-    ):
+    for key, value in (("EMAIL_REAL_SENDING_ENABLED", "false"), ("SMTP_HOST", ""), ("SMTP_PASSWORD", "")):
         assert not Settings.from_env(full | {key: value}).sends_for_real, key
 
 
-def test_simulated_send_is_recorded_as_simulated_not_accepted(engine: Engine, session: Session) -> None:
-    prospect = sent(engine, session)
+def test_there_is_no_simulated_sending() -> None:
+    """Nothing is ever recorded as sent unless a real provider accepted it: with sending off, nothing changes."""
+    with pytest.raises(NotSent) as error:
+        SendingOff().send(OutgoingEmail(key="k", to="a@b.co.in", sender="s", subject="s", text="t"))
+    assert str(error.value) == OFF_MESSAGE and OFF_MESSAGE.startswith("Not connected")
+    assert not hasattr(m.EmailStatus, "SIMULATED")
+
+
+def test_with_sending_off_an_approved_email_is_not_sent_and_not_marked_sent(engine: Engine, session: Session) -> None:
+    email = drafted(session, email="asha@lotustest.co.in")
+    emails.approve(session, email.id, "tester", SETTINGS)
+    session.commit()
+    mailer = RecordingMailer()
+    assert sending.send_one(engine, SETTINGS, mailer, email.id) == 0
+    assert sending.send_due(engine, SETTINGS, mailer) == 0
+    assert mailer.sent == []
+    session.expire_all()
+    stored = session.get_one(m.Email, email.id)
+    assert stored.status == "approved" and stored.sent_at is None and stored.smtp_message_id is None
+    assert stored.events == []
+
+
+def test_the_queue_says_why_nothing_is_sent_when_sending_is_off(session: Session) -> None:
+    ok, why = sending.queue_state(session, SETTINGS, utcnow())
+    assert not ok and why == "sending is off: no email provider is connected"
+
+
+def test_a_sent_email_is_recorded_only_after_the_provider_accepts_it(engine: Engine, session: Session) -> None:
+    prospect = sent(engine, session, email="asha@lotustest.co.in")
     email = prospect.emails[0]
-    assert email.status == "simulated" and email.mode == "simulation" and email.sent_at is not None
-    assert [e.type for e in email.events] == ["simulated"]
+    assert email.status == "smtp_accepted" and email.mode == "smtp" and email.sent_at is not None
+    assert email.smtp_message_id and [e.type for e in email.events] == ["smtp_accepted"]
     assert prospect.response_status == "awaiting_reply"
+
+
+def test_a_provider_that_refuses_leaves_the_email_failed_and_unsent(engine: Engine, session: Session) -> None:
+    class Refusing:
+        name = "smtp"
+
+        def send(self, email: OutgoingEmail) -> Any:
+            raise NotSent("550 refused")
+
+    settings = real()
+    email = drafted(session, email="asha@lotustest.co.in")
+    emails.approve(session, email.id, "tester", settings)
+    session.commit()
+    assert sending.send_one(engine, settings, Refusing(), email.id) == 0
+    session.expire_all()
+    stored = session.get_one(m.Email, email.id)
+    assert stored.status == "failed" and stored.sent_at is None and stored.smtp_message_id is None
 
 
 def test_only_smtp_is_supported() -> None:
@@ -226,14 +267,15 @@ def test_reserved_addresses_are_never_sent_for_real(engine: Engine, session: Ses
 
 
 def test_an_email_is_sent_once_even_if_asked_twice(engine: Engine, session: Session) -> None:
-    email = drafted(session)
-    emails.approve(session, email.id, "tester", SETTINGS)
+    settings = real()
+    email = drafted(session, email="asha@lotustest.co.in")
+    emails.approve(session, email.id, "tester", settings)
     session.commit()
     mailer = RecordingMailer()
-    first = sending.send_one(engine, SETTINGS, mailer, email.id)
-    second = sending.send_one(engine, SETTINGS, mailer, email.id)
+    first = sending.send_one(engine, settings, mailer, email.id)
+    second = sending.send_one(engine, settings, mailer, email.id)
     assert (first, second) == (1, 0)
-    assert sending.send_due(engine, SETTINGS, mailer) == 0
+    assert sending.send_due(engine, settings, mailer) == 0
 
 
 def test_only_one_initial_email_per_prospect(session: Session) -> None:
@@ -263,11 +305,11 @@ def test_interrupted_send_becomes_uncertain_and_is_not_resent(engine: Engine, se
 def test_daily_limit(engine: Engine, session: Session) -> None:
     ids = []
     for i in range(3):
-        e = drafted(session, prospect_id=f"L{i}", email=f"x{i}@x{i}.example", company_name=f"Co {i}")
-        emails.approve(session, e.id, "tester", SETTINGS)
+        e = drafted(session, prospect_id=f"L{i}", email=f"x{i}@x{i}.co.in", company_name=f"Co {i}")
+        emails.approve(session, e.id, "tester", real())
         ids.append(e.id)
     session.commit()
-    assert sending.send_due(engine, replace(SETTINGS, daily_limit=2), RecordingMailer()) == 2
+    assert sending.send_due(engine, replace(real(), daily_limit=2), RecordingMailer()) == 2
 
 
 # ---- 10. verified email events ------------------------------------------------------------------------
@@ -294,8 +336,12 @@ def test_delivery_is_only_recorded_from_a_verified_source(engine: Engine, sessio
     assert email.status == "delivery_confirmed" and email.events[-1].source == "dsn"
 
 
-def test_simulated_email_can_never_be_delivered_or_bounced(engine: Engine, session: Session) -> None:
-    email = sent(engine, session).emails[0]
+def test_an_email_that_never_went_out_can_never_be_delivered_or_bounced(engine: Engine, session: Session) -> None:
+    email = drafted(session)
+    emails.approve(session, email.id, "tester", SETTINGS)
+    session.commit()
+    sending.send_one(engine, SETTINGS, RecordingMailer(), email.id)  # sending is off: nothing happens
+    session.expire_all()
     with pytest.raises(Conflict):
         emails.record_event(session, email.id, "delivery_confirmed", "dsn", "Status: 2.0.0", "tester")
 

@@ -196,7 +196,7 @@ def record(
         received_at=as_naive(received_at) or utcnow(),
     )
     prospect.responses.append(response)
-    if replied_to.status in (E.SIMULATED, E.SMTP_ACCEPTED, E.DELIVERY_CONFIRMED):
+    if replied_to.status in (E.SMTP_ACCEPTED, E.DELIVERY_CONFIRMED):
         replied_to.status = E.REPLIED
     replied_to.events.append(
         m.EmailEvent(
@@ -324,7 +324,7 @@ def unsubscribe(
         session.add(m.Unsubscribe(hash=h, prospect_id=prospect.id, source=source, note=note))
     for email in prospect.emails:
         if email.status in (
-            E.SIMULATED,
+
             E.SMTP_ACCEPTED,
             E.DELIVERY_CONFIRMED,
             E.REPLIED,

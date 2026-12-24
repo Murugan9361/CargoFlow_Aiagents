@@ -13,10 +13,9 @@ from urllib.parse import urlsplit
 
 from cargoflow_shared.adapters import AdapterError
 
+from app import geo
 from app.adapters import ProviderAccessError
-from app.adapters.web.osm import OpenStreetMap, Place
 from app.brief import SearchBrief
-from app.services.verify import OFFICIAL_SUFFIXES
 
 MAX_SEARCH_FAILURES_IN_A_ROW = 3
 
@@ -26,29 +25,20 @@ Spend = Callable[[str, str], None]  # (provider, operation), recorded before eac
 @dataclass(frozen=True)
 class Candidate:
     url: str | None
-    place: Place | None = None  # set when a map listed it
+    name: str | None = None  # as a list, a ranking or a directory wrote it
+    via: str | None = None  # the secondary page that named it
+    via_fetched_at: str | None = None
+    via_snippet: str | None = None  # the exact entry of that page
+    via_type: str | None = None  # what kind of source that page is
+    rank: int | None = None  # its number in a published ranking
+    # Contacts written beside the name on that page: [{"kind", "value", "snippet"}]. Never accepted as they are.
+    hints: tuple[tuple[str, str, str], ...] = ()
 
 
 class DiscoverySource(Protocol):
     label: str
 
     def candidates(self, brief: SearchBrief, city: str | None, wanted: int) -> AsyncIterator[Candidate]: ...
-
-
-class MapSource:
-    label = "OpenStreetMap"
-
-    def __init__(self, places: OpenStreetMap, terms: list[str], spend: Spend, provider: str = "osm") -> None:
-        self._places, self._terms, self._spend = places, terms, spend
-        self.label, self._provider = getattr(places, "label", self.label), provider
-
-    async def candidates(self, brief: SearchBrief, city: str | None, wanted: int) -> AsyncIterator[Candidate]:
-        found = await self._places.places(
-            self._terms, city, brief.area, brief.radius_km, min(wanted * 4, 200),
-            lambda service: self._spend(self._provider, service),
-        )  # fmt: skip
-        for place in found:
-            yield Candidate(place.website, place)
 
 
 class SearchSource:
@@ -60,6 +50,7 @@ class SearchSource:
     def __init__(self, search, queries: Iterable[tuple[str, int]], spend: Spend, max_searches: int, concurrency: int = 4) -> None:
         self._search, self._queries, self._spend, self._max = search, queries, spend, max_searches
         self._concurrency = max(1, concurrency)
+        self.asked = 0  # how many result pages were asked for, so a later pass can carry on after them
 
     async def candidates(self, brief: SearchBrief, city: str | None, wanted: int) -> AsyncIterator[Candidate]:
         gate = asyncio.Semaphore(self._concurrency)
@@ -79,6 +70,7 @@ class SearchSource:
                 refused = exc
                 break
             tasks.append(asyncio.create_task(ask(query, page)))
+            self.asked += 1
         failures, answered = 0, 0
         try:
             for done in asyncio.as_completed(tasks):
@@ -92,7 +84,7 @@ class SearchSource:
                     continue
                 answered += 1
                 # Government and recognised institution addresses first; otherwise the search order.
-                for url in sorted(urls, key=lambda u: not (urlsplit(u).hostname or "").endswith(OFFICIAL_SUFFIXES)):
+                for url in sorted(urls, key=lambda u: not geo.is_public_body((urlsplit(u).hostname or "").removeprefix("www."))):
                     yield Candidate(url)
             if not answered and failures:
                 raise AdapterError(f"Web search is not working: {last}") from None

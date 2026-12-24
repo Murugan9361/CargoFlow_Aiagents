@@ -15,21 +15,24 @@ from app import models as m
 from app.config import Settings, WebSettings
 from app.main import app
 from app.services import pipeline
-from app.services.runner import InvalidCity, NotConfigured, Runner
+from app.brief import SearchBrief
+from app.services.runner import InvalidPlace, NotConfigured, Runner
+
+HOSPITALS = SearchBrief(what="hospitals")
 
 
 class OnRunner(Runner):
     async def is_enabled(self) -> bool:
         return True
 
-    def _execute(self, run_id, city=None) -> None:
+    def _execute(self, run_id, city=None, brief=None, resume=None) -> None:
         self.executed = (run_id, city)
 
 
 @pytest.fixture
 def env(monkeypatch):
-    for name in ("RESEARCH_ADAPTER_MODE", "SEARXNG_URL", "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
-                 "WEB_MAX_COMPANIES_PER_RUN", "WEB_DAILY_SEARCH_LIMIT", "WEB_DAILY_AI_LIMIT"):
+    for name in ("RESEARCH_ADAPTER_MODE", "SEARXNG_URL", "WEB_DEFAULT_COUNT", "WEB_MAX_PER_RUN", "WEB_BATCH_SIZE",
+                 "WEB_DAILY_SEARCH_LIMIT", "GEOCODER_URL", "RESEARCH_BLOCKED_COUNTRIES"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -46,9 +49,11 @@ def test_there_is_no_mock_mode(env, mode) -> None:
 
 
 def test_the_running_service_never_loads_apollo_or_vibe() -> None:
-    code = "import app.main, sys; print([x for x in ('app.adapters.apollo', 'app.adapters.vibe') if x in sys.modules])"
-    out = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, check=True,
-                         cwd=Path(__file__).resolve().parents[1])
+    root = Path(__file__).resolve().parents[1]
+    assert not (root / "app" / "adapters" / "apollo.py").exists() and not (root / "app" / "adapters" / "vibe.py").exists()
+    code = "import app.main, sys; print([x for x in sys.modules if x.startswith('app.adapters.') and x.split('.')[-1] in ('apollo', 'vibe')])"
+    out = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, cwd=root)
+    assert out.returncode == 0, out.stderr[-400:]
     assert out.stdout.strip() == "[]"
 
 
@@ -59,44 +64,57 @@ def test_no_mock_code_is_left_in_the_service() -> None:
 
 
 def test_api_keys_do_not_appear_when_settings_are_printed() -> None:
-    text = repr(web_settings(openrouter_api_key="SECRET-TWO"))
+    text = repr(web_settings(research_api_key="SECRET-TWO"))
     assert "SECRET" not in text
 
 
 def test_default_limits(env) -> None:
     web = WebSettings.from_env()
-    assert (web.max_companies_per_run, web.daily_search_limit, web.daily_ai_limit) == (10, 40, 40)
+    assert (web.default_count, web.max_per_run, web.batch_size, web.daily_search_limit) == (10, 200, 25, 1000)
+    assert web.geocoder_url == "" and web.blocked_countries == ()
 
 
-@pytest.mark.parametrize("missing,name", [("searxng_url", "SEARXNG_URL"), ("openrouter_api_key", "OPENROUTER_API_KEY"), ("openrouter_model", "OPENROUTER_MODEL")])
-async def test_a_missing_key_refuses_the_run_and_records_nothing(engine, session, missing, name) -> None:
-    runner = OnRunner(web_settings(**{missing: ""}), engine=engine)
-    with pytest.raises(NotConfigured, match=name):
-        await runner.start("manual", city="Chennai")
+async def test_a_missing_setting_refuses_the_run_and_records_nothing(engine, session) -> None:
+    runner = OnRunner(web_settings(searxng_url=""), engine=engine)
+    with pytest.raises(NotConfigured, match="SEARXNG_URL"):
+        await runner.start("manual", city="Lagos", brief=HOSPITALS)
     assert session.scalar(select(func.count(m.ResearchRun.id))) == 0
 
 
-async def test_a_paid_model_refuses_the_run_and_records_nothing(engine, session) -> None:
-    runner = OnRunner(web_settings(openrouter_model="openai/gpt-4o-mini"), engine=engine)
-    with pytest.raises(NotConfigured, match="paid models are not allowed"):
-        await runner.start("manual", city="Chennai")
+@pytest.mark.parametrize("city", [None, "", "   "])
+async def test_a_run_needs_somewhere_to_search(engine, session, city) -> None:
+    with pytest.raises(InvalidPlace, match="where to search"):
+        await OnRunner(web_settings(), engine=engine).start("manual", city=city, brief=HOSPITALS)
     assert session.scalar(select(func.count(m.ResearchRun.id))) == 0
 
 
-@pytest.mark.parametrize("city", [None, "", "Atlantis"])
-async def test_a_real_run_needs_a_supported_city(engine, session, city) -> None:
-    with pytest.raises(InvalidCity):
-        await OnRunner(web_settings(), engine=engine).start("manual", city=city)
+async def test_a_run_needs_something_to_look_for(engine, session) -> None:
+    with pytest.raises(InvalidPlace, match="what kind"):
+        await OnRunner(web_settings(), engine=engine).start("manual", city="Lagos")
     assert session.scalar(select(func.count(m.ResearchRun.id))) == 0
 
 
-async def test_a_real_run_starts_with_the_canonical_city(engine) -> None:
+@pytest.mark.parametrize("city", ["Coimbatore", "Lagos", "Berlin", "Sao Paulo", "Atlantis", "Ulaanbaatar", "São Paulo"])
+async def test_a_run_starts_for_any_place_exactly_as_typed(engine, city) -> None:
     import asyncio
 
     runner = OnRunner(web_settings(), engine=engine)
-    run = await runner.start("manual", city="bangalore")
+    run = await runner.start("manual", city=city, brief=HOSPITALS)
     await asyncio.gather(*runner._tasks)
-    assert run.adapter_mode == "web" and runner.executed == (run.id, "Bengaluru")
+    assert run.adapter_mode == "web" and runner.executed == (run.id, city)
+    assert run.query["city"] == city and run.query["what"] == "hospitals"
+
+
+async def test_the_whole_world_needs_no_place(engine) -> None:
+    runner = OnRunner(web_settings(), engine=engine)
+    run = await runner.start("manual", brief=SearchBrief(what="universities", world=True, limit=20, ranking="top"))
+    assert run.query == {"what": "universities", "world": True, "limit": 20, "ranking": "top", "city": None}
+
+
+async def test_more_than_one_run_holds_is_cut_and_what_was_asked_is_kept(engine) -> None:
+    runner = OnRunner(web_settings(), engine=engine)
+    run = await runner.start("manual", city="Kenya", brief=SearchBrief(what="hospitals", limit=500))
+    assert run.query["limit"] == 200 and run.query["asked"] == 500
 
 
 async def test_the_weekly_schedule_never_starts_a_real_run(engine, session) -> None:
@@ -128,6 +146,9 @@ def client(engine, session):
 RANGE = {"from": "2026-12-16", "to": "2026-12-17"}
 
 
+RANGE = {"from": "2026-12-16", "to": "2026-12-17"}
+
+
 def test_the_dashboard_shows_only_real_companies_and_runs(client) -> None:
     api = client(web_settings())
     assert [r["company"] for r in api.get("/recent", params=RANGE).json()] == ["Kaveri Freight"]
@@ -145,9 +166,7 @@ def test_company_detail_includes_evidence_for_real_companies_only(client) -> Non
 
 
 def test_credits_show_todays_free_requests_in_web_mode(client) -> None:
-    assert client(web_settings()).get("/credits").json() == [
-        {"provider": "searxng", "used": 0, "budget": 40}, {"provider": "openrouter", "used": 0, "budget": 40}
-    ]
+    assert client(web_settings()).get("/credits").json() == [{"provider": "searxng", "used": 0, "budget": 1000}]
 
 
 def test_mode_endpoint_reports_web(client) -> None:
@@ -155,7 +174,7 @@ def test_mode_endpoint_reports_web(client) -> None:
 
 
 def test_mode_endpoint_names_missing_settings_without_revealing_values(client) -> None:
-    response = client(web_settings(searxng_url="", openrouter_api_key="SECRET-VALUE")).get("/mode")
+    response = client(web_settings(searxng_url="", research_api_key="SECRET-VALUE")).get("/mode")
     assert response.json() == {"sources": ["Organisation websites"], "mode": "web", "missing": ["SEARXNG_URL"], "api_configured": False}
     assert "SECRET" not in response.text
 
@@ -165,14 +184,29 @@ def test_recent_rows_carry_evidence_for_real_companies_only(client) -> None:
     assert api.get("/recent", params=RANGE).json()[0]["evidence"]["fields"]["company_name"]["status"] == "verified"
 
 
-def test_cities_endpoint(client) -> None:
-    assert {"Chennai", "Delhi", "Kolkata"} <= set(client(web_settings()).get("/cities").json())
+def test_there_is_no_list_of_places_to_choose_from(client) -> None:
+    api = client(web_settings())
+    assert api.get("/cities").status_code == 404
+    countries = api.get("/countries").json()  # only for the setting that blocks sending, never for searching
+    assert len(countries) > 200 and {"code": "NG", "name": "Nigeria"} in countries
 
 
-def test_api_explains_a_missing_key(client) -> None:
-    response = client(web_settings(openrouter_api_key="")).post("/runs", json={"city": "Chennai"})
-    assert response.status_code == 409 and "OPENROUTER_API_KEY" in response.json()["detail"]
+def test_api_explains_a_missing_setting(client) -> None:
+    response = client(web_settings(searxng_url="")).post("/runs", json={"what": "hospitals", "city": "Lagos"})
+    assert response.status_code == 409 and "SEARXNG_URL" in response.json()["detail"]
 
 
-def test_api_rejects_an_unknown_city(client) -> None:
-    assert client(web_settings()).post("/runs", json={"city": "Atlantis"}).status_code == 422
+@pytest.mark.parametrize("city", ["Atlantis", "Lagos", "Berlin", "Coimbatore"])
+def test_api_accepts_any_place(client, city) -> None:
+    response = client(web_settings()).post("/runs", json={"what": "hospitals", "city": city, "limit": 3})
+    assert response.status_code == 202 and response.json()["query"]["city"] == city
+
+
+def test_api_needs_to_know_what_to_look_for(client) -> None:
+    response = client(web_settings()).post("/runs", json={"city": "Lagos"})
+    assert response.status_code == 422 and "what kind" in response.json()["detail"]
+
+
+def test_api_refuses_personal_data_requests(client) -> None:
+    response = client(web_settings()).post("/runs", json={"what": "home address of Dr Anita Rao", "city": "Lagos"})
+    assert response.status_code == 422 and "personal data" in response.json()["detail"]

@@ -6,6 +6,11 @@ company exists. Everything CargoFlow saves is read from the company's own websit
 Speed: queries may be asked at the same time. Every request has a short timeout and there is no long retry:
 a request that fails is asked once more, with a different set of engines. An engine that fails or is blocked
 repeatedly is skipped for a while (a circuit breaker), and the skip is reported as a "source" of the run.
+
+A slow moment is not a block. After one timeout SearXNG pauses that engine for a few seconds and answers every
+other query of the run with "Suspended: timeout". That is SearXNG repeating itself, not a new failure, so it is
+never counted by the circuit breaker; and a query that met only slow or paused engines waits a moment (shorter
+than a block lasts, longer than SearXNG's pause) and is asked once more.
 """
 import asyncio
 import hashlib
@@ -24,8 +29,24 @@ from app.timing import timed
 
 log = logging.getLogger(__name__)
 
-DEFAULT_TIMEOUT = 7.0
+DEFAULT_TIMEOUT = 10.0  # longer than SearXNG's own limit (infra/searxng/settings.yml), so SearXNG names the slow engine
+RETRY_PAUSE = 2.5  # longer than SearXNG pauses a slow engine, shorter than anything that is a real block
 CACHE_SECONDS = 7 * 24 * 3600
+
+
+class SearchBusy(AdapterError):
+    """Nothing answered, but only because every engine was slow or paused. Worth one more try in a moment."""
+
+
+def _is_echo(reason: str) -> bool:
+    """SearXNG repeating that it has paused an engine ("Suspended: timeout"). Not news about the engine."""
+    return reason.strip().lower().startswith("suspended")
+
+
+def _is_passing(reason: str) -> bool:
+    """A slow or dropped connection: gone in seconds. CAPTCHA, access denied and too many requests are not."""
+    cause = reason.split(":", 1)[-1].strip().lower()
+    return "timeout" in cause or "connection error" in cause
 
 
 @dataclass
@@ -64,6 +85,7 @@ class SearXNGSearch:
         engines: tuple[str, ...] = (),
         failures_before_skip: int = 2,
         rest_seconds: float = 600.0,
+        retry_pause: float = RETRY_PAUSE,
         cache_seconds: float = CACHE_SECONDS,
         clock=time.monotonic,
         stats: "SearchStats | None" = None,
@@ -75,6 +97,7 @@ class SearXNGSearch:
         self._timeout, self._redis, self._clock = timeout, redis, clock
         self._engines = engines
         self._limit, self._rest, self._cache_seconds = failures_before_skip, rest_seconds, cache_seconds
+        self._pause = retry_pause
         # Shared by every run of the service, so an engine that failed in one run is skipped in the next.
         self.stats = stats or SearchStats()
         for engine in engines:
@@ -96,6 +119,9 @@ class SearXNGSearch:
                 state.answered += answered[name]
         for name, reason in unresponsive:
             state = self.stats.engines.setdefault(name, EngineState())
+            if _is_echo(reason):
+                state.last_reason = state.last_reason or reason
+                continue
             state.failures += 1
             state.last_reason = reason
             if state.failures >= self._limit:
@@ -128,6 +154,8 @@ class SearXNGSearch:
             others = [e for e in self._engines if e not in first]
             retry = others or first
             log.info("search retried with %s after: %s", retry, exc)
+            if isinstance(exc, SearchBusy) and self._pause > 0:
+                await asyncio.sleep(self._pause)
             return await self._request(query, page, retry)
 
     async def _request(self, query: str, page: int, engines: list[str]) -> list[str]:
@@ -173,7 +201,8 @@ class SearXNGSearch:
         log.info("timing step=searxng.engines answered=%s unresponsive=%s", answered, unresponsive)
         if not urls and unresponsive:
             blocked = [f"{name} {reason}".strip() for name, reason in unresponsive]
-            raise AdapterError("no search engine answered (" + "; ".join(blocked)[:300] + "). They may be rate-limiting us; try again later")
+            error = SearchBusy if all(_is_passing(reason) for _, reason in unresponsive) else AdapterError
+            raise error("no search engine answered (" + "; ".join(blocked)[:300] + "). They may be rate-limiting us; try again later")
         return urls
 
     async def aclose(self) -> None:

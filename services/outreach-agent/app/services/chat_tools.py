@@ -294,7 +294,7 @@ def send_status(session: Session, runner: Runner, args: dict[str, Any], ctx: Con
     queued = sum(1 for i in data["items"] if i["status"] == "queued")
     failed = sum(1 for i in data["items"] if i["status"] == "failed")
     sent = sum(1 for i in data["items"] if i["status"] == "sent")
-    mode = "Real SMTP sending" if st["mode"] == "smtp" else "Simulation: no email leaves the server"
+    mode = "Real SMTP sending" if st["mode"] == "smtp" else "Off: no email provider is connected, nothing is sent"
     facts = {
         "Mode": mode,
         "Sender": "Paused" if st["paused"] else "Running",
@@ -306,6 +306,42 @@ def send_status(session: Session, runner: Runner, args: dict[str, Any], ctx: Con
     }
     text = f"Sending is {'paused' if st['paused'] else 'running'} ({st['state']}); {queued} queued, {sent} sent."
     return text, {"kind": "send", "title": "Send status", "facts": facts, "open": open_in("automation")}
+
+
+def research_inbox(session: Session, runner: Runner, args: dict[str, Any], ctx: Context) -> tuple[str, dict[str, Any]]:
+    """The answer to "collect the data from research": real records only. A lead cannot be fetched or imported from
+    here; this only reports what the Research Agent has already sent after a person approved it."""
+    box = operations.research_inbox(session, runner)
+    if not box["leads"]:
+        text = "Nothing has arrived from the Research Agent yet. Approve leads there and they arrive here."
+    else:
+        latest = box["by_run"][0]
+        total = f"{box['leads']} lead{'s' if box['leads'] != 1 else ''}"
+        where = (f"Research run {latest['run_id']}" if len(box["by_run"]) == 1 else
+                 f"Research ({_plural(latest['leads'], 'lead')} from run {latest['run_id']}, the latest run)")
+        waiting = box["awaiting_approval"]
+        if box["undrafted"]:
+            drafts = f"{box['undrafted']} still need a draft. Draft emails?"
+        else:
+            drafts = ("Every lead has its draft." if not waiting
+                      else "" if waiting == box["leads"] else "Every approved lead has its draft.")
+        text = f"{total} arrived from {where}. " + drafts
+        if waiting:  # a submission is not an approval: nothing is drafted until a person approves it
+            text += (f"{' ' if drafts else ''}{waiting} {'is' if waiting == 1 else 'are'} awaiting your approval in the "
+                     "Outreach Agent (Submissions); nothing is drafted or sent until you approve.")
+    if box["refused"]:
+        text += f" {len(box['refused'])} hand-off(s) were refused: see Events."
+    facts = {"Leads from Research": box["leads"], "Awaiting your approval": box["awaiting_approval"],
+             "Waiting for a draft": box["undrafted"],
+             "Receiving from Research": "connected" if box["receiving"] else "not connected",
+             "Last event": box["last_event_at"] or "none yet"}
+    return text, {"kind": "research", "title": "From the Research Agent", "facts": facts, "open": open_in("leads")}
+
+
+def show_events(session: Session, runner: Runner, args: dict[str, Any], ctx: Context) -> tuple[str, dict[str, Any]]:
+    rows = pipeline.events(session, runner.settings)[-5:]
+    text = "No events yet." if not rows else "Latest: " + "; ".join(f"{r['type']}: {r['detail']}" for r in rows)
+    return text, {"kind": "events", "title": "Events", "facts": {r["at"] or "": r["detail"] for r in rows}, "open": open_in("events")}
 
 
 # ---- writes: plan, then run after Confirm --------------------------------------------------------------------
@@ -344,31 +380,6 @@ def _names(rows: dict[int, dict[str, Any]], ids: list[int], limit: int = 5) -> s
     return ", ".join(names) + (f" and {more} more" if more > 0 else "")
 
 
-class ImportArgs(BaseModel):
-    limit: int = Field(50, ge=1, le=100, description="How many of the newest Research Agent companies")
-
-
-def plan_import(session: Session, runner: Runner, args: dict[str, Any], ctx: Context) -> Plan:
-    n = args.get("limit") or 50
-    return Plan(
-        "Import leads from the Research Agent",
-        f"Reads up to {n} of the newest Research Agent companies and runs each through the intake check. "
-        "No email is written or sent.",
-        n,
-        open_in("leads"),
-        {"limit": n},
-    )
-
-
-async def run_import(runner: Runner, actor: str, args: dict[str, Any]) -> tuple[bool, str, dict[str, Any]]:
-    r = await operations.import_research(runner, actor, args["limit"])
-    msg = (
-        f"Imported {r['imported']} new ({r['valid']} valid, {r['duplicates']} duplicates, {r['opted_out']} opted out, "
-        f"{len(r['invalid'])} invalid); {r['already_known']} already known."
-    ) + (" Still importing in the background." if r["more"] else "")
-    return True, msg, open_in("leads", r["lead_ids"])
-
-
 class DraftArgs(BaseModel):
     lead_ids: list[int] | None = Field(None, description="Leads to draft for; every eligible lead when left out")
     names: list[str] | None = Field(None, max_length=20, description="Or organisation / contact names to look up")
@@ -380,9 +391,12 @@ def plan_drafts(session: Session, runner: Runner, args: dict[str, Any], ctx: Con
     if args.get("names") and not asked:
         raise Nothing(f"No lead matches “{', '.join(args['names'])}”.")
     pool = [r for r in rows if asked is None or r["id"] in asked]
-    eligible = [r for r in pool if r["intake"] == "Valid" and r["stage"] == "leads" and not r["suppressed"]]
+    eligible = [r for r in pool if r["intake"] == "Valid" and r["stage"] == "leads" and not r["suppressed"]
+                and r["approval_status"] == "approved"]  # a submission waiting for a person is never drafted
     if not eligible:
-        raise Nothing("No lead needs a draft: every valid lead already has its one email, or none is selected.")
+        waiting = sum(1 for r in pool if r["approval_status"] == "pending_approval")
+        raise Nothing("No lead needs a draft: every valid lead already has its one email, or none is selected."
+                      + (f" {waiting} lead{'s are' if waiting != 1 else ' is'} awaiting your approval first." if waiting else ""))
     ids = [r["id"] for r in eligible]
     return Plan(
         f"Draft {_plural(len(ids), 'email')}",
@@ -428,7 +442,7 @@ def _target_drafts(session: Session, args: dict[str, Any], ctx: Context, verb: s
 def plan_approve(session: Session, runner: Runner, args: dict[str, Any], ctx: Context) -> Plan:
     picked = _target_drafts(session, args, ctx, "approve")
     bad = [d for d in picked if d["problems"]]
-    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "simulation (nothing leaves the server)"
+    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "sending is off (no provider connected: nothing is sent)"
     return Plan(
         f"Approve {_plural(len(picked), 'draft')}",
         f"Queues them for the paced sender ({mode}), one at a time within the daily limit."
@@ -486,7 +500,7 @@ def plan_approve_batch(session: Session, runner: Runner, args: dict[str, Any], c
     if not waiting:
         raise Nothing(f"The {sector} batch has no draft waiting for approval.")
     bad = sum(1 for e in waiting if crm.check(e.subject, e.body, e.prospect))
-    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "simulation (nothing leaves the server)"
+    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "sending is off (no provider connected: nothing is sent)"
     return Plan(
         f"Approve the {sector} batch",
         f"Approves {_plural(len(waiting), 'waiting draft')} and queues them for sending by {mode}, paced within "
@@ -531,7 +545,7 @@ def _queued(session: Session, runner: Runner) -> int:
 
 def plan_start(session: Session, runner: Runner, args: dict[str, Any], ctx: Context) -> Plan:
     n = _queued(session, runner)
-    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "simulation (nothing leaves the server)"
+    mode = "real SMTP" if runner.settings.sending_mode == "smtp" else "sending is off (no provider connected: nothing is sent)"
     return Plan(
         "Start sending",
         f"The paced sender sends the {_plural(n, 'approved email')} in the queue one at a time by {mode}, with "
@@ -646,8 +660,10 @@ TOOLS: dict[str, Tool] = {
         Tool("batch_summary", "The College, School, IT (and Other) batches.", BatchArgs, "batches", False,
              read=batch_summary),  # fmt: skip
         Tool("send_status", "Sending mode, queue and today's count.", NoArgs, "automation", False, read=send_status),
-        Tool("import_leads", "Import the newest Research Agent companies.", ImportArgs, "leads", True,
-             plan=plan_import, run=run_import),  # fmt: skip
+        Tool("research_inbox", "Check what has arrived from the Research Agent.", NoArgs, "leads", False,
+             read=research_inbox),  # fmt: skip
+        Tool("show_events", "The latest events, with any lead the Research Agent sent that was refused.", NoArgs,
+             "events", False, read=show_events),  # fmt: skip
         Tool("draft_emails", "Write one email per eligible lead.", DraftArgs, "drafts", True, plan=plan_drafts,
              run=run_drafts),  # fmt: skip
         Tool("approve_drafts", "Approve drafts for sending.", EmailsArgs, "drafts", True, plan=plan_approve,

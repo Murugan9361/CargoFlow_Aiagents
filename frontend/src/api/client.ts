@@ -7,6 +7,9 @@ export type AgentHealth = components['schemas']['AgentHealth']
 type Token = components['schemas']['TokenResponse']
 type LoginBody = components['schemas']['LoginRequest']
 
+/** What a refused "too many requests" says on the screen. The gateway's own words are not for the owner. */
+export const BUSY_MESSAGE = 'The server is busy. Wait a few seconds and try again.'
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -14,6 +17,11 @@ export class ApiError extends Error {
     readonly status: number,
   ) {
     super(message)
+  }
+
+  /** The gateway is refusing for now, not failing: the same request will do later. */
+  get busy(): boolean {
+    return this.status === 429
   }
 
   get gatewayDown(): boolean {
@@ -34,6 +42,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 8000
   if (!response.ok) {
     if (response.status === 401 && session) clearSession()
     const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+    if (response.status === 429) throw new ApiError(BUSY_MESSAGE, 429)
     throw new ApiError(
       typeof body?.detail === 'string' ? body.detail : `Request failed (${response.status})`,
       response.status,

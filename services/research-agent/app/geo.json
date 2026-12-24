@@ -1,0 +1,25 @@
+{
+  "_about": "Words that help read a place. Nothing here limits where a search may run: any place the owner types is searched.",
+  "short_names": {
+    "usa": "US", "u.s.a": "US", "u.s": "US", "us": "US", "america": "US", "united states of america": "US",
+    "uk": "GB", "u.k": "GB", "britain": "GB", "great britain": "GB",
+    "uae": "AE", "u.a.e": "AE", "emirates": "AE",
+    "russia": "RU", "south korea": "KR", "north korea": "KP", "vietnam": "VN", "iran": "IR", "syria": "SY",
+    "czech republic": "CZ", "czechia": "CZ", "ivory coast": "CI", "turkey": "TR", "türkiye": "TR", "laos": "LA",
+    "holland": "NL", "the netherlands": "NL", "bolivia": "BO", "venezuela": "VE", "tanzania": "TZ", "moldova": "MD",
+    "brasil": "BR", "deutschland": "DE", "españa": "ES", "espana": "ES", "bharat": "IN", "nippon": "JP",
+    "drc": "CD", "dr congo": "CD", "ksa": "SA", "prc": "CN", "roc": "TW", "taiwan": "TW", "hong kong": "HK"
+  },
+  "everywhere": [
+    "the world", "world", "the whole world", "worldwide", "world wide", "globally", "the globe", "anywhere",
+    "everywhere", "all countries", "any country", "earth", "international", "internationally"
+  ],
+  "open_use_suffixes": [
+    "io", "co", "ai", "tv", "me", "cc", "ly", "fm", "to", "gg", "sh", "ws", "la", "st", "vc", "im", "so", "tk"
+  ],
+  "public_body_labels": [
+    "gov", "gouv", "gob", "govt", "government", "go", "gv", "gc", "nic", "mil", "edu", "ac", "sch", "k12", "res",
+    "bund", "admin", "gub", "gouvernement", "regierung", "nhs", "police", "parliament"
+  ],
+  "public_body_endings": ["gov", "edu", "mil", "int"]
+}

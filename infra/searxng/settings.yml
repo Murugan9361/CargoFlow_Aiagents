@@ -7,7 +7,6 @@ use_default_settings:
       - duckduckgo
       - google
       - yahoo
-      - startpage
 
 server:
   # Only reachable from the other CargoFlow containers, so the public-instance rate limiter is not needed.
@@ -18,30 +17,40 @@ server:
 search:
   safe_search: 1
   autocomplete: ""
+  # After an engine fails (a timeout, say) SearXNG pauses it and answers "Suspended" to every query until the pause
+  # is over. The default pause is 5 s, which turned one slow answer into a blackout for all the other queries of a
+  # run. Keep it shorter than WEB_SEARCH_RETRY_PAUSE (2.5 s), so the agent's one retry finds the engine back.
+  # A CAPTCHA (1 h), access denied and too many requests (3 min) keep their own, longer pauses.
+  # Setting names checked in the SearXNG image's own settings.yml and search/processors/abstract.py on 2026-12-23.
+  ban_time_on_fail: 2
+  max_ban_time_on_fail: 2
   formats:
     - html
     - json
 
 outgoing:
-  # Short on purpose: a slow engine is dropped from that one search instead of making the run wait.
+  # A slow engine is dropped from that one search instead of making the run wait, but the limit has to fit a slow
+  # connection. On 2026-12-23 the first requests of a run to bing and yahoo both hit the old 4 s limit (a plain curl
+  # to bing took 3.5 s a few minutes later), which paused both for the rest of that run. The research agent waits
+  # a little longer than max_request_timeout
+  # (WEB_SEARCH_TIMEOUT, 10 s), so SearXNG can still say which engine was slow.
   # Setting names checked against docs.searxng.org on 2026-12-22 (outgoing, engines and search sections).
-  request_timeout: 4.0
-  max_request_timeout: 6.0
+  request_timeout: 7.0
+  max_request_timeout: 9.0
 
 # Measured from this machine on 2026-12-22 for the query "colleges Chennai official website":
-#   bing 10 results in 0.4 s, yahoo 7 in 1.2 s, startpage answered, duckduckgo CAPTCHA, google access denied.
+#   bing 10 results in 0.4 s, yahoo 7 in 1.2 s, duckduckgo CAPTCHA, google access denied.
 # duckduckgo and google are therefore switched off. Turn one back on here if it answers where you run this;
 # the research agent also skips any engine that keeps failing and shows that under "Sources used".
+# startpage is not used: the SearXNG image marks it `inactive: true` (it needs a proof-of-work captcha), so it is
+# never loaded, and a request for engines=startpage silently runs every default engine instead (checked 2026-12-23).
 engines:
   - name: bing
     disabled: false
-    timeout: 4.0
+    timeout: 7.0
   - name: yahoo
     disabled: false
-    timeout: 4.0
-  - name: startpage
-    disabled: false
-    timeout: 4.0
+    timeout: 7.0
   - name: duckduckgo
     disabled: true
   - name: google

@@ -1,148 +1,134 @@
-"""Research Agent intake, validation, duplicate detection and sector batching."""
+"""Research Agent intake: a lead exists only if a complete Research hand-off created it. Plus validation,
+duplicate detection and sector batching."""
 
 from typing import Any
 
-import httpx
+import pytest
 from app import models as m
-from app.adapters.research import ResearchClient
-from app.services import intake, operations, pipeline
+from app.services import intake, origin, pipeline
 from app.services.runner import Runner
-from cargoflow_shared.events.models import Event, EventType
-from conftest import SETTINGS, add_prospect, company, prospect_in, research_returning
+from conftest import SETTINGS, add_prospect, prospect_in, research_event, origin_of
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 
-async def test_research_event_creates_a_valid_prospect_with_a_draft(runner: Runner, session: Session) -> None:
-    await runner.on_account_ready(
-        Event(type=EventType.ACCOUNT_READY, source="research-agent", payload={"company_id": 7})
-    )
-    prospect = session.scalar(select(m.Prospect))
-    assert prospect is not None
-    assert (prospect.research_company_id, prospect.company_name, prospect.email) == (
-        7,
-        "Marina Freight",
-        "priya@marinafreight.example",
-    )
-    assert prospect.sector == "Logistics" and prospect.sector_source == "research"
-    assert prospect.intake_status == "valid"
-    assert prospect.raw_research["decision_makers"][0]["name"] == "Priya Raman"  # source kept unchanged
-    assert "Hiring two export executives" in (prospect.research_summary or "")
-    assert [(e.kind, e.status) for e in prospect.emails] == [("initial", "pending_approval")]
+def count(session: Session, model: Any) -> int:
+    session.expire_all()
+    return session.scalar(select(func.count()).select_from(model)) or 0
 
 
-async def test_redelivered_research_event_is_processed_once(runner: Runner, session: Session) -> None:
-    event = Event(type=EventType.ACCOUNT_READY, source="research-agent", payload={"company_id": 7})
-    await runner.on_account_ready(event)
-    await runner.on_account_ready(event)
-    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 1
-    assert session.scalar(select(func.count()).select_from(m.Email)) == 1
+def refusals(session: Session) -> list[m.Activity]:
+    session.expire_all()
+    return list(session.scalars(select(m.Activity).where(m.Activity.action == "lead.rejected")))
 
 
-async def test_research_company_without_email_is_parked_for_review(engine, kit, session: Session) -> None:
-    data = company(email=None, email_verified=False)
-    runner = Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(data))
-    await runner.on_account_ready(
-        Event(type=EventType.ACCOUNT_READY, source="research-agent", payload={"company_id": 7})
-    )
-    prospect = session.scalar(select(m.Prospect))
-    assert prospect is not None and prospect.intake_status == "incomplete"
-    assert "business email is missing" in prospect.validation_errors
-    assert prospect.contact_name is None  # nothing invented
-    assert prospect.emails == []
+# ---- a genuine hand-off becomes exactly one lead -------------------------------------------------------
 
 
-def web_company(**kw: Any) -> dict[str, Any]:
-    """A real company as the Research Agent returns it: no decision makers, public contacts in `evidence`."""
-    fields = {
-        "email": {"value": "info@cityhospital.example", "status": "verified", "source_url": "https://cityhospital.example"},
-        "phone": {"value": "+91 44 4000 1234", "status": "unverified", "source_url": None},
-    }  # fmt: skip
-    return {"id": 7, "name": "City Hospital", "city": "Chennai", "domain": "cityhospital.example", "phone": None,
-            "source": "web", "review_status": "approved", "evidence": {"fields": fields},
-            "enrichment": {"city": "Chennai", "business_type": "hospitals", "website": None},
-            "decision_makers": [], "buying_signals": []} | kw  # fmt: skip
-
-
-READY = Event(type=EventType.ACCOUNT_READY, source="research-agent", payload={"company_id": 7})
-PASS = {"lead_id": "R-7", "payload": {"company_id": 7, "company": "City Hospital"}}
-
-
-async def test_real_company_uses_its_published_contacts(engine, kit, session: Session) -> None:
-    runner = Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(web_company()))
-    await runner.on_pass(PASS, None)
+async def test_research_event_creates_one_lead_with_its_origin_and_a_draft(runner: Runner, session: Session) -> None:
+    await runner.on_pass(research_event(7, organisation="City Hospital", organisation_type="hospitals",
+                                        email="info@cityhospital.example", website="https://cityhospital.example",
+                                        city="Chennai"), "cid-7")  # fmt: skip
     p = session.scalar(select(m.Prospect))
-    assert p is not None and p.intake_status == "valid"
-    assert (p.email, p.phone, p.sector) == ("info@cityhospital.example", "+91 44 4000 1234", "Healthcare")
-    assert p.contact_name is None and len(p.emails) == 1
-    assert pipeline.research(p)["verified_email"] is True
+    assert p is not None
+    assert (p.research_company_id, p.company_name, p.email, p.sector) == (
+        7, "City Hospital", "info@cityhospital.example", "Healthcare")  # fmt: skip
+    assert p.intake_status == "valid" and p.contact_name is None  # nothing invented
+    proof = p.research_origin
+    assert proof["source"] == "research" and proof["handoff_id"] == "h-7" and proof["run_id"] == 7
+    assert proof["idempotency_key"] == "research-lead:7" and proof["approved_by"] == "owner"
+    assert proof["evidence"]["sources"][0]["url"].endswith("/contact")
+    assert origin.is_genuine(proof)
+    assert [(e.kind, e.status) for e in p.emails] == [("initial", "pending_approval")]
+    assert pipeline.research(p)["run_id"] == 7 and pipeline.research(p)["genuine"] is True
 
 
-async def test_real_company_waits_for_approval_then_arrives(engine, kit, session: Session) -> None:
-    waiting = research_returning(web_company(review_status=None))
-    runner = Runner(SETTINGS, engine=engine, kit=kit, research=waiting)
-    await runner.on_account_ready(READY)
-    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 0
-    runner.research = research_returning(web_company())
-    await runner.on_pass(PASS, None)
-    assert session.scalar(select(func.count()).select_from(m.Email)) == 1
+async def test_the_lead_page_says_where_it_came_from(runner: Runner, session: Session) -> None:
+    await runner.on_pass(research_event(8, run_id=73, approved_by="admin", approved_at="2026-12-23T09:00:00"), None)
+    p = session.scalar(select(m.Prospect))
+    assert origin.line(p.research_origin) == "From Research run 73, approved by admin on 23 Dec"
+    assert origin.line({"source": "research", "handoff_id": "x"}) == (
+        "From the Research Agent, but its record is incomplete: kept, not trusted")
+    assert origin.line(None) is None
 
 
-async def test_import_skips_real_companies_not_approved(engine, kit, session: Session) -> None:
-    runner = Runner(SETTINGS, engine=engine, kit=kit)
-
-    row = {"id": 7, "company": "City Hospital", "result": "Enriched", "evidence": {}, "review_status": None}
-    runner.research = research_returning({"items": [row], "total": 1})
-    summary = await operations.import_research(runner, "tester")
-    assert summary["imported"] == 0 and "Not approved" in summary["invalid"][0]["reason"]
+async def test_redelivered_event_makes_no_second_lead(runner: Runner, session: Session) -> None:
+    event = research_event(7)
+    await runner.on_pass(event, None)
+    await runner.on_pass(event, None)
+    assert count(session, m.Prospect) == 1 and count(session, m.Email) == 1 and refusals(session) == []
 
 
-async def test_import_reaches_older_companies_past_the_known_ones(engine, kit, session: Session) -> None:
-    rows = [{"id": i, "company": f"Company {i}", "result": "Enriched"} for i in range(150, 0, -1)]
-    rows[120]["result"] = "Duplicate"  # id 30: not a lead
-
-    def api(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/results":
-            page = int(request.url.params["page"])
-            return httpx.Response(200, json={"items": rows[(page - 1) * 100 : page * 100], "total": len(rows)})
-        i = int(request.url.path.rsplit("/", 1)[1])
-        person = {"name": "Asha", "email": f"a{i}@c{i}.example", "email_verified": True}
-        return httpx.Response(200, json={"id": i, "name": f"Company {i}", "source": "vibe", "decision_makers": [person]})
-
-    for i in range(41, 151):  # the newest 110 are already here
-        add_prospect(session, prospect_id=None, research_company_id=i, email=f"a{i}@c{i}.example")
-    runner = Runner(SETTINGS, engine=engine, kit=kit,
-                    research=ResearchClient("http://research.test", httpx.MockTransport(api)))  # fmt: skip
-    summary = await operations.import_research(runner, "tester", limit=50)
-    assert (summary["imported"], summary["already_known"], summary["invalid"]) == (39, 110, [])
-    assert summary["more"] is False
+async def test_same_company_with_a_new_event_id_is_still_one_lead(runner: Runner, session: Session) -> None:
+    await runner.on_pass(research_event(7), None)
+    await runner.on_pass(research_event(7) | {"handoff_id": "h-7-again"}, None)
+    assert count(session, m.Prospect) == 1
 
 
-async def test_long_import_answers_in_time_and_finishes_in_background(engine, kit, session: Session, monkeypatch) -> None:
-    rows = [{"id": i, "company": f"Company {i}", "result": "Enriched"} for i in range(1, 9)]
-
-    def api(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/results":
-            return httpx.Response(200, json={"items": rows, "total": len(rows)})
-        i = int(request.url.path.rsplit("/", 1)[1])
-        person = {"name": "Asha", "email": f"a{i}@c{i}.example", "email_verified": True}
-        return httpx.Response(200, json={"id": i, "name": f"Company {i}", "source": "vibe", "decision_makers": [person]})
-
-    monkeypatch.setattr(operations, "IMPORT_WAIT_SECONDS", 0)
-    runner = Runner(SETTINGS, engine=engine, kit=kit,
-                    research=ResearchClient("http://research.test", httpx.MockTransport(api)))  # fmt: skip
-    first = await operations.import_research(runner, "tester")
-    task = runner.import_task
-    await operations.import_research(runner, "tester")
-    assert first["more"] is True and runner.import_task is task  # asking again joins the running import
-    done = await task
-    assert (done["imported"], done["more"]) == (8, False)
-    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 8
+async def test_phone_only_lead_is_kept_for_review_with_no_email_draft(runner: Runner, session: Session) -> None:
+    await runner.on_pass(research_event(9, email=None, emails=[], phone="+91 44 4000 1234",
+                                        phones=[{"kind": "main", "value": "+91 44 4000 1234",
+                                                 "evidence": {"source_url": "https://lotustest.example/contact"}}]), None)  # fmt: skip
+    p = session.scalar(select(m.Prospect))
+    assert p is not None and p.intake_status == "incomplete" and p.phone == "+91 44 4000 1234"
+    assert "business email is missing" in p.validation_errors and p.emails == []
 
 
-async def test_pass_is_retried_and_still_writes_the_draft(engine, kit, session: Session, monkeypatch) -> None:
+# ---- anything else is refused, and the reason is logged for the Events page ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("label", "event", "reason"),
+    [
+        ("no run id", research_event(1, run_id=None), "run_id"),
+        ("run id zero", research_event(1, run_id=0), "run_id"),
+        ("no approver", research_event(1, approved_by=None), "approval"),
+        ("no approval time", research_event(1, approved_at=None), "approval"),
+        ("no evidence", research_event(1, sources=[]), "sources"),
+        ("no idempotency key", research_event(1, idempotency_key=None), "idempotency_key"),
+        ("not verified", research_event(1, verified=False), "not marked verified"),
+        ("no organisation", research_event(1, organisation=None), "organisation"),
+        ("no contact at all", research_event(1, email=None, emails=[], phone=None, phones=[]), "no email and no phone"),
+        ("no event id", research_event(1) | {"handoff_id": None}, "no Research event id"),
+        ("another agent", research_event(1) | {"from": "whatsapp"}, "not from the Research Agent"),
+        ("a person typed it", research_event(1) | {"from": "admin"}, "not from the Research Agent"),
+        ("no sender", {k: v for k, v in research_event(1).items() if k != "from"}, "unknown source"),
+        ("empty payload", research_event(1) | {"payload": {}}, "no lead data"),
+        ("payload not an object", research_event(1) | {"payload": "Lotus Logistics"}, "no lead data"),
+    ],
+)  # fmt: skip
+async def test_incomplete_or_foreign_events_are_refused_and_logged(
+    runner: Runner, session: Session, label: str, event: dict[str, Any], reason: str
+) -> None:
+    await runner.on_pass(event, None)
+    assert count(session, m.Prospect) == 0 and count(session, m.Email) == 0, label
+    [row] = refusals(session)
+    assert reason in row.detail["reason"], (label, row.detail)
+    assert row.detail["handoff_id"] == event.get("handoff_id")
+
+
+async def test_a_refused_event_shows_in_events_with_its_reason(runner: Runner, session: Session) -> None:
+    await runner.on_pass(research_event(1, run_id=None), None)
+    shown = [e for e in pipeline.events(session, SETTINGS) if e["type"] == "refused"]
+    assert len(shown) == 1 and shown[0]["lead_id"] is None and shown[0]["detail"].startswith("Lead refused:")
+
+
+def test_the_intake_function_itself_refuses_a_lead_without_an_origin(session: Session) -> None:
+    for proof in (None, {}, {"source": "csv", "handoff_id": "x"}, origin.read(research_event(1))[1] | {"run_id": None}):
+        with pytest.raises(ValueError):
+            intake.receive(session, prospect_in(), origin=proof)
+    assert count(session, m.Prospect) == 0
+
+
+def test_a_submission_pending_approval_is_a_valid_origin_but_not_an_approval(session: Session) -> None:
+    _, proof = origin.read(research_event(1, approved_by=None, approved_at=None, approval_status="pending_approval",
+                                          submitted_by="owner", submitted_at="2026-12-23T08:00:00"))  # fmt: skip
+    assert origin.is_genuine(proof) and proof["approval_status"] == "pending_approval"
+    assert origin.line(proof) == "From Research run 7, submitted by owner on 23 Dec"
+
+
+async def test_pass_is_retried_and_still_writes_the_draft(runner: Runner, session: Session, monkeypatch) -> None:
     monkeypatch.setattr("app.services.runner.PASS_RETRY_SECONDS", (0, 0))
-    runner = Runner(SETTINGS, engine=engine, kit=kit, research=research_returning(web_company()))
     draft, calls = runner.draft, []
 
     async def fails_once(prospect_id: int) -> int | None:
@@ -152,10 +138,27 @@ async def test_pass_is_retried_and_still_writes_the_draft(engine, kit, session: 
         return await draft(prospect_id)
 
     monkeypatch.setattr(runner, "draft", fails_once)
-    await runner.on_pass(PASS, None)
+    await runner.on_pass(research_event(7), None)
     assert len(calls) == 2
-    assert session.scalar(select(func.count()).select_from(m.Prospect)) == 1
-    assert session.scalar(select(func.count()).select_from(m.Email)) == 1
+    assert count(session, m.Prospect) == 1 and count(session, m.Email) == 1
+
+
+# ---- the startup check ---------------------------------------------------------------------------------
+
+
+def test_startup_check_passes_when_every_lead_has_a_research_origin(session: Session) -> None:
+    add_prospect(session)
+    add_prospect(session, company_name="Second Hospital", email="b@second.example")
+    origin.check_startup(session)  # does not raise
+
+
+def test_startup_check_fails_loudly_for_a_lead_with_no_research_origin(session: Session) -> None:
+    add_prospect(session)
+    session.add(m.Prospect(company_name="Made Up Pvt Ltd", email="x@madeup.example", lead_source="csv_upload"))
+    session.commit()
+    with pytest.raises(origin.ForeignLeads) as error:
+        origin.check_startup(session)
+    assert "1 lead(s)" in str(error.value) and "did not come from the Research Agent" in str(error.value)
 
 
 def test_validation_flags_missing_and_invalid_fields(session: Session) -> None:
@@ -184,8 +187,8 @@ def test_duplicate_by_company_and_website(session: Session) -> None:
 
 
 def test_same_source_id_returns_the_existing_record(session: Session) -> None:
-    first, created = intake.receive(session, prospect_in())
-    again, created_again = intake.receive(session, prospect_in(company_name="Changed"))
+    first, created = intake.receive(session, prospect_in(), origin=origin_of(1))
+    again, created_again = intake.receive(session, prospect_in(company_name="Changed"), origin=origin_of(1))
     assert (
         created
         and not created_again

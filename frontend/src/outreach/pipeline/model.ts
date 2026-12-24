@@ -10,13 +10,15 @@ export type Route = 'handoff' | 'whatsapp' | 'stopped'
 /** The one stage tab a lead is in. Every lead is in exactly one, so the stage badges never overlap. */
 export type Stage =
   'leads' | 'drafts' | 'automation' | 'no-reply' | 'bounced' | 'viewed' | 'handoff' | 'whatsapp'
+/** pending_approval: submitted by the Research Agent, waiting for a person. Nothing is drafted or sent until then. */
+export type Approval = 'pending_approval' | 'approved' | 'rejected'
 export type Intake = 'Valid' | 'Duplicate' | 'Opted-out' | 'Invalid'
 export type Personalization = 'High' | 'Medium' | 'Low'
 export type DraftStatus = 'ok' | 'needs_review'
 /** Interested goes to Handoff, Little ok to WhatsApp; Not interested is suppressed. */
 export type CustomerStatus = 'Interested' | 'Little ok' | 'Not interested'
-export type EventType = 'sent' | 'reply' | 'click' | 'bounce' | 'demo request' | 'auto-reply'
-export type EventClass = 'No reply yet' | 'Bounce' | 'Reply/Click/Demo' | 'Logged'
+export type EventType = 'sent' | 'reply' | 'click' | 'bounce' | 'demo request' | 'auto-reply' | 'refused'
+export type EventClass = 'No reply yet' | 'Bounce' | 'Reply/Click/Demo' | 'Logged' | 'Refused'
 
 export interface Lead {
   id: number
@@ -37,6 +39,12 @@ export interface Lead {
   /** An upset reply: every automatic message stopped and a person took over. */
   upset: boolean
   suppressed: boolean
+  approval: Approval
+  approvedBy: string | null
+  approvedAt: string | null
+  submittedBy: string | null
+  submittedAt: string | null
+  researchRunId: number | null
 }
 
 export interface ResearchRow {
@@ -44,6 +52,22 @@ export interface ResearchRow {
   source: string
   verifiedEmail: boolean
   dateFound: string
+  /** "From Research run 73, approved by admin on 23 Dec": where the lead came from, or null if it has no origin. */
+  from: string | null
+  runId: number | null
+  /** The Research Agent's record of the hand-off is complete (event id, run, approver, evidence). */
+  genuine: boolean
+}
+
+/** What has arrived from the Research Agent, from real records only. */
+export interface ResearchInbox {
+  /** The service is listening for the Research Agent's events. */
+  receiving: boolean
+  lastEventAt: string | null
+  leads: number
+  byRun: { runId: number; leads: number }[]
+  undrafted: number
+  refused: { reason: string; at: string }[]
 }
 
 export interface Draft {
@@ -58,7 +82,7 @@ export interface Draft {
   reviewNote: string | null
   problems: string[]
   factsUsed: string[]
-  /** pending_approval, approved, rejected, simulated, smtp_accepted, ... */
+  /** pending_approval, approved, rejected, smtp_accepted, ... */
   emailStatus: string
   approvedBy: string | null
   approvedAt: string | null
@@ -72,7 +96,8 @@ export interface Automation {
   paused: boolean
   /** ready | paused | daily limit reached | waiting for the gap between sends */
   state: string
-  mode: 'simulation' | 'smtp'
+  /** off: no email provider is connected, nothing is sent. smtp: a provider is connected. */
+  mode: 'off' | 'smtp'
   modeReason: string | null
   nextSendAt: string | null
   testRecipient: string | null
@@ -89,12 +114,12 @@ export interface QueueRow {
   scheduled: string
   status: 'queued' | 'sent' | 'failed'
   messageId: string | null
-  simulated: boolean
   error: string | null
 }
 
 export interface OutreachEvent {
-  leadId: number
+  /** Null for a lead the Research Agent sent that was refused: it was never stored. */
+  leadId: number | null
   type: EventType
   /** Shown as is. */
   time: string
@@ -169,6 +194,7 @@ export interface OutreachData {
   viewed: ViewedRow[]
   handoff: HandoffBrief[]
   whatsapp: WhatsAppRow[]
+  inbox: ResearchInbox
 }
 
 /* ---------- derived values ---------- */
@@ -206,8 +232,25 @@ export const findLead = (data: OutreachData, id: number): Lead | undefined =>
 /** Display name of a lead: the person, else the organisation. */
 export const leadName = (l: Lead | undefined) => l?.name || l?.organisation || '-'
 
-/** The stage chip of a lead: the tab it is in. */
-export const leadStatus = (lead: Lead) => ({ label: STAGE_LABEL[lead.stage], tone: STAGE_TONE[lead.stage] })
+/**
+ * The status chip of a lead: "Awaiting approval" while a person has not approved it, "Rejected" if one refused it,
+ * otherwise the tab it is in.
+ */
+export const leadStatus = (lead: Lead): { label: string; tone: Tone } =>
+  lead.approval === 'pending_approval'
+    ? { label: 'Awaiting approval', tone: 'amber' }
+    : lead.approval === 'rejected'
+      ? { label: 'Rejected', tone: 'grey' }
+      : { label: STAGE_LABEL[lead.stage], tone: STAGE_TONE[lead.stage] }
+
+/** A lead a person has not approved: no draft, hand-off or WhatsApp action is offered for it. */
+export const heldBack = (lead: Lead | undefined) => !!lead && lead.approval !== 'approved'
+
+/** Why a lead that is not approved has its actions off. */
+export const notApprovedWhy = (lead: Lead | undefined) =>
+  lead?.approval === 'rejected'
+    ? 'Rejected: this lead was not approved, so nothing is drafted or sent for it.'
+    : 'Awaiting approval: approve it on the Sector Batches tab first. Nothing is drafted or sent until then.'
 
 export const INTAKE_TONE: Record<Intake, Tone> = {
   Valid: 'green',
@@ -234,6 +277,7 @@ export const CLASS_TONE: Record<EventClass, Tone> = {
   Bounce: 'red',
   'Reply/Click/Demo': 'green',
   Logged: 'grey',
+  Refused: 'red',
 }
 export const EVENT_TONE: Record<EventType, Tone> = {
   sent: 'grey',
@@ -242,13 +286,15 @@ export const EVENT_TONE: Record<EventType, Tone> = {
   bounce: 'red',
   'demo request': 'green',
   'auto-reply': 'amber',
+  refused: 'red',
 }
 
 /** Auto-replies are not replies. A send is classified only when nothing else came back. */
 export function classify(data: OutreachData, e: OutreachEvent): EventClass {
+  if (e.type === 'refused') return 'Refused'
   if (e.type === 'bounce') return 'Bounce'
   if (e.type === 'auto-reply') return 'No reply yet'
-  if (e.type === 'sent') return findLead(data, e.leadId)?.outcome === 'no_reply' ? 'No reply yet' : 'Logged'
+  if (e.type === 'sent') return (e.leadId === null ? undefined : findLead(data, e.leadId))?.outcome === 'no_reply' ? 'No reply yet' : 'Logged'
   return 'Reply/Click/Demo'
 }
 
@@ -318,6 +364,7 @@ export function counts(data: OutreachData) {
     waitingBatches: batches(data).filter((b) => b.state === 'waiting').length,
     events: data.events.length,
     suppressed: data.leads.filter((l) => l.suppressed).length,
+    awaitingApproval: data.leads.filter((l) => l.approval === 'pending_approval').length,
   }
 }
 

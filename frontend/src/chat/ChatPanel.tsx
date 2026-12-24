@@ -11,6 +11,7 @@ import {
   loadSession,
   loadSettings,
   sendMessage,
+  testConnection,
   type AgentReply,
   type AgentSettingsView,
   type Handoff,
@@ -89,6 +90,8 @@ export function ChatPanel({
   footer,
   footerKey,
   plain,
+  noDemo,
+  followUpButtons,
 }: {
   agent: string
   hint?: string
@@ -111,6 +114,10 @@ export function ChatPanel({
   footerKey?: string
   /** Only what is said and what went wrong: no scores, cards, raw replies or progress notes. */
   plain?: boolean
+  /** No demo mode: without a gateway sign-in the chat says so and calls nothing. */
+  noDemo?: boolean
+  /** Show the 2 to 4 buttons the agent sets with each answer, and these before the first one. */
+  followUpButtons?: string[]
 }) {
   const name = AGENTS.find((a) => a.id === agent)?.name ?? agent
   const queryClient = useQueryClient()
@@ -118,6 +125,8 @@ export function ChatPanel({
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [settings, setSettings] = useState<AgentSettingsView | null>(null)
+  /** The last message the model could not answer, so it can be tried again or the connection tested. */
+  const [failed, setFailed] = useState<{ text: string; message: string } | null>(null)
   const sessionRef = useRef<string | null>(sessionStorage.getItem(storeKey(agent)))
   const leadRef = useRef<string>(newLead())
   const endRef = useRef<HTMLDivElement>(null)
@@ -144,7 +153,7 @@ export function ChatPanel({
         sessionStorage.removeItem(storeKey(agent))
         onSession?.(null)
       })
-  }, [agent])
+  }, [agent]) // eslint-disable-line react-hooks/exhaustive-deps -- runs when the agent changes, not when the page passes a new callback
 
   useEffect(() => {
     if (!restored) return
@@ -170,6 +179,7 @@ export function ChatPanel({
     if (!message || busy) return
     setText('')
     setBusy(true)
+    setFailed(null)
     push({ role: 'user', text: message })
     try {
       if (!sessionRef.current) {
@@ -177,7 +187,7 @@ export function ChatPanel({
         sessionStorage.setItem(storeKey(agent), sessionRef.current)
         onSession?.(sessionRef.current)
       }
-      for await (const item of sendMessage(agent, sessionRef.current, message, leadRef.current)) {
+      for await (const item of sendMessage(agent, sessionRef.current, message, leadRef.current, noDemo)) {
         if (item.event === 'result') push({ role: 'agent', text: item.data.summary, reply: item.data })
         else if (item.event === 'action') {
           const refresh = () =>
@@ -208,14 +218,28 @@ export function ChatPanel({
             text: `Waiting for approval before it goes to ${nameOf(item.data.to)}.`,
           })
         else if (item.event === 'route_rejected') push({ role: 'note', tone: 'bad', text: item.data.message })
-        else if (item.event === 'paused' || item.event === 'error')
+        else if (item.event === 'paused') push({ role: 'note', tone: 'bad', text: item.data.message })
+        else if (item.event === 'error') {
           push({ role: 'note', tone: 'bad', text: item.data.message })
+          if (item.data.kind || /API key/i.test(item.data.message)) setFailed({ text: message, message: item.data.message })
+        }
       }
     } catch {
       push({ role: 'note', tone: 'bad', text: 'Something went wrong. Please try again.' })
     } finally {
       setBusy(false)
       void loadSettings(agent).then(setSettings)
+    }
+  }
+
+  async function checkConnection() {
+    setBusy(true)
+    try {
+      const result = await testConnection(agent)
+      push({ role: 'note', tone: result.ok ? 'ok' : 'bad', text: result.message })
+      if (result.ok) setFailed(null)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -239,14 +263,18 @@ export function ChatPanel({
   const mock = !settings || settings.llm_mode === 'mock' || noKey
   // The AI proposes what to ask next with each answer; before the first one, the ready questions.
   const followUps = [...lines].reverse().find((line) => line.reply)?.reply?.follow_ups
-  const quickAsks = SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
+  const quickAsks = followUpButtons
+    ? followUps?.length
+      ? followUps.slice(0, 4)
+      : followUpButtons
+    : SUGGESTIONS[agent] && (followUps?.length ? followUps.slice(0, 4) : SUGGESTIONS[agent])
   return (
     <aside className="chat" aria-label={`Chat with ${name}`}>
       <div className="chathead">
         <div>
           <b>Chat with {name}</b>
           <small className={mock ? 'tone-text-warn' : 'tone-text-ok'}>
-            {!settings ? 'demo mode (mock login)' : (mock && keylessNote) || settings.llm_mode_note}
+            {!settings ? (noDemo ? 'Sign in with a gateway account to chat' : 'demo mode (mock login)') : (mock && keylessNote) || settings.llm_mode_note}
           </small>
           {noKey && (
             <Link className="chip" to="/settings">
@@ -293,6 +321,19 @@ export function ChatPanel({
           ))}
         {busy && <div className="chatline chatline-agent mut">Working…</div>}
         {footer}
+        {failed && !busy && (
+          <div className="chatsuggest" role="group" aria-label="The model did not answer">
+            <button type="button" className="chip" onClick={() => void submit(undefined, failed.text)}>
+              Try again
+            </button>
+            <button type="button" className="chip" onClick={() => void checkConnection()}>
+              Test connection
+            </button>
+            <Link className="chip" to="/settings">
+              Key settings
+            </Link>
+          </div>
+        )}
         <div ref={endRef} />
       </div>
       {quickAsks && (

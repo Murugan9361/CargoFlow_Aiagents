@@ -26,6 +26,14 @@ class IntakeStatus(StrEnum):
     FAILED = "failed"  # processing raised an error: needs a person
 
 
+class ApprovalStatus(StrEnum):
+    """Who may contact the lead. A lead the Research Agent submits waits here until a person approves it."""
+
+    PENDING = "pending_approval"  # submitted by Research; nothing is drafted or sent until a person approves
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class ResponseStatus(StrEnum):
     NONE = "none"  # nothing sent yet, or sent and still inside the waiting window
     AWAITING = "awaiting_reply"
@@ -51,7 +59,6 @@ class EmailStatus(StrEnum):
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     SENDING = "sending"
-    SIMULATED = "simulated"  # simulation mode: recorded, nothing left this service
     SMTP_ACCEPTED = "smtp_accepted"  # the SMTP server took it; delivery is not confirmed
     DELIVERY_CONFIRMED = "delivery_confirmed"  # only from a verified delivery event
     FAILED = "failed"
@@ -65,7 +72,6 @@ class EmailStatus(StrEnum):
 
 OPEN_EMAIL = (EmailStatus.DRAFT, EmailStatus.PENDING_APPROVAL, EmailStatus.APPROVED)
 SENT_EMAIL = (
-    EmailStatus.SIMULATED,
     EmailStatus.SMTP_ACCEPTED,
     EmailStatus.DELIVERY_CONFIRMED,
     EmailStatus.REPLIED,
@@ -108,6 +114,21 @@ class Prospect(Base):
     whatsapp_permission: Mapped[bool] = mapped_column(Boolean, default=False)
     consent_note: Mapped[str | None] = mapped_column(String(255))
     raw_research: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # untouched source record
+    # The proof the lead came from the Research Agent: event id, run, approver, time, idempotency key, evidence.
+    # A lead without it is not genuine (app/services/origin.py); the service refuses to start while one exists.
+    research_origin: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+
+    # A submission from Research is "pending_approval" until a person approves it in the Outreach Agent (who and
+    # when are kept here and in the activity log). A lead Research approved itself, and every lead that existed
+    # before submissions, is "approved". Nothing is drafted, scheduled, routed or sent while it is not "approved".
+    approval_status: Mapped[str] = mapped_column(String(24), index=True, default=ApprovalStatus.APPROVED,
+                                                 server_default="approved")  # fmt: skip
+    approved_by: Mapped[str | None] = mapped_column(String(100))
+    approved_at: Mapped[datetime | None] = mapped_column(TS)
+    submitted_by: Mapped[str | None] = mapped_column(String(100))
+    submitted_at: Mapped[datetime | None] = mapped_column(TS)
+    research_run_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    run_title: Mapped[str | None] = mapped_column(String(255))  # "Hospitals in Madurai"
 
     intake_status: Mapped[str] = mapped_column(String(16), index=True, default=IntakeStatus.VALID)
     validation_errors: Mapped[list[str]] = mapped_column(JSON, default=list)
@@ -155,7 +176,7 @@ class Email(Base):
     approved_at: Mapped[datetime | None] = mapped_column(TS)
     attempted_at: Mapped[datetime | None] = mapped_column(TS)
     sent_at: Mapped[datetime | None] = mapped_column(TS, index=True)
-    mode: Mapped[str | None] = mapped_column(String(16))  # simulation | smtp
+    mode: Mapped[str | None] = mapped_column(String(16))  # smtp
     smtp_message_id: Mapped[str | None] = mapped_column(String(255))
     smtp_response: Mapped[str | None] = mapped_column(String(255))
     error: Mapped[str | None] = mapped_column(Text)
@@ -176,8 +197,8 @@ class EmailEvent(Base):
     email_id: Mapped[int] = mapped_column(ForeignKey("emails.id", ondelete="CASCADE"), index=True)
     type: Mapped[str] = mapped_column(
         String(24)
-    )  # simulated | smtp_accepted | failed | delivery_confirmed | bounced | replied
-    source: Mapped[str] = mapped_column(String(32))  # simulation | smtp | manual | dsn
+    )  # smtp_accepted | failed | delivery_confirmed | bounced | replied
+    source: Mapped[str] = mapped_column(String(32))  # smtp | manual | dsn
     detail: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 

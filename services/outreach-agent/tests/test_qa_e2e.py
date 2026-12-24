@@ -1,7 +1,7 @@
 """QA suite: the Outreach Agent end to end, case by case (QA1 ... QA12 follow the test plan).
 
 Rules kept here: fictitious prospects only (reserved .example addresses, or a mock-only domain that no mailer ever
-contacts); no real email: the simulated mailer, or a recording / failing mailer that never opens a connection;
+contacts); no real email: a recording / failing mailer that never opens a connection (with sending off nothing is sent);
 other agents mocked (FakeKit, httpx MockTransport); every simulated inbound reply or event is marked as a test
 (source "manual" with "[QA simulated]" text, or source "dsn"/"tracking_integration" with "[QA simulated]" evidence).
 Time-driven work runs on a controlled clock, never by waiting.
@@ -17,7 +17,7 @@ from app.adapters import Delivery, NotSent, OutgoingEmail, Rejected, Uncertain
 from app.services import drafting, emails, handoffs, intake, sending
 from app.services.runner import Runner
 from cargoflow_shared.db import utcnow
-from conftest import SETTINGS, FakeKit, RecordingMailer, handoff_returning, real, research_returning
+from conftest import SETTINGS, FakeKit, RecordingMailer, handoff_returning, origin_of, real, research_event
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
@@ -50,8 +50,8 @@ for _lead in FIVE:
 
 async def receive_five(runner: Runner) -> dict[str, int]:
     ids = {}
-    for data in FIVE:
-        pid, created = await runner.receive(intake.ProspectIn(**data))
+    for n, data in enumerate(FIVE, start=1):
+        pid, created = await runner.receive(intake.ProspectIn(**data), origin_of(n))
         assert created
         ids[data["company_name"]] = pid
     return ids
@@ -79,15 +79,15 @@ class FailingMailer:
 
 
 async def test_QA1_kit_pass_from_research_is_received(runner: Runner, session: Session) -> None:
-    await runner.on_pass({"lead_id": "QA-PASS-1", "payload": {"company_name": "Harbour QA Movers",
-                          "email": "ops@harbourqa.example", "sector": "logistics"}}, "cid-1")  # fmt: skip
+    await runner.on_pass(research_event(5, organisation="Harbour QA Movers", organisation_type="logistics",
+                                        email="ops@harbourqa.example") | {"lead_id": "QA-PASS-1"}, "cid-1")  # fmt: skip
     p = prospect(session, "Harbour QA Movers")
     assert p.external_ref == "QA-PASS-1" and p.sector == "Logistics" and len(p.emails) == 1
 
 
 async def test_QA1_duplicate_lead_from_another_source_record_is_not_processed(runner: Runner, session: Session) -> None:
-    await runner.receive(intake.ProspectIn(**FIVE[0]))
-    await runner.receive(intake.ProspectIn(**(FIVE[0] | {"prospect_id": "QA-1-again"})))
+    await runner.receive(intake.ProspectIn(**FIVE[0]), origin_of(1))
+    await runner.receive(intake.ProspectIn(**(FIVE[0] | {"prospect_id": "QA-1-again"})), origin_of(2))
     session.expire_all()
     rows = session.scalars(select(m.Prospect).where(m.Prospect.company_name == "Lotus Logistics")).all()
     assert sorted(r.intake_status for r in rows) == ["duplicate", "valid"]

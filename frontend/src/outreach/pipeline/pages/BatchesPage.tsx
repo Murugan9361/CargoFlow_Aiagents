@@ -4,6 +4,7 @@ import { useAction, useData, useOutreach } from '../DataContext'
 import { liveApi, type BatchResult } from '../live'
 import { DRAFT_TONE, batches, dash, findLead, isApproved, type Draft, type Sector } from '../model'
 import { ActionNote, Chip, LiveButton, PageIntro } from '../ui'
+import { AwaitingApproval } from './AwaitingApproval'
 
 type Decision = 'approved' | 'rejected'
 const CHECKS = ['Length (80–120 words)', 'Mandatory lines present', 'Opt-out line present']
@@ -35,6 +36,7 @@ export function BatchesPage() {
         title="Sector Batches"
         description="Drafts grouped by sector, so a reviewer can approve or separate them one batch at a time."
       />
+      <AwaitingApproval />
       <p className="small mut">
         Approving queues the drafts for sending. A draft that fails the server check is refused and listed.
       </p>

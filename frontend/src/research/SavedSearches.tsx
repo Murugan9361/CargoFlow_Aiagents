@@ -1,8 +1,10 @@
-import { useResultPage, useSavedHistory, type SavedSearch } from '../api/research'
+import { useResultPage, useRunSnapshot, useSavedHistory, type SavedSearch } from '../api/research'
 import { ErrorState, Loading } from '../components/States'
 import { istDay } from '../lib/time'
 import { asked } from './leads'
+import { stampOf } from './when'
 import { Grid, LeadsTable, Tiles, type Tone } from './parts'
+import { ReviewGate } from './ReviewGate'
 
 const STATUS: Record<SavedSearch['status'], [Tone, string]> = {
   completed: ['pill', 'Completed'],
@@ -11,18 +13,13 @@ const STATUS: Record<SavedSearch['status'], [Tone, string]> = {
   budget_stopped: ['pill off', 'Stopped at daily limit'],
 }
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+const when = stampOf
 
 function SearchTable({ searches, onOpen }: { searches: SavedSearch[]; onOpen: (id: number) => void }) {
   if (!searches.length) return <p className="mut">No searches yet. Ask in the chat to start one.</p>
   return (
     <Grid
-      head={['Search', 'City', 'Date', 'Results', 'Status']}
+      head={['Search', 'Place', 'Date', 'Results', 'Status']}
       rows={searches.map((s) => {
         const [tone, label] = STATUS[s.status]
         return {
@@ -31,7 +28,7 @@ function SearchTable({ searches, onOpen }: { searches: SavedSearch[]; onOpen: (i
             <button type="button" className="searchlink" onClick={() => onOpen(s.id)}>
               {asked(s)}
             </button>,
-            s.query?.city || '—',
+            s.query?.world ? 'Worldwide' : [s.query?.area, s.query?.city].filter(Boolean).join(', ') || '—',
             when(s.started_at),
             s.results,
             <span className={tone}>{label}</span>,
@@ -51,6 +48,9 @@ function SavedResults({ search }: { search: SavedSearch }) {
   }
   const options = { q: '', review: 'all' as const, page: 1, run: search.id, size: 100 }
   const saved = useResultPage(dates, 'web', options, search.status === 'running')
+  // A search that is still waiting for approval can be approved from here too, days later.
+  const snapshot = useRunSnapshot(search.id).data
+  if (snapshot?.gate?.open) return <ReviewGate snapshot={snapshot} />
   if (saved.isError) {
     return <ErrorState error={saved.error} onRetry={() => void saved.refetch()} />
   }
@@ -71,8 +71,11 @@ export function SavedSearches({
   onOpen: (id?: number) => void
 }) {
   const history = useSavedHistory()
-  const search = history.data?.searches.find((s) => s.id === open)
+  const search = history.data?.searches?.find((s) => s.id === open)
   const data = history.data
+  // The opened run's own title, as the server wrote it. The list itself carries none.
+  const snapshot = useRunSnapshot(search ? search.id : null).data
+  const title = search && ((snapshot?.run_id === search.id && snapshot.query?.title) || asked(search))
   return (
     <section className="card output" aria-label={view === 'dashboard' ? 'Dashboard' : 'Search History'}>
       <h3>
@@ -80,7 +83,7 @@ export function SavedSearches({
         {search && (
           <small className="mut">
             {' '}
-            · {asked(search)} · {when(search.started_at)}
+            · {title} · {when(search.started_at)}
           </small>
         )}
       </h3>

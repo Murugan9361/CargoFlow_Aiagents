@@ -4,8 +4,12 @@ import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
+import phonenumbers
+
+from app import geo
+
 FUZZY_THRESHOLD = 0.92
-_LEGAL = {"pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "india"}
+_LEGAL = {"pvt", "private", "ltd", "limited", "llp", "inc", "co", "company", "gmbh", "llc", "plc"}
 
 
 def normalize_domain(value: str | None) -> str | None:
@@ -21,17 +25,26 @@ def normalize_gst(value: str | None) -> str | None:
 
 
 def normalize_phone(value: str | None) -> str | None:
-    digits = re.sub(r"\D", "", value or "")
-    if len(digits) == 14 and digits.startswith("0091"):
-        digits = digits[4:]
-    elif len(digits) == 12 and digits.startswith("91"):
-        digits = digits[2:]
-    elif len(digits) == 11 and digits.startswith("0"):
-        digits = digits[1:]
-    return digits or None
+    """The number as it is compared: without its country code and without the 0 a country puts before a national
+    number, so "+49 30 1234" and "030 1234" are the same telephone."""
+    text = (value or "").strip()
+    digits = re.sub(r"\D", "", text)
+    if not digits:
+        return None
+    if text.startswith("+") or digits.startswith("00"):
+        try:
+            return str(phonenumbers.parse("+" + digits.removeprefix("00"), None).national_number)
+        except phonenumbers.NumberParseException:
+            pass
+    return digits.lstrip("0") or None
+
+
+_BRACKETS = re.compile(r"\(([^()]{2,40})\)")
 
 
 def normalize_name(value: str) -> str:
+    # A country in brackets is part of the legal name, not of what the organisation is called: "Acme (<country>) Ltd".
+    value = _BRACKETS.sub(lambda m: " " if geo.country_code(m.group(1).strip()) else m.group(0), value)
     # Keep letters, digits and combining marks: Tamil vowel signs are marks (category M).
     text = unicodedata.normalize("NFKC", value).casefold().replace("&", " and ")
     text = "".join(c if unicodedata.category(c)[0] in "LNM" else " " for c in text)

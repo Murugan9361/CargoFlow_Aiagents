@@ -76,6 +76,8 @@ export function DraftsPage() {
   const n = (k: number) => `${k} draft${k === 1 ? '' : 's'}`
   const review = data.drafts.filter((d) => d.status === 'needs_review')
   const open = data.drafts.find((d) => d.id === openId) ?? null
+  const awaiting = data.leads.filter((l) => l.approval === 'pending_approval').length
+  const nothingApproved = data.leads.length > 0 && !data.leads.some((l) => l.approval === 'approved')
 
   return (
     <div className="stack">
@@ -90,11 +92,17 @@ export function DraftsPage() {
           title="Draft one email per lead?"
           detail="Claude writes one email for every valid lead that has no approved or sent email yet, using only the lead's fields and the sector profile (the template writes it when no key is set). Unapproved drafts are rewritten. Nothing is sent."
           busy={action.busy}
-          disabled={job?.state === 'running'}
+          disabled={job?.state === 'running' || nothingApproved}
+          hint={nothingApproved ? 'Every lead is still awaiting approval. Approve them on the Sector Batches tab first.' : undefined}
           onConfirm={() => void action.run(() => liveApi.generateDrafts(actor)).then((j) => j && setJob(j))}
         />
       </PageIntro>
       <ActionNote error={action.error} message={action.message} />
+      {awaiting > 0 && (
+        <p className="small mut">
+          {`${awaiting} lead${awaiting === 1 ? ' is' : 's are'} awaiting your approval and ${awaiting === 1 ? 'is' : 'are'} not drafted. Approve ${awaiting === 1 ? 'it' : 'them'} on the Sector Batches tab.`}
+        </p>
+      )}
       {job?.state === 'done' && (
         <div className="ob-note ob-note-ok" role="status">
           Drafted {job.written} of {job.total} by {job.writer === 'claude' ? 'Claude' : 'the template'};{' '}
@@ -114,7 +122,7 @@ export function DraftsPage() {
             ghost
             label="Approve selected"
             title={`Approve ${n(approvable.length)}?`}
-            detail="They join the paced send queue and go out by SMTP within the daily limit (simulated unless real sending is enabled). Drafts that fail the server check are left out."
+            detail="They join the paced send queue. They go out only when an email provider is connected (sending is off until then), within the daily limit. Drafts that fail the server check are left out."
             busy={action.busy}
             disabled={!approvable.length}
             onConfirm={() =>
@@ -171,7 +179,7 @@ export function DraftsPage() {
           {rows.length} of {data.drafts.length} drafts. Click a row to preview the email.
         </p>
         {data.drafts.length === 0 ? (
-          <Empty>No drafts yet. Import leads on the Leads tab, then use "Draft all emails".</Empty>
+          <Empty>No drafts yet. Leads arrive from the Research Agent; then use "Draft all emails".</Empty>
         ) : rows.length === 0 ? (
           <Empty>No draft matches these filters.</Empty>
         ) : (
@@ -324,7 +332,7 @@ export function DraftPreview({ draft }: { draft: Draft }) {
             <LiveButton
               label="Approve"
               title="Approve this email?"
-              detail="It joins the send queue and goes out by SMTP within the daily limit (simulated unless real sending is enabled). A draft that fails the server check is refused."
+              detail="It joins the send queue. It goes out only when an email provider is connected (sending is off until then), within the daily limit. A draft that fails the server check is refused."
               busy={action.busy}
               disabled={changed || draft.problems.length > 0 || draft.emailStatus === 'approved'}
               onConfirm={() =>

@@ -211,6 +211,20 @@ p {
     margin-bottom: var(--space-16);
 }
 
+/* a panel that broke: its own card, the rest of the page keeps working */
+.boundary {
+    margin-bottom: var(--space-14);
+    border-color: var(--color-red);
+}
+.boundary .boundary-stack {
+    max-height: 220px;
+    overflow: auto;
+    margin: var(--space-10) 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: var(--text-12);
+}
+
 /* states */
 .empty,
 .errbox {
@@ -1715,6 +1729,44 @@ p {
 .runstep-failed small::before {
     content: '✕';
 }
+.runstep-amber {
+    border-top-color: var(--color-amber-text);
+}
+.runstep-amber small {
+    color: var(--color-amber-text);
+}
+.runstep-amber small::before {
+    content: '!';
+    font-weight: 700;
+    margin-right: 4px;
+}
+.runstep-skipped small {
+    color: var(--color-muted, #6b7280);
+}
+.runstep-skipped small::before {
+    content: '–';
+    margin-right: 4px;
+}
+.stagenote,
+.funnel {
+    font-size: var(--font-small, 0.85rem);
+    margin: var(--space-4, 4px) 0;
+}
+.stagenote.amber {
+    color: var(--color-amber-text);
+}
+.funnel button {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    text-decoration: underline dotted;
+    cursor: pointer;
+    font: inherit;
+}
+.funnel .drops li {
+    list-style: none;
+}
 .runspin {
     width: var(--space-10);
     height: var(--space-10);
@@ -2393,3 +2445,303 @@ p {
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
 .rulecard { border-top: 4px solid currentColor; }
 .chip.on { background: #1aa6a0; color: #fff; }
+.runstep-waiting-approval small,
+.reviewgate h4 small {
+    font-weight: normal;
+}
+.reviewtable td:first-child,
+.reviewtable th:first-child {
+    width: 2rem;
+}
+.reviewtable .proof {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    align-items: baseline;
+}
+.reviewtable .proof details {
+    flex-basis: 100%;
+    font-size: var(--text-12);
+    color: var(--color-mute);
+}
+.reviewtable .proof summary {
+    cursor: pointer;
+}
+.approvalbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8) var(--space-12);
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--space-10);
+    padding: var(--space-10) var(--space-12);
+    border: var(--border);
+    border-top: var(--border-accent) solid var(--color-teal);
+    border-radius: var(--radius-10);
+    background: var(--color-teal-bg);
+}
+.approvalbar > div:first-child {
+    display: flex;
+    flex-direction: column;
+}
+.approvalbar .approvebuttons {
+    flex-wrap: wrap;
+}
+.gatestatus p {
+    margin: var(--space-6) 0 0;
+}
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+/* Research: the run the newest request is about, or the request that has no run yet. */
+.runquery .runnote {
+    display: block;
+    color: var(--color-amber-text);
+    font-size: var(--text-13);
+}
+.runprogress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin: var(--space-6) 0;
+    padding: var(--space-8) var(--space-12);
+    border: var(--border);
+    border-left: var(--border-accent) solid var(--color-teal);
+    border-radius: var(--radius-10);
+    background: var(--color-teal-bg);
+}
+.runprogress .runspin {
+    flex-shrink: 0;
+}
+.rankingnote {
+    margin: var(--space-6) 0;
+    font-size: var(--text-13);
+}
+.requestcard {
+    margin-bottom: var(--space-10);
+    padding: var(--space-10) var(--space-12);
+    border: var(--border-dashed);
+    border-radius: var(--radius-10);
+}
+.requestcard p {
+    margin-top: var(--space-6);
+}
+
+/* Research: where each value of a row came from. */
+.srcbadge {
+    display: inline-block;
+    padding: 0 var(--space-6);
+    border: var(--border);
+    border-radius: var(--radius-pill);
+    color: var(--color-mute);
+    font-size: var(--text-12);
+    white-space: nowrap;
+}
+.srcbadge.primary {
+    border-color: var(--color-teal);
+    color: var(--color-teal-text);
+}
+.srcbadge.other {
+    border-color: var(--color-amber);
+    color: var(--color-amber-text);
+}
+.proofnote {
+    color: var(--color-amber-text);
+    font-size: var(--text-12);
+}
+.reviewtable .proof q {
+    display: block;
+    margin-top: var(--space-2);
+}
+.fields {
+    display: grid;
+    gap: var(--space-6);
+    margin: 0;
+}
+.fields .field {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: var(--space-8);
+}
+.fields dt {
+    color: var(--color-mute);
+    font-size: var(--text-12);
+}
+.fields dd {
+    min-width: 0;
+    margin: 0;
+}
+.conflict {
+    margin-top: var(--space-4);
+    padding-left: var(--space-8);
+    border-left: var(--border-accent) solid var(--color-amber);
+}
+.rank {
+    font-weight: var(--weight-bold);
+}
+.rowcountry {
+    display: block;
+}
+.batchrow th {
+    background: var(--color-teal-bg);
+    color: var(--color-teal-text);
+    font-size: var(--text-13);
+    text-align: left;
+}
+.compliance {
+    margin-top: var(--space-4);
+    color: var(--color-mute);
+    font-size: var(--text-12);
+}
+.compliance summary {
+    cursor: pointer;
+}
+
+/* Research: the funnel, closed to one line and opened to its stages and reasons. */
+.funnelsum {
+    text-align: left;
+}
+.funnelsteps {
+    margin: var(--space-6) 0 0;
+    padding-left: var(--space-18);
+}
+.funnelsteps ul {
+    margin: var(--space-2) 0 var(--space-6);
+    padding-left: var(--space-18);
+}
+.funnelcount {
+    font-weight: var(--weight-semibold);
+}
+
+/* Research: the batches of a large run. */
+.batches {
+    margin-bottom: var(--space-12);
+    padding: var(--space-10) var(--space-12);
+    border: var(--border);
+    border-radius: var(--radius-10);
+}
+.batches ul {
+    display: grid;
+    gap: var(--space-6);
+    margin: var(--space-6) 0 0;
+    padding: 0;
+    list-style: none;
+}
+.batch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-6) var(--space-10);
+}
+.batch small {
+    flex: 1;
+    min-width: 12rem;
+    color: var(--color-mute);
+}
+
+/* Research: an answer with its sources, under the agent's words in the chat. */
+.answer {
+    margin-top: var(--space-8);
+    font-size: var(--text-13);
+}
+.answer ol {
+    margin: var(--space-4) 0;
+    padding-left: var(--space-20);
+}
+.answer .answersources {
+    padding-left: 0;
+    list-style: none;
+}
+.answer details {
+    color: var(--color-mute);
+    font-size: var(--text-12);
+}
+.answerhead {
+    margin-top: var(--space-8);
+}
+
+/* Research: the settings card under the dashboard. */
+.settingscard {
+    margin-top: var(--space-12);
+}
+.settingscard h4 {
+    margin: var(--space-10) 0 var(--space-4);
+}
+.countrychips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+    margin: var(--space-10) 0;
+    padding: 0;
+    list-style: none;
+}
+.countrychips .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    cursor: default;
+}
+.chipx {
+    padding: 0 var(--space-4);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.countryfind {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-6);
+    margin-bottom: var(--space-10);
+}
+.countryfind .input {
+    flex: 1;
+    min-width: 12rem;
+}
+/* The left panel now holds more above the dashboard, so it scrolls as a whole instead of squeezing the list. */
+@media (min-width: 1201px) {
+    .researchpage .research-results {
+        overflow-y: auto;
+    }
+    .researchpage .output {
+        min-height: 18rem;
+    }
+}
+/* A value read from another site only: shown, and visibly not a confirmed one. */
+.reviewtable .proof.unconfirmed .fieldvalue {
+    color: var(--color-mute);
+    font-style: italic;
+}
+.fieldvalue {
+    overflow-wrap: anywhere;
+}
+/* Research: a message about something that failed. Only the Research page uses this class. */
+.researchpage .tone-text-bad {
+    color: var(--color-red-text);
+}
+
+/* The contacts of the Verified rows in the chat, and the model banner. */
+.contactstable {
+    margin-top: var(--space-8);
+}
+.contactscroll {
+    overflow-x: auto;
+    max-width: 100%;
+}
+.modelbanner .chip {
+    margin-left: var(--space-4);
+}
+.runfilter {
+    margin-left: var(--space-8);
+}

@@ -87,6 +87,8 @@ def used_today(session: Session, now: datetime) -> int:
 
 def send_due(engine: Engine, settings: Settings, mailer: EmailProvider, now: datetime | None = None) -> int:
     now = now or utcnow()
+    if not settings.sends_for_real:
+        return 0  # sending is off: approved emails wait
     with Session(engine) as session:
         room = settings.daily_limit - used_today(session, now)
         if room <= 0:
@@ -105,6 +107,8 @@ def send_due(engine: Engine, settings: Settings, mailer: EmailProvider, now: dat
 def queue_state(session: Session, settings: Settings, now: datetime) -> tuple[bool, str]:
     """(may send now, why not). The paced queue sends one email, then waits a random 30-120 s gap."""
     cfg = runtime_settings(session, settings)
+    if not settings.sends_for_real:
+        return False, "sending is off: no email provider is connected"
     if cfg.sending_paused:
         return False, "paused"
     if settings.daily_limit - used_today(session, now) <= 0:
@@ -150,9 +154,11 @@ def set_paused(session: Session, settings: Settings, paused: bool, actor: str) -
 def send_one(
     engine: Engine, settings: Settings, mailer: EmailProvider, email_id: int, now: datetime | None = None
 ) -> int:
-    """Sends one approved email. Returns 1 if it went out (or was simulated), else 0."""
+    """Sends one approved email. Returns 1 if a server accepted it, else 0. With sending off it does nothing."""
     now = now or utcnow()
-    mode = "smtp" if settings.sends_for_real else "simulation"
+    if not settings.sends_for_real:
+        return 0
+    mode = "smtp"
     with Session(engine) as session:
         claimed = session.execute(
             update(m.Email)
@@ -166,7 +172,7 @@ def send_one(
         prospect = email.prospect
         if email.smtp_message_id or email.sent_at:
             # Already went out once (a message id is recorded): never send it again.
-            email.status = E.SMTP_ACCEPTED if email.mode == "smtp" else E.SIMULATED
+            email.status = E.SMTP_ACCEPTED
             log(session, prospect, "outreach_agent", "email.duplicate_blocked", email_id=email.id,
                 message_id=email.smtp_message_id)  # fmt: skip
             session.commit()
@@ -175,7 +181,7 @@ def send_one(
         blockers = contact_blockers(
             session, prospect, for_reengagement=email.kind == m.EmailKind.REENGAGEMENT
         )
-        if mode == "smtp" and reserved_domain(prospect.email):
+        if reserved_domain(prospect.email):
             blockers.append("reserved test-domain address")
         if blockers:
             email.status, email.error = E.CANCELLED, "; ".join(blockers)
@@ -197,12 +203,10 @@ def send_one(
         except Exception as exc:  # noqa: BLE001
             log_.exception("unexpected error while sending", extra={"email_id": email_id})
             outcome, error = E.UNCERTAIN, f"unexpected error: {type(exc).__name__}"
-        if outcome == E.SMTP_ACCEPTED and mode == "simulation":
-            outcome = E.SIMULATED
 
         session.refresh(email, with_for_update=True)
         email.status, email.error = outcome, error
-        event_type = {E.SIMULATED: "simulated", E.SMTP_ACCEPTED: "smtp_accepted"}.get(outcome, str(outcome))
+        event_type = {E.SMTP_ACCEPTED: "smtp_accepted"}.get(outcome, str(outcome))
         email.events.append(
             m.EmailEvent(
                 type=event_type,
@@ -253,9 +257,7 @@ def resolve(session: Session, email_id: int, action: str, actor: str) -> m.Email
     elif action == "mark_sent":
         if email.status != E.UNCERTAIN:
             raise Conflict("Only an uncertain email can be marked as sent")
-        email.status, email.sent_at = (
-            E.SMTP_ACCEPTED if email.mode == "smtp" else E.SIMULATED
-        ), email.attempted_at
+        email.status, email.sent_at = E.SMTP_ACCEPTED, email.attempted_at
         email.events.append(m.EmailEvent(type="marked_sent", source="manual", detail=f"confirmed by {actor}"))
     else:
         email.status = E.CANCELLED

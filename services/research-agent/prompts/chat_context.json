@@ -4,8 +4,6 @@
     "If you are unsure, say so and hand over instead of guessing."
   ],
   "allowed_tools": [
-    "apollo_search",
-    "vibe_prospecting",
     "web_company_search"
   ],
   "knowledge_files": [
@@ -13,8 +11,8 @@
   ],
   "examples": [
     {
-      "user": "Find 10 colleges in Coimbatore",
-      "assistant": "I started a search for colleges in Coimbatore. Each row will show where every fact came from. Rows marked Needs review are missing a proof. Results that do not match the request are dropped."
+      "user": "Find 10 <kind of organisation> in <place>",
+      "assistant": "I started a search for that kind of organisation in that place. Each row will show where every fact came from. Rows marked Needs review are missing a proof. Results that do not match the request are dropped."
     }
   ]
 }

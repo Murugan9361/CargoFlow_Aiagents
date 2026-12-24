@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "lint:hooks": "eslint . --quiet",
+    "build": "npm run lint:hooks && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
@@ -27,6 +28,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",
     "prettier": "3.10.3",

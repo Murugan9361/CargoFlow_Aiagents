@@ -1,43 +1,41 @@
 import { useIsMutating } from '@tanstack/react-query'
-import { DECIDE_KEY, useCanReview, useDecideAll, type ResearchRun } from '../api/research'
-import { canGoToOutreach, useRunLeads, wasSent } from './leads'
+import { DECIDE_KEY, useCanReview, useGate, useGateAction, useRunSnapshot, type ResearchRun } from '../api/research'
 
 export const leadCount = (n: number) => `${n} ${n === 1 ? 'lead' : 'leads'}`
 
-/** The one decision on a search's leads, as the chat and the fifth module both show it. */
+/**
+ * The chat's side of the approval gate. The run waits on the server; this only reads that state and sends the
+ * owner's one decision. Nothing is approved or sent from the page's own memory.
+ */
 export function useApproval(run: ResearchRun) {
-  const rows = useRunLeads(run).data?.items ?? []
-  const decide = useDecideAll()
-  // A click in the other place counts too.
+  const snapshot = useRunSnapshot(run.id).data
+  const finished = run.status !== 'running'
+  const gate = useGate(run.id, finished).data ?? snapshot?.gate
+  const act = useGateAction()
+  // A click on the bar counts too.
   const busy = useIsMutating({ mutationKey: DECIDE_KEY }) > 0
   const canReview = useCanReview()
-  const completed = run.status === 'completed'
-  const waiting = completed ? rows.filter(canGoToOutreach) : []
-  const sent = rows.filter(wasSent).length
-  const rejected = rows.filter((r) => r.review_status === 'rejected').length
-  const notVerified = waiting.filter((r) => r.verification !== 'verified').length
-  const outcome = decide.data
+  const waiting = gate?.open ? gate.ready : 0
 
-  // What happened, from this click if there was one, otherwise from what is stored.
-  let done: string | null = null
-  if (outcome?.decision === 'approve')
-    done = `Approved. ${leadCount(outcome.done)} sent to the Outreach Agent.`
-  else if (outcome) done = 'Rejected. Nothing was sent.'
-  else if (completed && !waiting.length && sent)
-    done = `Approved. ${leadCount(sent)} sent to the Outreach Agent.`
-  else if (completed && !waiting.length && rejected) done = 'Rejected. Nothing was sent.'
+  let done: string | null = act.data?.message ?? null
+  if (!done && gate?.state === 'sent') done = `Approved. ${leadCount(gate.sent)} sent to the Outreach Agent.`
+  else if (!done && gate?.state === 'cancelled') done = 'Cancelled. Nothing was sent.'
+  else if (!done && gate?.state === 'nothing_to_send') done = `Nothing to send. ${gate.note ?? ''}`.trim()
 
   return {
+    gate,
     waiting,
     done,
-    problems: outcome?.problems ?? [],
-    error: decide.error,
+    error: act.error,
     busy,
+    sending: busy || gate?.state === 'sending' || gate?.state === 'approved',
     disabled: !canReview || busy,
-    question: `${leadCount(waiting.length)}${
-      notVerified > 0 ? `, ${notVerified} not fully verified` : ''
-    }. Sending cannot be undone.`,
-    approve: () => decide.mutate({ decision: 'approve', rows: waiting }),
-    reject: () => decide.mutate({ decision: 'reject', rows: waiting }),
+    question: gate
+      ? `${leadCount(waiting)} verified (${gate.emails} ${gate.emails === 1 ? 'email' : 'emails'}, ${gate.phones} ${
+          gate.phones === 1 ? 'phone' : 'phones'
+        }). Nothing is sent until you approve. Sending cannot be undone.`
+      : '',
+    approve: () => act.mutate({ run: run.id, action: 'approve' }),
+    notNow: () => act.mutate({ run: run.id, action: 'not-now' }),
   }
 }

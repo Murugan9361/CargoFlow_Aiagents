@@ -49,7 +49,9 @@ export type ChatEvent =
       }
     }
   | { event: 'route_rejected'; data: { message: string } }
-  | { event: 'paused' | 'error'; data: { message: string } }
+  | { event: 'paused'; data: { message: string } }
+  /** `kind` is set when the model provider failed: invalid_key, payment_required, rate_limited, unavailable, ... */
+  | { event: 'error'; data: { message: string; kind?: string } }
   | { event: 'done'; data: Record<string, never> }
 
 export interface StoredMessage {
@@ -115,6 +117,23 @@ export async function loadSettings(agent: string): Promise<AgentSettingsView | n
   }
 }
 
+export interface ConnectionTest {
+  ok: boolean
+  mode: string
+  message: string
+  kind?: string
+}
+
+/** "Test connection": asks the agent's model provider whether the saved key works. Sends no message to a lead. */
+export async function testConnection(agent: string): Promise<ConnectionTest> {
+  if (!live()) return { ok: false, mode: 'none', message: 'Sign in with a gateway account to test the connection.' }
+  try {
+    return await gateway.send<ConnectionTest>('POST', `${base(agent)}/agent/secret/test`, {})
+  } catch (error) {
+    return { ok: false, mode: 'live', message: error instanceof Error ? error.message : 'The test could not run.' }
+  }
+}
+
 const TRIGGER = /\b(price|pricing|quote|cost|how much|demo|contract|human|person|salesperson)\b/i
 
 /** What the chat shows when you are signed in with the mock login: no server is called. */
@@ -153,7 +172,12 @@ export async function* sendMessage(
   sessionId: string,
   text: string,
   leadId: string,
+  noDemo = false,
 ): AsyncGenerator<ChatEvent> {
+  if (noDemo && !live()) {
+    yield { event: 'error', data: { message: 'Sign in with a gateway account to use this chat. It has no demo mode.' } }
+    return
+  }
   if (!live() || sessionId.startsWith('demo-')) {
     yield* demoStream(agent, text, leadId)
     return

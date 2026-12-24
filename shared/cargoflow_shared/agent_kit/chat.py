@@ -29,7 +29,7 @@ def sse(event: str, data: Any) -> str:
 
 
 # What an action may set on the reply: values computed in code win over what the model guessed.
-_REPLY_UPDATE_KEYS = {"score", "suggested_next", "payload", "answerable"}
+_REPLY_UPDATE_KEYS = {"score", "suggested_next", "payload", "answerable", "summary"}
 
 
 class ChatEngine:
@@ -161,7 +161,9 @@ class ChatEngine:
                     max_tokens=ctxt["max_tokens"],
                 )
             except ProviderError as exc:
-                yield sse("error", {"message": redact(str(exc))})
+                # `kind` (when the provider layer classified it) lets the panel offer "Test connection" or "Try again".
+                kind = getattr(exc, "kind", None)
+                yield sse("error", {"message": redact(str(exc))} | ({"kind": kind} if kind else {}))
                 yield sse("done", {})
                 return
             reply, usage = completion.parsed, completion.usage

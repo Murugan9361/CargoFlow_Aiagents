@@ -52,9 +52,8 @@ def test_days_are_indian_days(client) -> None:
 
 def test_by_business_type_counts_enriched_leads_and_includes_courier(client) -> None:
     rows = client.get("/by-business-type", params=RANGE).json()
-    assert {r["business_type"]: r["count"] for r in rows} == {
-        "Forwarder": 0, "CHA": 0, "NVOCC": 1, "3PL": 0, "Courier": 1
-    }
+    # Only the kinds that were found: no fixed list of industries fills the chart with zeros.
+    assert {r["business_type"]: r["count"] for r in rows} == {"NVOCC": 1, "Courier": 1}
 
 
 def test_recent_is_newest_first_with_utc_timestamps(client) -> None:

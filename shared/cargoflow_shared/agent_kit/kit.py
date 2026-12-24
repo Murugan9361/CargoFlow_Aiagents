@@ -85,6 +85,12 @@ class AgentSpec:
     on_received: Callable[[dict[str, Any], str | None], Awaitable[None]] | None = None
     # Work-item kinds a person may save by hand from the agent's page (POST /agent/work-items).
     manual_kinds: tuple[str, ...] = ()
+    # The providers this agent may use, the first being its default. None = every configured provider.
+    providers: tuple[str, ...] | None = None
+    # True: with no key the chat and the tools say so and do nothing. No mock provider, no canned answers.
+    require_key: bool = False
+    # The token limit a new settings row starts with (one chat turn or one email needs a few hundred).
+    default_max_tokens: int = 2048
 
 
 class AgentKit:
@@ -150,12 +156,12 @@ class AgentKit:
     def settings(self, s: Session) -> Any:
         row = s.get(self.m.AgentSettings, 1)
         if row is None:
-            provider = llm.default_provider()
+            provider = self.allowed_providers()[0]
             row = self.m.AgentSettings(
                 id=1,
                 provider=provider,
                 model=llm.default_model(provider),
-                max_tokens=2048,
+                max_tokens=self.spec.default_max_tokens,
                 use_shared_key=False,
                 enabled=True,
                 paused=False,
@@ -165,12 +171,18 @@ class AgentKit:
             s.flush()
         return row
 
+    def allowed_providers(self) -> list[str]:
+        configured = llm.providers()
+        if self.spec.providers is None:
+            return configured
+        return [p for p in self.spec.providers if p in configured]
+
     def update_settings(self, s: Session, patch: Mapping[str, Any], actor: str) -> Any:
         row = self.settings(s)
         before = self.settings_view(s)
         if "provider" in patch and patch["provider"] != row.provider:
-            if patch["provider"] not in llm.providers():
-                raise KitError(422, f"Unknown provider. Choose one of: {', '.join(llm.providers())}")
+            if patch["provider"] not in self.allowed_providers():
+                raise KitError(422, f"Unknown provider. Choose one of: {', '.join(self.allowed_providers())}")
             row.provider = patch["provider"]
             row.model = llm.default_model(row.provider)
         if "model" in patch and patch["model"] is not None:
@@ -223,14 +235,20 @@ class AgentKit:
             "paused": row.paused,
             "paused_reason": row.paused_reason,
             "pricing_mode": "handoff_only",
-            "llm_mode": "mock" if provider is None else "live",
+            "llm_mode": ("no_key" if self.spec.require_key else "mock") if provider is None else "live",
             "llm_mode_note": (
-                "no key, running in mock mode" if provider is None else f"using the {source} key"
+                ("No API key is set for the " + self.spec.name + ". Add one in the key settings.")
+                if provider is None and self.spec.require_key
+                else "no key, running in mock mode"
+                if provider is None
+                else f"using the {source} key"
+                + (f" · {llm.label_of(row.provider)}" if self.spec.providers else "")
             ),
             "key": key,
             "master_key_configured": self.box.configured,
             "spend_today": {"tokens": tokens, "cost_usd": cost, "prices_configured": self._prices_known(row)},
-            "providers": {p: llm.models_for(p) for p in llm.providers()},
+            "providers": {p: llm.models_for(p) for p in self.allowed_providers()},
+            "provider_label": llm.label_of(row.provider),
             "edge_modes": {
                 e.key: effective_mode(e, row.edge_modes) for e in self.flow.outgoing(self.spec.agent_id)
             },
@@ -308,6 +326,8 @@ class AgentKit:
         row = self.settings(s)
         key, _ = self.resolve_key(s)
         if key is None:
+            if self.spec.require_key:
+                raise KitError(409, f"No API key is set for the {self.spec.name}. Add one in the key settings.")
             return llm.MockProvider(self.spec.mock_responder or self.default_mock)
         return self.provider_factory(row.provider, row.model, key)
 

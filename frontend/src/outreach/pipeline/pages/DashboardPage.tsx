@@ -21,15 +21,27 @@ export function DashboardPage() {
     { label: 'Replied or clicked', value: c.replied },
     { label: 'Handoff', value: c.handoff },
   ]
-  const sentNote = data.automation.mode === 'smtp' ? 'Accepted by SMTP' : 'Simulated: nothing left the server'
+  const sentNote = data.automation.mode === 'smtp' ? 'Accepted by the email provider' : 'Not connected: sending is off'
+  const inbox = data.inbox
 
   return (
     <div className="stack">
       <PageIntro title="Dashboard" description="Where the leads are, from research through to handoff." />
-      <div className="ob-note">Live data from the Outreach Agent service</div>
+      <div className={inbox.receiving ? 'ob-note' : 'ob-note ob-note-bad'}>
+        {inbox.receiving ? 'Receiving from the Research Agent.' : 'Not receiving from the Research Agent: the event stream is not connected.'}{' '}
+        {inbox.leads === 0
+          ? 'Nothing has arrived yet.'
+          : `${inbox.leads} lead${inbox.leads === 1 ? '' : 's'} so far` +
+            (inbox.lastEventAt ? `, the last at ${inbox.lastEventAt}.` : '.')}
+        {inbox.refused.length > 0 && ` ${inbox.refused.length} hand-off(s) were refused: see Events.`}
+      </div>
 
       <div className="kpis os-kpis">
-        <Kpi label="Leads" value={c.leads} note="Imported leads" />
+        <Kpi
+          label="Leads"
+          value={c.leads}
+          note={c.awaitingApproval > 0 ? `${c.awaitingApproval} awaiting your approval` : 'Received from the Research Agent'}
+        />
         <Kpi label="Drafted" value={c.drafted} note="One email per lead" />
         <Kpi label="Approved" value={c.approved} note="Queued or sent" />
         <Kpi label="Sent" value={c.sent} note={sentNote} />
@@ -42,7 +54,7 @@ export function DashboardPage() {
       </div>
 
       {c.leads === 0 ? (
-        <Empty>No leads yet. Import from the Research Agent or upload a CSV on the Leads tab.</Empty>
+        <Empty>No leads yet. Approve leads in the Research Agent and they arrive here.</Empty>
       ) : (
         <div className="grid2">
           <section className="card">
@@ -112,7 +124,7 @@ export function DashboardPage() {
       <section className="card">
         <h3>Research data</h3>
         {data.research.length === 0 ? (
-          <Empty>No research records yet.</Empty>
+          <Empty>Nothing has arrived from the Research Agent yet.</Empty>
         ) : (
           <div className="tablewrap">
             <table className="tb fit ob-table">
@@ -121,7 +133,7 @@ export function DashboardPage() {
                   <th scope="col">Organisation</th>
                   <th scope="col">Sector</th>
                   <th scope="col">City</th>
-                  <th scope="col">Source</th>
+                  <th scope="col">Came from</th>
                   <th scope="col">Verified email</th>
                   <th scope="col">Date found</th>
                 </tr>
@@ -136,7 +148,9 @@ export function DashboardPage() {
                       </td>
                       <td data-label="Sector">{l?.sector ?? '-'}</td>
                       <td data-label="City">{l?.city || '-'}</td>
-                      <td data-label="Source">{r.source}</td>
+                      <td data-label="Came from" className="small">
+                        {r.from ?? r.source}
+                      </td>
                       <td data-label="Verified email">
                         {r.verifiedEmail ? <Chip tone="green">Yes</Chip> : <Chip tone="grey">No</Chip>}
                       </td>

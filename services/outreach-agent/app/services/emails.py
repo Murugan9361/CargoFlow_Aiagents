@@ -163,7 +163,7 @@ def record_event(
 ) -> m.Email:
     """Records a delivery confirmation or bounce from a verifiable source (a DSN, a provider report).
 
-    SMTP acceptance is not delivery, and a simulated email was never delivered anywhere.
+    SMTP acceptance is not delivery.
     """
     if event_type in ENGAGEMENT_EVENTS:
         if source != "tracking_integration":
@@ -181,8 +181,6 @@ def record_event(
     if source not in VERIFIED_SOURCES:
         raise Conflict(f"source must be one of: {', '.join(VERIFIED_SOURCES)}")
     email = get_email(session, email_id, lock=True)
-    if email.status == E.SIMULATED:
-        raise Conflict("This email was only simulated; it was never delivered or bounced")
     allowed_from = (E.SMTP_ACCEPTED, E.DELIVERY_CONFIRMED) if event_type == "bounced" else (E.SMTP_ACCEPTED,)
     if email.status not in allowed_from:
         raise Conflict(f"This email is {email.status}; a {event_type} event does not apply")

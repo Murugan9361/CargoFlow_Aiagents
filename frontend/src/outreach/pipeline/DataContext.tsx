@@ -108,7 +108,7 @@ export function OutreachDataProvider({ children }: { children: ReactNode }) {
         ...base,
         data: null,
         state: 'error',
-        error: 'The Outreach Agent needs a sign-in with a gateway account (the demo login has no backend).',
+        error: 'The Outreach Agent needs a sign-in with a gateway account (the mock login has no backend, so this agent shows nothing until you sign in).',
       }
     if (live.isError)
       return {

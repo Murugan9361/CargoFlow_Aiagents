@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react'
-import { useRunReport, type Found, type ResearchRun, type ResultRow, type RunReport } from '../api/research'
+import { useState, type ComponentType } from 'react'
+import { useRunReport, useRunSnapshot, type Found, type ResearchRun, type ResultRow, type RunReport } from '../api/research'
 import { ErrorState, Loading } from '../components/States'
 import { EvidencePanel } from '../components/Verification'
-import { useApproval } from './approval'
-import { ApprovalQuestion } from './ApprovalQuestion'
-import { asked, useRunLeads, wasSent } from './leads'
+import { ReviewGate } from './ReviewGate'
+import { useRunLeads, wasSent } from './leads'
 import { Badge, Grid, LeadsTable, LevelBadge, Out, Sources, Tiles, type Tone } from './parts'
 import { MODULES, type Module } from './modules'
 
@@ -51,7 +50,7 @@ function Discover({ run, report, rows }: Data) {
         <NotRecorded />
         <Tiles of={[['Organisations saved', rows.length]]} />
         <Grid
-          head={['Organisation', 'Category and city', 'Source', 'Status']}
+          head={['Organisation', 'Category and place', 'Source', 'Status']}
           rows={rows.map((r) => ({
             key: r.id,
             cells: [
@@ -83,7 +82,7 @@ function Discover({ run, report, rows }: Data) {
         </p>
       )}
       <Grid
-        head={['Organisation', 'Category and city', 'Discovery source', 'Status']}
+        head={['Organisation', 'Category and place', 'Discovery source', 'Status']}
         rows={report.found.map((f, i) => ({
           key: i,
           cells: [
@@ -301,7 +300,13 @@ function Dedupe({ report, rows }: Data) {
 }
 
 function Prepare({ run, rows }: Data) {
-  const approval = useApproval(run)
+  // The list, its checkboxes and the approval bar all read the run's own stored state.
+  const snapshot = useRunSnapshot(run.id).data
+  // A large run is collected in batches, and a complete batch can be approved while the rest is still collected:
+  // its rows are listed as they are saved.
+  if (run.status === 'running' && snapshot?.batches?.length && Array.isArray(snapshot.rows) && snapshot.rows.length) {
+    return <ReviewGate snapshot={snapshot} />
+  }
   if (run.status !== 'completed') {
     return (
       <p className="mut">
@@ -313,42 +318,62 @@ function Prepare({ run, rows }: Data) {
   }
   const final = rows.filter((r) => r.result !== 'Duplicate')
   if (!final.length) {
-    return <p>No organisations were found for this request. Try another kind, city or area.</p>
+    return (
+      <>
+        <p>No organisations were found for this request. Try another kind or another place.</p>
+        <ReviewGate snapshot={snapshot} />
+      </>
+    )
   }
   const contactable = final.filter((r) => r.email || r.phone).length
+  // The run's own counts cover every row. The saved list is read a page at a time, so it stands in only when the
+  // run's stored state cannot be read.
+  const counts = snapshot?.counts
   return (
     <>
       <Tiles
         of={[
-          ['Organisations', final.length],
-          ['With email or phone', contactable],
-          ['Approved', final.filter((r) => r.review_status === 'approved').length],
-          ['Sent to Outreach', final.filter(wasSent).length],
+          ['Organisations', counts?.organisations ?? final.length],
+          ['With email or phone', counts?.with_contact ?? contactable],
+          ['Approved', counts?.approved ?? final.filter((r) => r.review_status === 'approved').length],
+          ['Sent to Outreach', counts?.sent ?? final.filter(wasSent).length],
         ]}
       />
-      <div className="dashapproval" role="group" aria-label="Approve the list">
-        <ApprovalQuestion approval={approval} />
-      </div>
-      <LeadsTable rows={final} />
+      {/* If the run's stored state cannot be read, the saved list is still shown: nothing is hidden. */}
+      {snapshot?.gate && Array.isArray(snapshot.rows) ? <ReviewGate snapshot={snapshot} /> : <LeadsTable rows={final} />}
     </>
   )
 }
 
-const DASHBOARDS: Record<Module, (d: Data) => ReactNode> = {
-  query: Discover,
-  discover: Discover,
-  verify: (d) => (
+function VerifyDashboard(d: Data) {
+  return (
     <>
       <Websites {...d} />
       <Verify {...d} />
     </>
-  ),
-  review: (d) => (
+  )
+}
+
+function ReviewDashboard(d: Data) {
+  return (
     <>
       <Dedupe {...d} />
       <Prepare {...d} />
     </>
-  ),
+  )
+}
+
+/**
+ * The dashboard of each stage. Every entry is a component and is only ever rendered as one (`<Dashboard />`).
+ * It must never be called as a function: `Prepare` reads hooks, and a call would make them hooks of `Body`, which
+ * returns early while it loads or when a refresh fails. React then counts fewer hooks than the render before it
+ * and stops with React error 300 ("Rendered fewer hooks than expected").
+ */
+const DASHBOARDS: Record<Module, ComponentType<Data>> = {
+  query: Discover,
+  discover: Discover,
+  verify: VerifyDashboard,
+  review: ReviewDashboard,
   outreach: Prepare,
 }
 
@@ -358,17 +383,18 @@ function Body({ run, module }: { run: ResearchRun; module: Module }) {
   const failed = report.isError ? report : leads.isError ? leads : null
   if (failed) return <ErrorState error={failed.error!} onRetry={() => void failed.refetch()} />
   if (!report.data || (run.status === 'completed' && leads.isPending)) return <Loading />
-  return <>{DASHBOARDS[module]({ run, report: report.data, rows: leads.data?.items ?? [] })}</>
+  const Dashboard = DASHBOARDS[module]
+  return <Dashboard run={run} report={report.data} rows={leads.data?.items ?? []} />
 }
 
-/** The dashboard of the chosen module, for the latest search. */
-export function ResearchOutput({ run, module }: { run: ResearchRun | null; module: Module }) {
+/** The dashboard of the chosen module, for the run the panel shows. `title` is that run's own title. */
+export function ResearchOutput({ run, module, title }: { run: ResearchRun | null; module: Module; title?: string }) {
   const name = MODULES.find(([key]) => key === module)![1]
   return (
     <section className="card output" id="module-dashboard" role="tabpanel" aria-labelledby={`tab-${module}`}>
       <h3>
         {name}
-        {run && <small className="mut"> · {asked(run)}</small>}
+        {run && title && <small className="mut"> · {title}</small>}
       </h3>
       <div className="outputbody" tabIndex={0} key={module}>
         {run ? (

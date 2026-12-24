@@ -2,15 +2,19 @@
 customer statuses Interested / Little ok / Not interested, and the old prospect view's endpoints gone."""
 
 from app.config import Settings
+from conftest import seed_leads, sending_on
 from fastapi.testclient import TestClient
 
 CONFIRM = {"confirm": True}
-CSV = (
-    "organisation,name,designation,email,phone,sector,city,whatsapp_consent\n"
-    "Harbour Test College,Meena Das,Principal,meena@harbourtest.example,+91 98400 11111,College,Kochi,yes\n"
-    "Lotus Test School,Asha Verma,Head of Admissions,asha@lotustest.example,,School,Pune,no\n"
-    "Blue Test Infotech,Ravi Kumar,CTO,ravi@bluetest.example,,IT,Chennai,no\n"
-)
+LEADS = [
+    dict(company_name="Harbour Test College", contact_name="Meena Das", contact_role="Principal",
+         email="meena@harbourtest.co.in", phone="+91 98400 11111", sector="College", location="Kochi",
+         whatsapp_permission=True),
+    dict(company_name="Lotus Test School", contact_name="Asha Verma", contact_role="Head of Admissions",
+         email="asha@lotustest.co.in", phone=None, sector="School", location="Pune"),
+    dict(company_name="Blue Test Infotech", contact_name="Ravi Kumar", contact_role="CTO",
+         email="ravi@bluetest.co.in", phone=None, sector="IT", location="Chennai"),
+]  # fmt: skip
 
 
 def leads(client: TestClient) -> dict[str, dict]:
@@ -18,28 +22,26 @@ def leads(client: TestClient) -> dict[str, dict]:
 
 
 def load(client: TestClient) -> dict[str, dict]:
-    r = client.post("/leads/upload-csv", json={**CONFIRM, "csv": CSV, "filename": "test.csv"})
-    assert r.status_code == 200 and r.json()["imported"] == 3, r.text
+    """Three leads, as approved Research hand-offs would have created them."""
+    assert len(seed_leads(client, *LEADS)) == 3
     return leads(client)
 
 
 def send_all(client: TestClient) -> None:
-    """Draft, approve each sector batch, and let the paced sender send (simulated) every approved email."""
+    """Draft, approve each sector batch, and let the paced sender send every approved email (recording mailer)."""
+    mailer = sending_on(client)
     for row in leads(client).values():
-        assert client.post(f"/leads/{row['id']}/draft", json=CONFIRM).status_code == 200
+        assert client.post(f"/leads/{row['id']}/draft", json=CONFIRM).status_code in (200, 409)  # 409: already drafted
     for sector in ("College", "School", "IT"):
         assert client.post(f"/batches/{sector}/approve", json=CONFIRM).json()["approved"]
     runner = client.app.state.runner  # type: ignore[attr-defined]
     from app.services import sending
 
-    for _ in range(3):
-        runner.settings = runner.settings.__class__(**{**runner.settings.__dict__, "send_gap_max_seconds": 0,
-                                                       "send_gap_min_seconds": 0})  # fmt: skip
-        sending.send_due(runner.engine, runner.settings, runner.mailer)
+    sending.send_due(runner.engine, runner.settings, mailer)
+    assert len(mailer.sent) == 3
 
 
 def test_every_change_needs_confirmation(client: TestClient) -> None:
-    assert client.post("/leads/upload-csv", json={"csv": CSV}).status_code == 422
     assert client.post("/send/pause", json={}).status_code == 422
     assert client.post("/suppression", json={"emails": ["a@b.example"]}).status_code == 422
 
@@ -109,8 +111,7 @@ def test_lead_side_panel_has_details_timeline_and_notes(client: TestClient) -> N
 
 
 def test_incomplete_record_can_be_corrected(client: TestClient) -> None:
-    csv = "organisation,email,sector\nNo Mail Test College,,College\n"
-    client.post("/leads/upload-csv", json={**CONFIRM, "csv": csv})
+    seed_leads(client, dict(company_name="No Mail Test College", email=None, phone="+91 98400 22222", sector="College"))
     lead = leads(client)["No Mail Test College"]
     assert lead["intake"] == "Invalid"
     d = client.post(f"/leads/{lead['id']}/fix", json={**CONFIRM, "email": "office@nomailtest.example"}).json()
@@ -119,13 +120,16 @@ def test_incomplete_record_can_be_corrected(client: TestClient) -> None:
 
 def test_verified_events_cannot_be_faked(client: TestClient) -> None:
     rows = load(client)
-    send_all(client)
-    email_id = client.get(f"/leads/{rows['Lotus Test School']['id']}").json()["emails"][0]["id"]
+    lead = rows["Lotus Test School"]["id"]
+    assert client.post(f"/leads/{lead}/draft", json=CONFIRM).status_code == 200  # drafted, never sent: sending is off
+    email_id = client.get(f"/leads/{lead}").json()["emails"][0]["id"]
     r = client.post(f"/emails/{email_id}/events", json={**CONFIRM, "type": "opened", "source": "dsn", "evidence": "x"})
-    assert r.status_code == 422
+    assert r.status_code == 422  # an open is never taken on trust
     event = {**CONFIRM, "type": "delivery_confirmed", "source": "dsn", "evidence": "2.0.0"}
-    r = client.post(f"/emails/{email_id}/events", json=event)
-    assert r.status_code == 409  # a simulated email was never delivered
+    assert client.post(f"/emails/{email_id}/events", json=event).status_code == 409  # it was never sent
+    # Once a server really accepted it, a delivery report from the mail system is taken.
+    send_all(client)
+    assert client.post(f"/emails/{email_id}/events", json=event).status_code == 200
 
 
 def test_live_data_only_and_the_old_view_is_gone(client: TestClient) -> None:
@@ -139,9 +143,10 @@ def test_live_data_only_and_the_old_view_is_gone(client: TestClient) -> None:
 
 def test_env_defaults_are_safe() -> None:
     s = Settings.from_env({})
-    assert (s.simulation_mode, s.real_sending_enabled, s.followup_enabled, s.reengagement_enabled) == (
-        True,
+    assert (s.real_sending_enabled, s.sends_for_real, s.followup_enabled, s.reengagement_enabled) == (
+        False,
         False,
         False,
         False,
     )
+    assert s.sending_mode == "off"

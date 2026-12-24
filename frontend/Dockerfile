@@ -2,7 +2,7 @@ FROM node:24.22.0-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY index.html tsconfig.json vite.config.ts ./
+COPY index.html tsconfig.json vite.config.ts eslint.config.js ./
 COPY src ./src
 COPY --from=shared flow /shared/flow
 ARG USE_MOCKS=true

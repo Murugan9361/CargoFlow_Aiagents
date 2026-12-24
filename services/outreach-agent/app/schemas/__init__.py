@@ -104,6 +104,13 @@ class LeadDetail(BaseModel):
     whatsapp_permission: bool
     consent_note: str | None
     raw_research: dict[str, Any]
+    approval_status: str = "approved"  # pending_approval | approved | rejected
+    approved_by: str | None = None
+    approved_at: datetime | None = None
+    submitted_by: str | None = None
+    submitted_at: datetime | None = None
+    research_run_id: int | None = None
+    run_title: str | None = None
     intake_status: str
     validation_errors: list[str]
     duplicate_of_id: int | None
@@ -122,6 +129,8 @@ class LeadDetail(BaseModel):
     stage: str = "leads"
     customer: str | None = None
     upset: bool = False
+    research_origin: dict[str, Any] | None = None  # the proof it came from the Research Agent
+    origin_line: str | None = None  # "From Research run 73, approved by admin on 23 Dec"
     suppressed: bool = False
     blockers: list[str] = []
     reengagement_blockers: list[str] = []
@@ -178,6 +187,17 @@ class EligibilityIn(Action):
 
 class NoteIn(Action):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class SubmissionApproveIn(Action):
+    """Approve the pending leads of a Research run: all of them, or only `lead_ids`."""
+
+    lead_ids: list[int] | None = Field(None, max_length=500)
+
+
+class SubmissionRejectIn(Action):
+    lead_ids: list[int] | None = Field(None, max_length=500)
+    reason: str | None = Field(None, max_length=255)
 
 
 class FixIn(Action, ProspectIn):

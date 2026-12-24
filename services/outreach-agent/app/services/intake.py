@@ -1,10 +1,14 @@
-"""Prospect intake: Research Agent data in, a validated and de-duplicated prospect out.
+"""Prospect intake: a Research Agent event in, a validated and de-duplicated lead out. Nothing else creates one.
+
+The event is either a lead a person approved in Research (stored `approved`, drafted as before) or a submission
+(stored `pending_approval`): a submission is not an approval, so it is stored and nothing is drafted for it.
 
 Nothing is invented. A missing field stays empty and, if it is required, the prospect is parked as
 `incomplete` for a person to review. The source record is stored unchanged in `raw_research`.
 """
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -14,7 +18,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as m
-from app.services.common import log, normalize_email, normalize_phone, valid_email
+from app.services import origin as origin_
+from app.services.common import as_naive, log, normalize_email, normalize_phone, valid_email
 
 SECTORS = (
     "Logistics",
@@ -83,7 +88,7 @@ _KEYWORDS: list[tuple[str, re.Pattern[str]]] = [
 class ProspectIn(BaseModel):
     """A prospect as the Research Agent (or a person) supplies it. Only company_name is structurally required."""
 
-    prospect_id: str | None = Field(default=None, max_length=64, description="The source's own id")
+    prospect_id: str | None = Field(default=None, max_length=64, description="The Research lead id (R-…)")
     research_company_id: int | None = Field(default=None, gt=0)
     company_name: str = Field(min_length=1, max_length=255)
     contact_name: str | None = Field(default=None, max_length=255)
@@ -136,44 +141,24 @@ def published_field(company: dict[str, Any], name: str) -> dict[str, Any]:
     return ((company.get("evidence") or {}).get("fields") or {}).get(name) or {}
 
 
-def awaiting_approval(company: dict[str, Any]) -> bool:
-    """Real companies (source "web") may be contacted only after a person approved them on the Research page."""
-    return company.get("source") == "web" and company.get("review_status") != "approved"
-
-
-def from_research_company(company: dict[str, Any]) -> ProspectIn:
-    """Maps GET /companies/{id} of the Research Agent. Only fields it really returned are used.
-
-    Development data has decision makers. A real company has none: its public email and phone are in `evidence`.
-    """
-    enrichment = company.get("enrichment") or {}
-    people = [p for p in company.get("decision_makers") or [] if p.get("email")]
-    # A verified address first; otherwise the first one with any address (flagged during validation).
-    person = next((p for p in people if p.get("email_verified")), people[0] if people else {})
-    facts = []
-    if city := enrichment.get("city") or company.get("city"):
-        facts.append(f"City: {city}.")
-    if enrichment.get("branches"):
-        facts.append(f"Branches: {enrichment['branches']}.")
-    if enrichment.get("staff_size"):
-        facts.append(f"Staff size: {enrichment['staff_size']}.")
-    for signal in company.get("buying_signals") or []:
-        if signal.get("evidence"):
-            facts.append(f"Signal ({signal.get('kind') or 'note'}): {signal['evidence']}.")
-    business_type = enrichment.get("business_type")
+def from_event(lead: "origin_.ResearchEvent", lead_id: str | None = None) -> ProspectIn:
+    """The lead exactly as the Research Agent's approved event describes it. Nothing is added or guessed."""
+    email = lead.email or next((e.get("value") for e in lead.emails if e.get("value")), None)
+    phone = lead.phone or next((p.get("value") for p in lead.phones if p.get("value")), None)
+    facts = [f"Address: {lead.address}." if lead.address else "", f"Website: {lead.website}." if lead.website else ""]
     return ProspectIn(
-        research_company_id=company.get("id"),
-        company_name=company.get("name") or "",
-        contact_name=person.get("name"),
-        contact_role=person.get("role"),
-        email=person.get("email") or published_field(company, "email").get("value"),
-        phone=person.get("phone") or company.get("phone") or published_field(company, "phone").get("value"),
-        website=enrichment.get("website") or company.get("domain"),
-        sector=business_type,
-        location=enrichment.get("city") or company.get("city"),
-        description=f"Business type (Research Agent): {business_type}" if business_type else None,
-        research_summary=" ".join(facts) or None,
-        lead_source=f"research_agent:{company.get('source') or 'unknown'}",
+        prospect_id=lead_id,
+        research_company_id=lead.company_id,
+        company_name=lead.organisation,
+        contact_role=lead.contact_role,
+        email=email,
+        phone=phone,
+        website=lead.website,
+        sector=lead.organisation_type,
+        location=lead.city or lead.place,
+        description=f"Organisation type (Research Agent): {lead.organisation_type}" if lead.organisation_type else None,
+        research_summary=" ".join(f for f in facts if f) or None,
+        lead_source="research_agent:web",
     )
 
 
@@ -225,15 +210,68 @@ def _find_duplicate(session: Session, data: ProspectIn, email: str | None) -> m.
     return session.scalar(query)
 
 
+def _moment(value: Any) -> datetime | None:
+    """An ISO time stored in the origin as the naive UTC the database keeps."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return as_naive(datetime.fromisoformat(value))
+    except ValueError:
+        return None
+
+
+def approval_of(origin: dict[str, Any]) -> dict[str, Any]:
+    """The approval columns of a new lead, from its origin. A submission waits for a person in the Outreach Agent;
+    a lead a person approved in Research is approved, by that person, when the event says."""
+    run = origin.get("run_id")
+    common: dict[str, Any] = {
+        "research_run_id": run if isinstance(run, int) and not isinstance(run, bool) and run > 0 else None,
+        "run_title": origin.get("run_title"),
+    }
+    if origin.get("approval_status") == m.ApprovalStatus.PENDING:
+        return common | {
+            "approval_status": m.ApprovalStatus.PENDING,
+            "submitted_by": (origin.get("submitted_by") or "")[:100] or None,
+            "submitted_at": _moment(origin.get("submitted_at")),
+        }
+    return common | {
+        "approval_status": m.ApprovalStatus.APPROVED,
+        "approved_by": (origin.get("approved_by") or "")[:100] or None,
+        "approved_at": _moment(origin.get("approved_at")),
+    }
+
+
+def _again(session: Session, existing: m.Prospect, origin: dict[str, Any], actor: str) -> None:
+    """The same lead delivered again. A resubmission (it carries a reason) changes nothing about the lead, whatever
+    its status: it only leaves a note, once per resubmission."""
+    reason = origin.get("resubmit_reason")
+    if not reason:
+        return
+    key = origin.get("idempotency_key")
+    seen = session.scalars(select(m.Activity.detail).where(m.Activity.prospect_id == existing.id,
+                                                          m.Activity.action == "submission.resubmitted"))  # fmt: skip
+    if any((d or {}).get("idempotency_key") == key for d in seen):
+        return
+    log(session, existing, actor, "submission.resubmitted", text=f"resubmitted: {reason}", reason=reason,
+        idempotency_key=key, approval_status=existing.approval_status)  # fmt: skip
+
+
 def receive(
     session: Session,
     data: ProspectIn,
     *,
+    origin: dict[str, Any],
     raw: dict[str, Any] | None = None,
     actor: str = "research_agent",
 ) -> tuple[m.Prospect, bool]:
-    """Stores one prospect. Returns (prospect, created). Safe to call again with the same source record."""
+    """Stores one lead. Returns (lead, created). Safe to call again with the same source record.
+
+    `origin` is the proof it came from the Research Agent (app/services/origin.py). Without a complete one nothing
+    is stored: there is no other way to create a lead."""
+    if not origin_.is_genuine(origin):
+        raise ValueError("A lead can only be created from a complete approved event of the Research Agent")
     if existing := _find_existing(session, data):
+        _again(session, existing, origin, actor)
         return existing, False
 
     email = normalize_email(data.email)
@@ -270,6 +308,8 @@ def receive(
         whatsapp_permission=data.whatsapp_permission,
         consent_note=data.consent_note,
         raw_research=raw if raw is not None else data.model_dump(mode="json"),
+        research_origin=origin,
+        **approval_of(origin),
         intake_status=status,
         validation_errors=problems,
         duplicate_of_id=duplicate.id if duplicate else None,
@@ -281,9 +321,10 @@ def receive(
         # Another worker stored the same source record first.
         session.rollback()
         if existing := _find_existing(session, data):
+            _again(session, existing, origin, actor)
             return existing, False
         raise
     log(session, prospect, actor, "prospect.received", intake_status=status, sector=sector,
-        sector_source=sector_source, problems=problems,
+        sector_source=sector_source, problems=problems, approval_status=prospect.approval_status,
         duplicate_of=duplicate.id if duplicate else None)  # fmt: skip
     return prospect, True
