@@ -5,7 +5,7 @@ export const STEPS = [
   { id: 'poster', name: 'Poster and Preview' },
   { id: 'approved', name: 'Approved version' },
   { id: 'accounts', name: 'Accounts' },
-  { id: 'post', name: 'Post', planned: 'Send an approved ad to your connected accounts.' },
+  { id: 'post', name: 'Post' },
   { id: 'leads', name: 'Collect leads', planned: 'See the people who replied to your ads.' },
   {
     id: 'whatsapp',

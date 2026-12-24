@@ -277,4 +277,19 @@ describe('Ad Agent left panel: the Instagram post', { timeout: 15_000 }, () => {
     expect(await within(post).findByText(/Instagram is not connected/)).toBeTruthy()
     expect(within(post).getByRole('button', { name: 'Post' }).hasAttribute('disabled')).toBe(true)
   })
+
+  it('has a Post menu screen with the Connect Instagram button and the post details', async () => {
+    show(ready)
+    fireEvent.click(await screen.findByRole('button', { name: 'Post' }))
+    const post = await screen.findByRole('region', { name: 'Instagram post' })
+    expect(await within(post).findByRole('button', { name: 'Connect Instagram' })).toBeTruthy()
+    expect((await within(post).findByLabelText('Caption')) as HTMLTextAreaElement).toBeTruthy()
+    expect(screen.queryByText(/planned and not built yet/)).toBeNull()
+  })
+
+  it('asks to approve an ad first when none is approved', async () => {
+    show(ready, ad('draft'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Post' }))
+    expect(await screen.findByText(/No ad is approved yet/)).toBeTruthy()
+  })
 })
